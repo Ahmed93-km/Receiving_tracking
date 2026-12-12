@@ -1006,6 +1006,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
                 <label for="reportSearchInput">بحث في التقرير الحالي (كود، فرع، مريض، مسؤول)</label>
                 <input type="text" id="reportSearchInput" placeholder="اكتب جزء من الكود أو الاسم..." autocomplete="off" />
               </div>
+              <div class="field" id="reportStatusField" style="min-width:170px;">
+                <label for="reportStatusFilter">الحالة</label>
+                <select id="reportStatusFilter"><option value="">كل الحالات</option></select>
+              </div>
               <label style="display:flex; gap:6px; align-items:center; font-size:12px; font-weight:600; margin:0 0 8px;">
                 <input type="checkbox" id="reportShowArchived" />
                 اعرض المؤرشف
@@ -3001,7 +3005,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
       const filterErrSel = document.getElementById("filterErrorBranch");
       const prevErrFilter = filterErrSel.value;
-      const errorBranchCodes = [...new Set(scopeRows(state.errors, "createdBy").filter(e => !e.archived).map(e => String(e.branchCode)))];
+      const errorBranchCodes = [...new Set(scopeRows(state.errors, "createdBy").filter(e => !e.archived && !e.resolved).map(e => String(e.branchCode)))];
       const errorBranchOptions = BRANCHES.filter(b => errorBranchCodes.includes(String(b.code))).map(b => `<option value="${b.code}">${formatBranch3(b.code)} - ${escapeHtml(b.name)}</option>`).join("");
       filterErrSel.innerHTML = `<option value="">كل الفروع التي لديها أخطاء</option>` + errorBranchOptions;
       if (errorBranchCodes.includes(prevErrFilter)) filterErrSel.value = prevErrFilter;
@@ -3659,7 +3663,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     function getFilteredErrorsForSelectedBranch() {
       const branchFilter = document.getElementById("filterErrorBranch").value;
-      const rows = scopeRows(state.errors, "createdBy").filter((e) => !e.archived && (!branchFilter || String(e.branchCode) === String(branchFilter)));
+      /* الشيت هو شغل مفتوح: اللي اتحل أو اتأرشف مش بيظهر فيه (بيظهر في التقارير) */
+      const rows = scopeRows(state.errors, "createdBy").filter((e) => !e.archived && !e.resolved && (!branchFilter || String(e.branchCode) === String(branchFilter)));
       const bObj = BRANCHES.find((b) => Number(b.code) === Number(branchFilter));
       const branchLabel = branchFilter
         ? (bObj ? `${bObj.name} (${formatBranch3(bObj.code)})` : `فرع ${branchFilter}`)
@@ -3976,14 +3981,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       }
       const user = getCurrentUser();
       const now = nowIso();
+      /* v44 — «تم الحل» بيغيّر الحالة بس. الأرشفة بتحصل لما هو يدوس زرار الأرشيف بنفسه. */
       err.resolved = true;
       err.deliveredStatus = "تم التسليم";
-      err.archived = true;
       err.resolvedAt = now;
-      err.archiveReason = `تم الحل وتحويله إلى تم التسليم (${err.mistake})`;
-      err.archivedAt = now;
-      err.archivedAtText = nowFormatted();
-      err.archivedByName = user.fullName;
 
       const linkedTransfer = state.transfers.find((t) => t.barcode === err.accN && !t.archived);
       if (linkedTransfer) {
@@ -3997,25 +3998,21 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         }));
       }
 
-      enqueueWrite("أرشفة سجل الخطأ " + err.accN, () => dbUpdate("transfer_errors", err.id, {
+      enqueueWrite("حل سجل الخطأ " + err.accN, () => dbUpdate("transfer_errors", err.id, {
         is_resolved: true,
         resolved_at: now,
-        is_archived: true,
-        archived_at: now,
-        archived_by: user.id || null,
-        archive_reason: err.archiveReason,
         updated_by: user.id || null,
         updated_at: now
       }));
 
-      addLifecycleEvent(err.accN, "ERROR_RESOLVED", "تم الحل وتحويل الحالة إلى تم التسليم ونقله للأرشيف", `${err.mistake}${err.notes ? " | " + err.notes : ""}`, err.branch);
-      addAuditLog("الأخطاء", "تسجيل تم الحل وتحويله إلى تم التسليم والأرشيف", err.accN, err.branch);
+      addLifecycleEvent(err.accN, "ERROR_RESOLVED", "تم الحل وتحويل الحالة إلى تم التسليم", `${err.mistake}${err.notes ? " | " + err.notes : ""}`, err.branch);
+      addAuditLog("الأخطاء", "تسجيل تم الحل وتحويله إلى تم التسليم", err.accN, err.branch);
 
       state.archivedItems = buildArchiveList();
       saveState();
       renderAll();
       window.closeResolveConfirm();
-      showToast("تم تسجيل تم الحل وتحويله إلى تم التسليم ونقله للأرشيف");
+      showToast("تم تسجيل تم الحل وتحويله إلى تم التسليم");
     };
 
     /* ============================================================
@@ -4340,6 +4337,47 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return Boolean(document.getElementById("reportShowArchived")?.checked);
     }
 
+    const REPORT_STATUS_OPTIONS = {
+      r_barcode: ["delivered_to_sorting", "accepted_exception", "pending_error", "pending_relations", "cancelled"],
+      r_errors: ["open", "resolved"],
+      r_relations: ["pending", "received"],
+      r_exceptions: []
+    };
+
+    function reportStatusKey(reportKey, r) {
+      if (reportKey === "r_barcode") return r.status;
+      if (reportKey === "r_errors") return r.resolved ? "resolved" : "open";
+      if (reportKey === "r_relations") return r.status === "received_for_sorting" ? "received" : "pending";
+      return "";
+    }
+
+    function reportStatusLabel(reportKey, key) {
+      if (reportKey === "r_barcode") return (STATUS_LABELS[key] || { text: key }).text;
+      if (reportKey === "r_errors") return key === "resolved" ? "تم الحل" : "معلق";
+      if (reportKey === "r_relations") return key === "received" ? "تم الاستلام / الفرز" : "معلق علاقات";
+      return key;
+    }
+
+    let reportStatusTab = null;
+    function syncReportStatusOptions() {
+      const sel = document.getElementById("reportStatusFilter");
+      const field = document.getElementById("reportStatusField");
+      if (!sel) return;
+      const keys = REPORT_STATUS_OPTIONS[activeReportTab] || [];
+      if (field) field.style.display = keys.length ? "" : "none";
+      if (reportStatusTab !== activeReportTab) {
+        reportStatusTab = activeReportTab;
+        sel.innerHTML = '<option value="">كل الحالات</option>' +
+          keys.map((k) => `<option value="${escapeHtml(k)}">${escapeHtml(reportStatusLabel(activeReportTab, k))}</option>`).join("");
+        sel.value = "";
+      }
+    }
+
+    function reportStatusFilterValue(reportKey) {
+      if (reportKey !== activeReportTab) return "";
+      return String(document.getElementById("reportStatusFilter")?.value || "");
+    }
+
     function reportSpec(reportKey) {
       if (reportKey === "r_barcode") {
         return {
@@ -4373,9 +4411,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const inScope = spec.source;
       const base = showArchived ? inScope : inScope.filter((r) => !r.archived);
       const inPeriod = base.filter((r) => isWithinReportPeriod(r.createdAt));
-      const matched = inPeriod.filter(matchesSearch);
+      const statusValue = reportStatusFilterValue(reportKey);
+      const inStatus = statusValue ? inPeriod.filter((r) => reportStatusKey(reportKey, r) === statusValue) : inPeriod;
+      const matched = inStatus.filter(matchesSearch);
       const archivedExcluded = showArchived ? 0
-        : inScope.filter((r) => r.archived && isWithinReportPeriod(r.createdAt) && matchesSearch(r)).length;
+        : inScope.filter((r) => r.archived && isWithinReportPeriod(r.createdAt) && (!statusValue || reportStatusKey(reportKey, r) === statusValue) && matchesSearch(r)).length;
       return {
         rows: matched,
         stats: {
@@ -4384,6 +4424,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           inPeriod: inPeriod.length,
           matched: matched.length,
           outsidePeriod: base.length - inPeriod.length,
+          outsideStatus: inPeriod.length - inStatus.length,
+          statusLabel: statusValue ? reportStatusLabel(reportKey, statusValue) : "",
           archivedExcluded: archivedExcluded,
           showArchived: showArchived,
           query: reportSearchText(),
@@ -4416,16 +4458,19 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       }
 
       if (reportKey === "r_errors") {
-        const counts = {};
+        const byBranch = Object.create(null);
         rows.forEach((e) => {
-          counts[e.branch] = (counts[e.branch] || 0) + 1;
+          const g = byBranch[e.branch] || (byBranch[e.branch] = { total: 0, open: 0, resolved: 0 });
+          g.total += 1;
+          if (e.resolved) g.resolved += 1; else g.open += 1;
         });
-        const ranked = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+        const ranked = Object.entries(byBranch).sort((a, b) => b[1].total - a[1].total);
         return {
           title: "2) تقرير أخطاء الفروع وتحليل الأداء",
-          headers: ["الترتيب", "الفرع", "عدد الأخطاء"],
-          rows: ranked.map(([br, cnt], idx) => [String(idx + 1), br, String(cnt)]),
+          headers: ["الترتيب", "الفرع", "عدد الأخطاء", "معلق", "تم الحل"],
+          rows: ranked.map(([br, g], idx) => [String(idx + 1), br, String(g.total), String(g.open), String(g.resolved)]),
           rawItems: ranked,
+          details: rows,
           stats: stats
         };
       }
@@ -4478,11 +4523,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     function reportEmptyRow(colspan, stats) {
       const { fromVal, toVal } = getReportDateRange();
       let headline = reportEmptyHeadline();
+      if (stats.statusLabel) headline += ` بحالة «${stats.statusLabel}»`;
       if (stats.query) headline += ` وتطابق «${stats.query}»`;
       if (stats.showArchived) headline += " (المؤرشف معروض)";
       const lines = [];
       if (stats.ownOnly) lines.push("بتشوف سجلاتك إنت بس.");
       if (stats.outsidePeriod > 0 && (fromVal || toVal)) lines.push(`فيه ${stats.outsidePeriod} سجل خارج الفترة دي.`);
+      if (stats.statusLabel && stats.outsideStatus > 0) lines.push(`فيه ${stats.outsideStatus} سجل بحالات تانية. اختار «كل الحالات» تشوفهم.`);
       if (!stats.showArchived && stats.archivedExcluded > 0) {
         lines.push(`${stats.archivedExcluded} سجل مؤرشف خارج التقرير. فعّل «اعرض المؤرشف» لو عايزهم.`);
       }
@@ -4517,13 +4564,14 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         summaryEl.textContent = getPeriodLabelText();
       }
 
+      syncReportStatusOptions();
       const scopePill = document.getElementById("reportScopeLabel");
       if (scopePill) scopePill.textContent = myDataScope() === "all" ? "كل البيانات" : "بياناتك بس";
       const current = getFilteredReportData(activeReportTab);
       const countEl = document.getElementById("reportMatchCount");
       if (countEl) {
         const st = current.stats;
-        countEl.textContent = (st.query || st.inPeriod !== st.base)
+        countEl.textContent = (st.query || st.statusLabel || st.inPeriod !== st.base)
           ? `مطابق: ${st.matched} من ${st.base}`
           : `السجلات: ${st.matched}`;
       }
@@ -4557,19 +4605,33 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           </div>`;
       } else if (activeReportTab === "r_errors") {
         const data = getFilteredReportData("r_errors");
-        box.innerHTML = `
+        const statusBadge = (e) => e.resolved
+          ? '<span class="badge b-green">تم الحل</span>'
+          : '<span class="badge b-amber">معلق</span>';
+        const rankTable = `
           <div class="table-wrap">
             <table>
-              <thead><tr><th>الترتيب</th><th>الفرع</th><th>عدد الأخطاء</th></tr></thead>
+              <thead><tr><th>الترتيب</th><th>الفرع</th><th>عدد الأخطاء</th><th>معلق</th><th>تم الحل</th></tr></thead>
               <tbody>
                 ${
                   data.rawItems
-                    .map(([br, cnt], idx) => `<tr><td>${idx + 1}</td><td>${escapeHtml(br)}</td><td><span class="badge b-red">${cnt}</span></td></tr>`)
-                    .join("") || reportEmptyRow(3, data.stats)
+                    .map(([br, g], idx) => `<tr><td>${idx + 1}</td><td>${escapeHtml(br)}</td><td><span class="badge b-red">${g.total}</span></td><td>${g.open}</td><td>${g.resolved}</td></tr>`)
+                    .join("") || reportEmptyRow(5, data.stats)
                 }
               </tbody>
             </table>
           </div>`;
+        const detailTable = data.details.length ? `
+          <div style="margin-top:14px; font-weight:700; font-size:13px;">تفاصيل الأخطاء</div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>الكود</th><th>الفرع</th><th>المريض</th><th>نوع الخطأ</th><th>الحالة</th><th>وقت التسجيل</th><th>وقت الحل</th></tr></thead>
+              <tbody>
+                ${data.details.map((e) => `<tr><td><strong>${escapeHtml(e.accN)}</strong></td><td>${escapeHtml(e.branch || "-")}</td><td>${escapeHtml(e.patientName || "-")}</td><td>${escapeHtml(e.mistake || "-")}</td><td>${statusBadge(e)}</td><td>${escapeHtml(e.createdAtText || "-")}</td><td>${escapeHtml(e.resolved ? (formatTimestamp(e.resolvedAt) || "-") : "-")}</td></tr>`).join("")}
+              </tbody>
+            </table>
+          </div>` : "";
+        box.innerHTML = rankTable + detailTable;
       } else if (activeReportTab === "r_relations") {
         const data = getFilteredReportData("r_relations");
         box.innerHTML = `
@@ -5048,6 +5110,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     /* ============================================================
        v31 — كلمة المرور
+       v44 — «تم الحل» مبقاش بيأرشف السجل: بيغيّر الحالة بس (is_resolved + resolved_at) والأرشفة
+             بتبقى بإيدك من زرار الأرشيف. شيت الأخطاء لسه شغل مفتوح (المحلول مش بيظهر فيه).
+             التقارير بتعرض المحلول والمقبول بحالته، وفيه فلتر حالة جوه التقرير، وتقرير الأخطاء بقى
+             فيه معلق/تم الحل لكل فرع وجدول تفاصيل بحالة كل خطأ.
        v43 — التقارير: خانة بحث (كود/فرع/مريض/مسؤول) بتفلتر وانت بتكتب وبتقول «مطابق X من Y»،
              وخانة «اعرض المؤرشف» (مقفولة تلقائي)، وعلامة النطاق «كل البيانات / بياناتك بس».
              والتقرير الفاضي بقى بيقول ليه: الفترة بالتاريخ، وعدد السجلات المؤرشفة والخارجة عن الفترة،
@@ -6411,6 +6477,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       document.getElementById("reportDateTo").addEventListener("change", renderReports);
       document.getElementById("reportSearchInput").addEventListener("input", renderReports);
       document.getElementById("reportShowArchived").addEventListener("change", renderReports);
+      document.getElementById("reportStatusFilter").addEventListener("change", renderReports);
 
       document.querySelectorAll("[data-period]").forEach((btn) => {
         btn.addEventListener("click", () => {
