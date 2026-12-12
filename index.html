@@ -722,6 +722,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           <div class="card-title">
             <span>سجل التحويلات المستلمة (النشطة)</span>
             <input type="text" id="searchTransfersInput" placeholder="بحث برقم الكود أو الفرع..." style="max-width: 260px;" />
+              <button type="button" class="btn-light" data-archive-view="transfer" aria-expanded="false">سجل أرشيف التحويلات</button>
           </div>
           <div class="table-wrap">
             <table>
@@ -739,6 +740,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
               <tbody id="transfersTableBody"></tbody>
             </table>
           </div>
+          <div id="operationalArchive-transfer" hidden></div>
         </div>
       </section>
 
@@ -785,6 +787,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             <span>شيت أخطاء الفروع</span>
             <div class="branch-actions-bar">
               <select id="filterErrorBranch" style="max-width: 240px;"></select>
+              <button type="button" class="btn-light" data-archive-view="error" aria-expanded="false">سجل أرشيف الأخطاء المحلولة والمؤرشفة</button>
               <button type="button" id="btnPrintBranchErrors" class="btn-info" style="padding:7px 12px;font-size:12px;">طباعة</button>
               <button type="button" id="btnCopyErrorsForMail" class="btn-primary" style="padding:7px 12px;font-size:12px;">نسخ الجدول</button>
             </div>
@@ -799,6 +802,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
               <tbody id="errorsTableBody"></tbody>
             </table>
           </div>
+          <div id="operationalArchive-error" hidden></div>
         </div>
       </section>
 
@@ -938,6 +942,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
         <div class="card">
           <div class="card-title">سجل إنزال التحويلات للفروع</div>
+              <button type="button" class="btn-light" data-archive-view="dispatch" aria-expanded="false">سجل أرشيف الإنزال</button>
           <div class="table-wrap">
             <table>
               <thead>
@@ -956,6 +961,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
               <tbody id="dispatchTableBody"></tbody>
             </table>
           </div>
+          <div id="operationalArchive-dispatch" hidden></div>
         </div>
       </section>
 
@@ -3559,8 +3565,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     const ARCHIVE_REQUIRES_SAME_DAY = false; // قرار اليوم مستقل عن شرط ملكية السجل.
     const ARCHIVE_UI_POLICY = Object.freeze({
       transfer: { table: "transfers", collection: "transfers", owner: "receivedBy", archive: ["archive.add"], restore: ["archive.restore"] },
-      error: { table: "transfer_errors", collection: "errors", owner: "createdBy", archive: ["errors.edit"], restore: ["errors.edit"] },
-      dispatch: { table: "branch_dispatches", collection: "dispatches", owner: "dispatchedBy", archive: ["screen.dispatch", "archive.add"], restore: ["archive.restore", "screen.dispatch"] }
+      error: { table: "transfer_errors", collection: "errors", owner: "createdBy", archive: ["archive.add"], restore: ["archive.restore"] },
+      dispatch: { table: "branch_dispatches", collection: "dispatches", owner: "dispatchedBy", archive: ["archive.add"], restore: ["archive.restore"] }
     });
 
     function canArchiveKind(kind) {
@@ -3598,6 +3604,45 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     const archiveWritesPending = new Set();
 
+    async function writeArchiveTransition(policy, id, patch) {
+      if (policy.table !== "transfer_errors") return dbUpdate(policy.table, id, patch);
+      const { data, error } = await sb.rpc("set_own_record_archive_v46", {
+        p_kind: "error", p_id: realIdOf(id), p_archive: patch.is_archived,
+        p_reason: patch.is_archived ? patch.archive_reason : patch.unarchive_reason
+      });
+      if (error) throw error;
+      return data;
+    }
+
+    const operationalArchiveShown = new Set();
+    function renderOperationalArchives() {
+      document.querySelectorAll("[data-archive-view]").forEach((btn) => {
+        const kind = btn.dataset.archiveView;
+        const policy = ARCHIVE_UI_POLICY[kind];
+        const panel = document.getElementById("operationalArchive-" + kind);
+        const visible = operationalArchiveShown.has(kind);
+        btn.setAttribute("aria-expanded", String(visible));
+        panel.hidden = !visible;
+        if (!visible) return;
+        const rows = scopeRows(state[policy.collection], policy.owner).filter((row) => row.archived || (kind === "error" && row.resolved));
+        panel.innerHTML = `<div class="card-title" style="margin-top:14px;">${kind === "error" ? "الأخطاء المحلولة والمؤرشفة" : "السجلات المؤرشفة"}</div><div class="table-wrap"><table>
+          <thead><tr><th>الكود</th><th>الحالة</th><th>سبب الأرشفة</th><th>الإجراء</th></tr></thead>
+          <tbody>${rows.map((row) => {
+            const entry = {table: policy.table, rawId: row.id};
+            const label = kind === "error" ? (row.resolved ? "تم الحل" : "معلق") : kind === "transfer" ? (STATUS_LABELS[row.status]?.text || "-") : "تم الإنزال";
+            return `<tr><td><strong>${escapeHtml(row.accN || row.barcode)}</strong></td><td>${escapeHtml(label)}</td>
+              <td>${escapeHtml(row.archiveReason || "-")}</td><td>${row.archived
+              ? `<button type="button" class="btn-accent" data-restore-id="${escapeHtml(row.id)}" ${canRestoreArchived(entry) ? "" : "disabled"}>إخراج من الأرشيف</button>`
+              : `<button type="button" class="btn-warning" data-archive-id="${escapeHtml(row.id)}" ${canArchiveRow(kind, row) ? "" : "disabled"}>أرشفة</button>`}</td></tr>`;
+          }).join("") || '<tr><td colspan="4">مفيش سجلات مؤرشفة في نطاقك.</td></tr>'}</tbody></table></div>`;
+        panel.querySelectorAll("[data-archive-id]").forEach(b => b.addEventListener("click", () => archiveRecord(kind, b.dataset.archiveId)));
+        panel.querySelectorAll("[data-restore-id]").forEach(b => b.addEventListener("click", () => {
+          const entry = buildArchiveList().find(x => x.table === policy.table && sameId(x.rawId, b.dataset.restoreId));
+          restoreArchiveEntry(entry);
+        }));
+      });
+    }
+
     function archiveRecord(kind, id) {
       if (!canArchiveKind(kind)) { showToast("ليس لديك صلاحية أرشفة هذا النوع من السجلات"); return; }
       const policy = ARCHIVE_UI_POLICY[kind];
@@ -3617,14 +3662,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       archiveWritesPending.add(pendingKey);
       enqueueWrite(action + " " + barcode, async () => {
         try {
-          await dbUpdate(policy.table, item.id, patch);
+          await writeArchiveTransition(policy, item.id, patch);
           item.archived = true;
           item.archiveReason = reason;
           item.archivedAt = now;
           item.archivedAtText = formatTimestamp(now);
           item.archivedByName = user.fullName;
           item.unarchiveReason = "";
-          addLifecycleEvent(barcode, "ARCHIVED", action, reason, branch);
           addAuditLog("الأرشفة", action, barcode, branch);
           state.archivedItems = buildArchiveList();
           saveState(); renderAll(); showToast("تم نقل السجل إلى الأرشيف");
@@ -3709,10 +3753,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         return `<tr><td>${escapeHtml(String(e.branchCode))}</td><td><strong>${escapeHtml(e.accN)}</strong></td>` +
           `<td>${escapeHtml(e.patientName)}</td><td>${escapeHtml(e.contract)}</td><td>${escapeHtml(e.mistake)}</td>` +
           `<td>${escapeHtml(e.notes || "-")}</td><td>${status}</td>` +
-          `<td style="white-space:nowrap;">${editBtn} ${resolveBtn}</td></tr>`;
+          `<td style="white-space:nowrap;">${editBtn} ${resolveBtn} <button type="button" class="btn-warning" data-error-archive="${escapeHtml(e.id)}" ${canArchiveRow("error", e) ? "" : "disabled"}>أرشفة</button></td></tr>`;
       }).join("");
       document.getElementById("errorsTableBody").innerHTML = body ||
         `<tr><td colspan="8" style="text-align:center;color:var(--muted);">لا توجد أخطاء مسجلة</td></tr>`;
+      document.querySelectorAll("#errorsTableBody [data-error-archive]").forEach(b => b.addEventListener("click", () => archiveRecord("error", b.dataset.errorArchive)));
     }
 
     function printSelectedBranchErrors() {
@@ -5110,6 +5155,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     /* ============================================================
        v31 — كلمة المرور
+       v46: الأرشفة والإخراج على شاشات التحويلات والأخطاء والإنزال، بعد تركيب هجرة v46.
        v45: الأرشفة والإخراج لازم لهم سبب مكتوب. السبب ووقت الإخراج والمستخدم بيتحفظوا مع السجل.
             يلزم مراجعة وتركيب هجرة v45 قبل تشغيل النسخة. المراجع يتعامل مع سجلاته فقط بلا شرط اليوم للأرشيف.
        v44: «تم الحل» مبقاش بيأرشف السجل: بيغيّر الحالة بس (is_resolved + resolved_at) والأرشفة
@@ -5493,8 +5539,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return canUseArchiveRow(policy, row, false);
     }
 
-    window.restoreArchived = function (idx) {
-      const entry = state.archivedItems[idx]; if (!entry) return;
+    window.restoreArchived = function (idx) { restoreArchiveEntry(state.archivedItems[idx]); };
+
+    function restoreArchiveEntry(entry) {
+      if (!entry) return;
       if (!canRestoreArchived(entry)) { showToast("ليست لديك صلاحية إخراج هذا السجل من الأرشيف"); return; }
       const policy = Object.values(ARCHIVE_UI_POLICY).find((rule) => rule.table === entry.table);
       const item = state[policy.collection].find((x) => sameId(x.id, entry.rawId));
@@ -5510,7 +5558,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       archiveWritesPending.add(pendingKey);
       enqueueWrite("إخراج السجل من الأرشيف " + entry.ref, async () => {
         try {
-          await dbUpdate(entry.table, entry.rawId, patch);
+          await writeArchiveTransition(policy, entry.rawId, patch);
           item.archived = false;
           item.archiveReason = "";
           item.unarchiveReason = reason;
@@ -6298,6 +6346,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       document.getElementById("btnCloseStatusModal").addEventListener("click", closeStatusEditModal);
       document.getElementById("btnConfirmStatusModal").addEventListener("click", confirmStatusModal);
 
+      document.querySelectorAll("[data-archive-view]").forEach(btn => btn.addEventListener("click", () => {
+        const kind = btn.dataset.archiveView;
+        if (operationalArchiveShown.has(kind)) operationalArchiveShown.delete(kind); else operationalArchiveShown.add(kind);
+        renderOperationalArchives();
+      }));
       document.getElementById("searchTransfersInput").addEventListener("input", renderTransfersTable);
       const timelineBtn = document.getElementById("btnCodeTimeline");
       /* mousedown بيتمنع عشان الفوكس يفضل في خانة الكود ومسار السكانر ميتأثرش */
@@ -6931,6 +6984,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       renderLifecycle(document.getElementById("lifecycleSearchInput").value);
       renderReports();
       renderAdminPanels();
+      renderOperationalArchives();
     }
 
     /* v42 — أي خطأ برمجي أو وعد مرفوض مكنش متمسك بيظهر برسالة عربي بدل ما الزرار "مبيعملش حاجة".
