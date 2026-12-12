@@ -552,8 +552,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       <form id="bootLogin" class="boot-panel">
         <h2>تسجيل الدخول</h2>
         <div class="boot-field">
-          <label for="loginUsername">اسم المستخدم</label>
-          <input id="loginUsername" type="text" autocomplete="username" placeholder="اسم المستخدم" />
+          <label for="loginUsername">اسم المستخدم أو البريد الإلكتروني</label>
+          <input id="loginUsername" type="text" autocomplete="username" placeholder="اسم المستخدم أو البريد الإلكتروني" />
         </div>
         <div class="boot-field">
           <label for="loginPassword">كلمة المرور</label>
@@ -1748,7 +1748,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           const btn = document.getElementById("btnLogin");
           if (btn) { btn.disabled = true; btn.textContent = "جارٍ الدخول..."; }
           try {
-            const res = await sb.auth.signInWithPassword({ email: username.toLowerCase() + "@transfers.local", password: password });
+            const loginEmail = username.indexOf("@") !== -1 ? username.trim().toLowerCase() : username.toLowerCase() + "@transfers.local";
+            const res = await sb.auth.signInWithPassword({ email: loginEmail, password: password });
             if (res.error) throw res.error;
             session = res.data.session;
             document.getElementById("loginPassword").value = "";
