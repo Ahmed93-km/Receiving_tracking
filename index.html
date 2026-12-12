@@ -1162,14 +1162,38 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           </div>
         </div>
         <div id="adm_storage" class="card adm-panel" style="display:none;">
-          <div class="card-title">متابعة مساحة التخزين والنسخ الاحتياطي</div>
-          <div class="grid-4" style="margin-bottom:14px;">
-            <div class="parsed-box"><strong>المستخدم</strong><span id="storageUsedText">0 KB</span></div>
-            <div class="parsed-box"><strong>المتبقي التقديري</strong><span id="storageRemainingText">-</span></div>
-            <div class="parsed-box"><strong>نسبة الاستخدام</strong><span id="storagePercentText">0%</span></div>
-            <div class="parsed-box"><strong>إجمالي السجلات</strong><span id="storageRecordsText">0</span></div>
+          <div class="card-title">
+            <span>متابعة مساحة التخزين والنسخ الاحتياطي</span>
+            <button type="button" id="btnRefreshStorage" class="btn-light" style="padding:6px 12px;font-size:12px;">تحديث الأرقام</button>
           </div>
-          <div style="height:16px;background:var(--surface-2);border-radius:999px;overflow:hidden;margin-bottom:18px;"><div id="storageProgressBar" style="height:100%;width:0%;background:#16a34a;"></div></div>
+          <div id="storageSourceNote" style="font-size:12px;color:var(--muted);margin-bottom:12px;">-</div>
+          <div class="grid-4" id="storageRealRow" style="margin-bottom:14px;display:none;">
+            <div class="parsed-box"><strong>حجم قاعدة البيانات</strong><span id="storageDbText">-</span></div>
+            <div class="parsed-box"><strong>حجم ملفات التخزين</strong><span id="storageFilesText">-</span></div>
+            <div class="parsed-box"><strong>عدد الجداول</strong><span id="storageTablesCountText">-</span></div>
+            <div class="parsed-box"><strong>إجمالي الصفوف التقديري</strong><span id="storageRecordsText">0</span></div>
+          </div>
+          <div id="storageEstimateRow" style="display:none;">
+            <div class="grid-4" style="margin-bottom:14px;">
+              <div class="parsed-box"><strong>المستخدم في الجلسة (تقديري)</strong><span id="storageUsedText">0 KB</span></div>
+              <div class="parsed-box"><strong>المتبقي التقديري</strong><span id="storageRemainingText">-</span></div>
+              <div class="parsed-box"><strong>نسبة الاستخدام</strong><span id="storagePercentText">0%</span></div>
+              <div class="parsed-box"><strong>إجمالي السجلات المحمّلة</strong><span id="storageRecordsEstimateText">0</span></div>
+            </div>
+            <div style="height:16px;background:var(--surface-2);border-radius:999px;overflow:hidden;margin-bottom:18px;"><div id="storageProgressBar" style="height:100%;width:0%;background:#16a34a;"></div></div>
+          </div>
+          <div id="storageTablesCard" class="card" style="background:var(--surface-2);margin-bottom:14px;display:none;">
+            <div class="card-title">أكبر الجداول في قاعدة البيانات</div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>الجدول</th><th>الحجم الكلي</th><th>حجم البيانات</th><th>عدد الصفوف التقديري</th></tr>
+                </thead>
+                <tbody id="storageTablesBody"></tbody>
+              </table>
+            </div>
+            <div style="font-size:11px;color:var(--muted);margin-top:8px;">الحجم الكلي يشمل البيانات والفهارس، والأرقام مقروءة من إحصاءات قاعدة البيانات نفسها.</div>
+          </div>
 
           <div class="card" style="background:var(--surface-2);margin-bottom:14px;">
             <div class="card-title">نسخة احتياطية كاملة</div>
@@ -1896,6 +1920,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       session = null;
       profileRow = null;
       currentProfileId = null;
+      storageStats = null;
+      storageStatsAt = null;
+      lastActiveAdminTab = null;
       state = defaultState();
       setLoginError("");
       showBootPanel("bootLogin");
@@ -4207,6 +4234,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       }
     };
 
+    let lastActiveAdminTab = null;
+
     function applyAdminTabAccess() {
       const tabs = Array.prototype.slice.call(document.querySelectorAll("[data-admintab]"));
       const panels = Array.prototype.slice.call(document.querySelectorAll(".adm-panel"));
@@ -4230,6 +4259,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       }
       const note = document.getElementById("admNoAccess");
       if (note) note.style.display = firstVisible ? "none" : "block";
+
+      /* v28: قراءة إحصائيات المساحة عند فتح تبويب المساحة فقط، وليس مع كل رسم */
+      const activeId = active ? active.dataset.admintab : null;
+      if (activeId !== lastActiveAdminTab) {
+        lastActiveAdminTab = activeId;
+        if (activeId === "adm_storage") loadStorageStats();
+      }
     }
 
     function renderAdminPanels() {
@@ -4655,19 +4691,139 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     let selectedRestoreBackup = null;
 
     function getStateBytes() { return new Blob([JSON.stringify(state)]).size; }
-    function humanBytes(bytes) {
-      if (bytes < 1024) return `${bytes} B`;
-      if (bytes < 1024*1024) return `${(bytes/1024).toFixed(1)} KB`;
-      return `${(bytes/1024/1024).toFixed(2)} MB`;
+
+    /* ============================================================
+       v28 — إحصائيات المساحة الحقيقية من قاعدة البيانات
+       تُقرأ من الدالة app_storage_stats عبر sb.rpc عند فتح تبويب
+       المساحة أو بالضغط على «تحديث الأرقام» فقط، وليست مع كل رسم.
+       إذا فشلت الدالة أو لم تكن موجودة (قاعدة أقدم أو مستخدم غير
+       مدير) نعرض تقديرًا من بيانات الجلسة ونقول بوضوح إنه تقديري.
+       ============================================================ */
+    let storageStats = null;
+    let storageStatsAt = null;
+    let storageStatsLoading = false;
+
+    /* تنسيق الأحجام بالعربية: بايت / كيلوبايت / ميجابايت / جيجابايت */
+    function formatBytesAr(bytes) {
+      if (bytes == null || bytes === "") return "-";
+      const n = Number(bytes);
+      if (!isFinite(n) || n < 0) return "-";
+      if (n < 1024) return Math.round(n) + " بايت";
+      if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " كيلوبايت";
+      if (n < 1024 * 1024 * 1024) return (n / (1024 * 1024)).toFixed(2) + " ميجابايت";
+      return (n / (1024 * 1024 * 1024)).toFixed(2) + " جيجابايت";
     }
-    async function updateStorageDashboard() {
-      const used=getStateBytes(); let quota=5*1024*1024;
-      try { if(navigator.storage?.estimate){const est=await navigator.storage.estimate(); if(est.quota) quota=est.quota;} } catch(e){}
-      const remaining=Math.max(0,quota-used), pct=Math.min(100,(used/quota)*100);
-      const total=(state.transfers?.length||0)+(state.errors?.length||0)+(state.relationsCases?.length||0)+(state.dispatches?.length||0)+(state.lifecycle?.length||0)+(state.auditLogs?.length||0)+(state.archivedItems?.length||0);
-      const set=(id,val)=>{const el=document.getElementById(id);if(el)el.textContent=val;};
-      set("storageUsedText",humanBytes(used)); set("storageRemainingText",humanBytes(remaining)); set("storagePercentText",pct.toFixed(2)+"%"); set("storageRecordsText",String(total));
-      const bar=document.getElementById("storageProgressBar"); if(bar){bar.style.width=pct+"%";bar.style.background=pct>=85?"#dc2626":pct>=70?"#f59e0b":"#16a34a";}
+
+    function setStorageText(id, value) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = value;
+    }
+
+    function renderStorageStats() {
+      const stats = storageStats || { databaseBytes: 0, storageBytes: 0, tables: [] };
+      const tables = (stats.tables || []).slice().sort(function (a, b) {
+        return (Number(b && b.total_bytes) || 0) - (Number(a && a.total_bytes) || 0);
+      });
+      const totalRows = tables.reduce(function (acc, t) { return acc + (Number(t && t.est_rows) || 0); }, 0);
+
+      setStorageText("storageDbText", formatBytesAr(stats.databaseBytes));
+      setStorageText("storageFilesText", formatBytesAr(stats.storageBytes));
+      setStorageText("storageTablesCountText", String(tables.length));
+      setStorageText("storageRecordsText", totalRows.toLocaleString("en-US"));
+
+      const realRow = document.getElementById("storageRealRow");
+      const estimateRow = document.getElementById("storageEstimateRow");
+      const tablesCard = document.getElementById("storageTablesCard");
+      if (realRow) realRow.style.display = "";
+      if (estimateRow) estimateRow.style.display = "none";
+      if (tablesCard) tablesCard.style.display = "";
+
+      const body = document.getElementById("storageTablesBody");
+      if (body) {
+        const shown = tables.slice(0, 20);
+        const rowsHtml = shown.map(function (t) {
+          const rowCount = t && t.est_rows != null ? Number(t.est_rows).toLocaleString("en-US") : "-";
+          return "<tr><td>" + escapeHtml((t && t.name) || "-") + "</td>" +
+            "<td>" + formatBytesAr(t && t.total_bytes) + "</td>" +
+            "<td>" + formatBytesAr(t && t.table_bytes) + "</td>" +
+            "<td>" + rowCount + "</td></tr>";
+        }).join("");
+        const rest = tables.length - shown.length;
+        body.innerHTML = rowsHtml
+          ? rowsHtml + (rest > 0 ? '<tr><td colspan="4" style="text-align:center;color:var(--muted);">و ' + rest + ' جدولًا آخر بحجم أصغر</td></tr>' : "")
+          : '<tr><td colspan="4" style="text-align:center;color:var(--muted);">لا توجد بيانات جداول في استجابة قاعدة البيانات</td></tr>';
+      }
+
+      setStorageText("storageSourceNote", "أرقام حقيقية من قاعدة البيانات (app_storage_stats) — آخر تحديث: " +
+        (storageStatsAt ? storageStatsAt.toLocaleString("ar-EG", { timeZone: "Africa/Cairo" }) : "-"));
+    }
+
+    async function renderStorageEstimate(reason) {
+      const used = getStateBytes();
+      let quota = 5 * 1024 * 1024;
+      try {
+        if (navigator.storage && navigator.storage.estimate) {
+          const est = await navigator.storage.estimate();
+          if (est && est.quota) quota = est.quota;
+        }
+      } catch (e) {}
+      const remaining = Math.max(0, quota - used);
+      const pct = Math.min(100, (used / quota) * 100);
+      const total = (state.transfers?.length || 0) + (state.errors?.length || 0) + (state.relationsCases?.length || 0) +
+        (state.dispatches?.length || 0) + (state.lifecycle?.length || 0) + (state.auditLogs?.length || 0) +
+        (state.archivedItems?.length || 0);
+
+      setStorageText("storageUsedText", formatBytesAr(used));
+      setStorageText("storageRemainingText", formatBytesAr(remaining));
+      setStorageText("storagePercentText", pct.toFixed(2) + "%");
+      setStorageText("storageRecordsEstimateText", String(total));
+
+      const realRow = document.getElementById("storageRealRow");
+      const estimateRow = document.getElementById("storageEstimateRow");
+      const tablesCard = document.getElementById("storageTablesCard");
+      if (realRow) realRow.style.display = "none";
+      if (estimateRow) estimateRow.style.display = "";
+      if (tablesCard) tablesCard.style.display = "none";
+
+      const bar = document.getElementById("storageProgressBar");
+      if (bar) {
+        bar.style.width = pct + "%";
+        bar.style.background = pct >= 85 ? "#dc2626" : pct >= 70 ? "#f59e0b" : "#16a34a";
+      }
+
+      setStorageText("storageSourceNote", "تعذر قراءة إحصائيات قاعدة البيانات — الأرقام المعروضة تقديرية من بيانات الجلسة الحالية وليست من الخادم." +
+        (reason ? " السبب: " + reason : ""));
+    }
+
+    async function loadStorageStats() {
+      if (storageStatsLoading) return;
+      storageStatsLoading = true;
+      setStorageText("storageSourceNote", "جارٍ قراءة إحصائيات المساحة من قاعدة البيانات...");
+      try {
+        if (!sb || typeof sb.rpc !== "function") throw new Error("دالة إحصائيات المساحة غير متاحة في هذه النسخة");
+        const res = await sb.rpc("app_storage_stats");
+        if (res && res.error) throw res.error;
+        let payload = res ? res.data : null;
+        if (Array.isArray(payload)) payload = payload[0];
+        if (!payload || typeof payload !== "object") throw new Error("استجابة غير متوقعة من app_storage_stats");
+        storageStats = {
+          databaseBytes: Number(payload.database_bytes) || 0,
+          storageBytes: Number(payload.storage_bytes) || 0,
+          tables: Array.isArray(payload.tables) ? payload.tables : []
+        };
+        storageStatsAt = new Date();
+        renderStorageStats();
+      } catch (e) {
+        storageStats = null;
+        storageStatsAt = null;
+        const msg = (e && e.message) || "";
+        const reason = (e && e.code === "42501") || /permission denied|not allowed/i.test(msg)
+          ? "صلاحية غير كافية لقراءة الإحصائيات"
+          : pgErrorText(e);
+        await renderStorageEstimate(reason);
+      } finally {
+        storageStatsLoading = false;
+      }
     }
     function downloadFullBackup() {
       if (!requirePerm("admin.backup_download")) return;
@@ -4898,7 +5054,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         await loadEverything();
         populateSelects();
         renderAll();
-        updateStorageDashboard();
+        loadStorageStats();
       } catch (e) {
         problems.push("reload: " + pgErrorText(e));
       }
@@ -4950,7 +5106,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         await dbDeleteWhere("relations_cases","barcode_full",codeList);
         await dbDeleteIds("transfers",idList);
       });
-      addAuditLog("تنظيف البيانات",`حذف ${cleanupSelection.length} كود - السبب: ${reason}`,"-","-"); cleanupSelection=[];cleanupExported=false;saveState();renderAll();updateStorageDashboard();document.getElementById("cleanupPreview").textContent="اكتملت عملية التنظيف بنجاح.";showToast("تم حذف البيانات المحددة");
+      addAuditLog("تنظيف البيانات",`حذف ${cleanupSelection.length} كود - السبب: ${reason}`,"-","-"); cleanupSelection=[];cleanupExported=false;saveState();renderAll();loadStorageStats();document.getElementById("cleanupPreview").textContent="اكتملت عملية التنظيف بنجاح.";showToast("تم حذف البيانات المحددة");
     }
 
     function bindEvents() {
@@ -5343,6 +5499,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           btn.classList.add("active");
           document.querySelectorAll(".adm-panel").forEach((p) => (p.style.display = "none"));
           document.getElementById(btn.dataset.admintab).style.display = "block";
+          applyAdminTabAccess();
         });
       });
 
@@ -5465,6 +5622,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       });
 
       document.getElementById("btnRefreshMonitor").addEventListener("click", renderAdminPanels);
+      const refreshStorageBtn = document.getElementById("btnRefreshStorage");
+      if (refreshStorageBtn) refreshStorageBtn.addEventListener("click", () => { loadStorageStats(); });
       document.getElementById("btnSavePermsModal").addEventListener("click", saveUserPermsModal);
       document.getElementById("btnCancelPermsModal").addEventListener("click", closePermsModal);
     }
