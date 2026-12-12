@@ -1238,6 +1238,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
         <div id="adm_archive" class="card adm-panel" style="display: none;">
           <div class="card-title">الأرشيف</div>
+          <p class="muted" style="margin:0 0 12px;font-size:12px;">فتح التبويب يحتاج صلاحية إخراج من الأرشيف أو حذف من الأرشيف. إخراج كل سجل له صلاحية منفصلة، والمراجع يقدر يتعامل مع سجلاته فقط.</p>
           <div class="table-wrap">
             <table>
               <thead>
@@ -2462,6 +2463,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         obj.archivedAt = r.archived_at || "";
         obj.archivedAtText = formatTimestamp(r.archived_at);
         obj.archivedByName = nameOf(r.archived_by);
+        obj.unarchiveReason = r.unarchive_reason || "";
+        obj.unarchivedAt = r.unarchived_at || "";
+        obj.unarchivedByName = nameOf(r.unarchived_by);
         return obj;
       };
 
@@ -3550,86 +3554,82 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       showToast("تم تحديث حالة التحويل");
     }
 
-    /* سياسات RLS على التحديث: أرشفة التحويل تحتاج archive.add على transfers،
-       وأرشفة الخطأ تحتاج errors.edit على transfer_errors،
-       وأرشفة الإنزال تقبلها screen.dispatch أو archive.add على branch_dispatches. */
-    const ARCHIVE_KEYS_BY_KIND = {
-      transfer: ["archive.add"],
-      error: ["errors.edit"],
-      dispatch: ["screen.dispatch", "archive.add"]
-    };
+    /* قواعد الوصول الحالية للأرشفة والإخراج. تُراجع هنا كوحدة واحدة بعد تحديد دور المراجع.
+       صلاحيات Supabase وقراءة الصف لا تتغيّر لمجرد تغيير هذه الكتلة. */
+    const ARCHIVE_REQUIRES_SAME_DAY = false; // قرار اليوم مستقل عن شرط ملكية السجل.
+    const ARCHIVE_UI_POLICY = Object.freeze({
+      transfer: { table: "transfers", collection: "transfers", owner: "receivedBy", archive: ["archive.add"], restore: ["archive.restore"] },
+      error: { table: "transfer_errors", collection: "errors", owner: "createdBy", archive: ["errors.edit"], restore: ["errors.edit"] },
+      dispatch: { table: "branch_dispatches", collection: "dispatches", owner: "dispatchedBy", archive: ["screen.dispatch", "archive.add"], restore: ["archive.restore", "screen.dispatch"] }
+    });
 
     function canArchiveKind(kind) {
-      if (isActiveAdmin()) return true;
-      return (ARCHIVE_KEYS_BY_KIND[kind] || []).some(function (k) { return hasPerm(k); });
+      const policy = ARCHIVE_UI_POLICY[kind];
+      return !!policy && (isActiveAdmin() || policy.archive.some((key) => hasPerm(key)));
     }
 
-    function archiveRecord(kind, id) {
-      if (!canArchiveKind(kind)) {
-        showToast("ليس لديك صلاحية أرشفة هذا النوع من السجلات");
-        return;
+    function canUseArchiveRow(policy, row, archive) {
+      const user = getCurrentUser();
+      if (!policy || !row || !user.active) return false;
+      if (isActiveAdmin()) return true;
+      if (!sameId(row[policy.owner], user.id) || !user.id) return false;
+      return !archive || !ARCHIVE_REQUIRES_SAME_DAY || toCairoDateStr(row.createdAt) === todayCairoStr();
+    }
+
+    function canArchiveRow(kind, row) {
+      return canArchiveKind(kind) && canUseArchiveRow(ARCHIVE_UI_POLICY[kind], row, true);
+    }
+
+    function cleanArchiveReason(reason) {
+      const clean = String(reason ?? "").replace(/^[\s\u0085\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069]+|[\s\u0085\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069]+$/g, "");
+      return !clean || clean.replace(/[\s\u0085\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069]/g, "") === "بدونسبب" ? "" : clean;
+    }
+
+    function archiveReasonInput(restore) {
+      const reason = prompt(restore ? "اكتب سبب إخراج السجل من الأرشيف:" : "اكتب سبب الأرشفة (بديل الحذف):");
+      if (reason === null) return null;
+      const clean = cleanArchiveReason(reason);
+      if (!clean) {
+        showToast(restore ? "يجب كتابة سبب إخراج السجل من الأرشيف" : "يجب كتابة سبب الأرشفة");
+        return null;
       }
-      const reason = prompt("اكتب سبب الأرشفة (بديل الحذف):");
+      return clean;
+    }
+
+    const archiveWritesPending = new Set();
+
+    function archiveRecord(kind, id) {
+      if (!canArchiveKind(kind)) { showToast("ليس لديك صلاحية أرشفة هذا النوع من السجلات"); return; }
+      const policy = ARCHIVE_UI_POLICY[kind];
+      const item = state[policy.collection].find((x) => sameId(x.id, id));
+      if (!canArchiveRow(kind, item)) { showToast(ARCHIVE_REQUIRES_SAME_DAY ? "الأرشفة متاحة لسجلاتك في نفس يوم التسجيل فقط" : "الأرشفة متاحة لسجلاتك فقط"); return; }
+      const pendingKey = policy.table + ":" + item.id;
+      if (item.archived || archiveWritesPending.has(pendingKey)) return;
+      const reason = archiveReasonInput(false);
       if (reason === null) return;
       const user = getCurrentUser();
       const now = nowIso();
-      const patch = {
-        is_archived: true,
-        archived_at: now,
-        archived_by: user.id || null,
-        archive_reason: (reason || "").trim() || "بدون سبب",
-        updated_by: user.id || null,
-        updated_at: now
-      };
-
-      if (kind === "transfer") {
-        const item = state.transfers.find((x) => sameId(x.id, id));
-        if (!item || !canEditSameDay(item.createdAt, item.receivedBy)) {
-          showToast("غير مسموح بالأرشفة بعد انتهاء نفس اليوم أو لغير منشئ السجل");
-          return;
-        }
-        item.archived = true;
-        item.archiveReason = patch.archive_reason;
-        item.archivedAt = now;
-        item.archivedAtText = nowFormatted();
-        item.archivedByName = user.fullName;
-        enqueueWrite("أرشفة التحويل " + item.barcode, () => dbUpdate("transfers", item.id, patch));
-        addLifecycleEvent(item.barcode, "ARCHIVED", "أرشفة التحويل", reason, item.branchName);
-        addAuditLog("الأرشفة", "أرشفة تحويل", item.barcode, item.branchName);
-      } else if (kind === "error") {
-        const item = state.errors.find((x) => sameId(x.id, id));
-        if (!item || !canEditSameDay(item.createdAt, item.createdBy)) {
-          showToast("غير مسموح بالأرشفة بعد انتهاء نفس اليوم أو لغير منشئ السجل");
-          return;
-        }
-        item.archived = true;
-        item.archiveReason = patch.archive_reason;
-        item.archivedAt = now;
-        item.archivedAtText = nowFormatted();
-        item.archivedByName = user.fullName;
-        enqueueWrite("أرشفة سجل الخطأ " + item.accN, () => dbUpdate("transfer_errors", item.id, patch));
-        addLifecycleEvent(item.accN, "ARCHIVED", "أرشفة سجل خطأ", reason, item.branch);
-        addAuditLog("الأرشفة", "أرشفة سجل خطأ", item.accN, item.branch);
-      } else if (kind === "dispatch") {
-        const item = state.dispatches.find((x) => sameId(x.id, id));
-        if (!item || !canEditSameDay(item.createdAt, item.dispatchedBy)) {
-          showToast("غير مسموح بالأرشفة بعد انتهاء نفس اليوم أو لغير منشئ السجل");
-          return;
-        }
-        item.archived = true;
-        item.archiveReason = patch.archive_reason;
-        item.archivedAt = now;
-        item.archivedAtText = nowFormatted();
-        item.archivedByName = user.fullName;
-        enqueueWrite("أرشفة حركة الإنزال " + item.barcode, () => dbUpdate("branch_dispatches", item.id, patch));
-        addLifecycleEvent(item.barcode, "ARCHIVED", "أرشفة حركة إنزال", reason, item.targetBranchName);
-        addAuditLog("الأرشفة", "أرشفة حركة إنزال", item.barcode, item.targetBranchName);
-      }
-
-      state.archivedItems = buildArchiveList();
-      saveState();
-      renderAll();
-      showToast("تم نقل السجل إلى الأرشيف");
+      const barcode = kind === "error" ? item.accN : item.barcode;
+      const branch = kind === "error" ? item.branch : (kind === "dispatch" ? item.targetBranchName : item.branchName);
+      const action = kind === "error" ? "أرشفة سجل خطأ" : (kind === "dispatch" ? "أرشفة حركة إنزال" : "أرشفة التحويل");
+      const patch = { is_archived: true, archive_reason: reason, archived_at: now, archived_by: user.id || null,
+        updated_by: user.id || null, updated_at: now };
+      archiveWritesPending.add(pendingKey);
+      enqueueWrite(action + " " + barcode, async () => {
+        try {
+          await dbUpdate(policy.table, item.id, patch);
+          item.archived = true;
+          item.archiveReason = reason;
+          item.archivedAt = now;
+          item.archivedAtText = formatTimestamp(now);
+          item.archivedByName = user.fullName;
+          item.unarchiveReason = "";
+          addLifecycleEvent(barcode, "ARCHIVED", action, reason, branch);
+          addAuditLog("الأرشفة", action, barcode, branch);
+          state.archivedItems = buildArchiveList();
+          saveState(); renderAll(); showToast("تم نقل السجل إلى الأرشيف");
+        } finally { archiveWritesPending.delete(pendingKey); }
+      });
     }
 
     function renderTransfersTable() {
@@ -3653,7 +3653,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
                 <td>${escapeHtml(t.createdAtText)}</td>
                 <td>
                   <button type="button" class="btn-light" style="padding: 4px 8px; font-size: 11px;" onclick="openStatusEditModal('${escapeHtml(t.id)}')" ${editable ? "" : "disabled"}>تعديل</button>
-                  <button type="button" class="btn-warning" style="padding: 4px 8px; font-size: 11px;" onclick="archiveRecord('transfer', '${escapeHtml(t.id)}')" ${editable ? "" : "disabled"}>أرشفة</button>
+                  <button type="button" class="btn-warning" style="padding: 4px 8px; font-size: 11px;" onclick="archiveRecord('transfer', '${escapeHtml(t.id)}')" ${canArchiveRow("transfer", t) ? "" : "disabled"}>أرشفة</button>
                 </td>
               </tr>
             `;
@@ -4238,7 +4238,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
                 <td>${editable ? branchSelectHtml(d.targetBranchCode, d.id) : `<span style="font-size:11px; color:var(--muted);">${sameDayEditable ? escapeHtml(d.targetBranchName) : "مغلق بعد اليوم"}</span>`}</td>
                 <td>${escapeHtml(d.dispatchedByName)}</td>
                 <td>${escapeHtml(d.dispatchedAtText)}</td>
-                <td><button type="button" class="btn-warning" style="padding: 4px 8px; font-size: 11px;" onclick="archiveRecord('dispatch', '${escapeHtml(d.id)}')" ${sameDayEditable ? "" : "disabled"}>أرشفة</button></td>
+                <td><button type="button" class="btn-warning" style="padding: 4px 8px; font-size: 11px;" onclick="archiveRecord('dispatch', '${escapeHtml(d.id)}')" ${canArchiveRow("dispatch", d) ? "" : "disabled"}>أرشفة</button></td>
               </tr>
             `;
           })
@@ -5032,7 +5032,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
                 <td>${escapeHtml(a.reason)}</td>
                 <td>${escapeHtml(a.by)}</td>
                 <td>${escapeHtml(a.at)}</td>
-                <td><div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;"><button type="button" class="btn-accent" style="padding:4px 8px;font-size:11px;" onclick="restoreArchived(${idx})">إخراج من الأرشيف</button><button type="button" class="btn-danger" style="padding:4px 8px;font-size:11px;" onclick="deleteArchived(${idx})">حذف</button></div></td>
+                <td><div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;"><button type="button" class="btn-accent" style="padding:4px 8px;font-size:11px;" onclick="restoreArchived(${idx})" ${canRestoreArchived(a) ? "" : "disabled"}>إخراج من الأرشيف</button><button type="button" class="btn-danger" style="padding:4px 8px;font-size:11px;" onclick="deleteArchived(${idx})">حذف</button></div></td>
               </tr>
             `
           )
@@ -5110,7 +5110,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     /* ============================================================
        v31 — كلمة المرور
-       v44 — «تم الحل» مبقاش بيأرشف السجل: بيغيّر الحالة بس (is_resolved + resolved_at) والأرشفة
+       v45: الأرشفة والإخراج لازم لهم سبب مكتوب. السبب ووقت الإخراج والمستخدم بيتحفظوا مع السجل.
+            يلزم مراجعة وتركيب هجرة v45 قبل تشغيل النسخة. المراجع يتعامل مع سجلاته فقط بلا شرط اليوم للأرشيف.
+       v44: «تم الحل» مبقاش بيأرشف السجل: بيغيّر الحالة بس (is_resolved + resolved_at) والأرشفة
              بتبقى بإيدك من زرار الأرشيف. شيت الأخطاء لسه شغل مفتوح (المحلول مش بيظهر فيه).
              التقارير بتعرض المحلول والمقبول بحالته، وفيه فلتر حالة جوه التقرير، وتقرير الأخطاء بقى
              فيه معلق/تم الحل لكل فرع وجدول تفاصيل بحالة كل خطأ.
@@ -5484,40 +5486,41 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       renderAll();
     };
 
-    /* استرداد السجل من الأرشيف يحتاج archive.restore على transfers،
-       و errors.edit على transfer_errors، و archive.restore أو screen.dispatch على branch_dispatches. */
     function canRestoreArchived(entry) {
-      if (isActiveAdmin()) return true;
-      if (!entry) return false;
-      if (entry.table === "transfers") return hasPerm("archive.restore");
-      if (entry.table === "branch_dispatches") return hasPerm("archive.restore") || hasPerm("screen.dispatch");
-      if (entry.table === "transfer_errors") return hasPerm("errors.edit");
-      return hasPerm("archive.restore");
+      const policy = entry && Object.values(ARCHIVE_UI_POLICY).find((rule) => rule.table === entry.table);
+      if (!policy || !(isActiveAdmin() || policy.restore.some((key) => hasPerm(key)))) return false;
+      const row = state[policy.collection].find((item) => sameId(item.id, entry.rawId));
+      return canUseArchiveRow(policy, row, false);
     }
 
     window.restoreArchived = function (idx) {
       const entry = state.archivedItems[idx]; if (!entry) return;
       if (!canRestoreArchived(entry)) { showToast("ليست لديك صلاحية إخراج هذا السجل من الأرشيف"); return; }
-      const reason = prompt("اكتب سبب إخراج السجل من الأرشيف:");
+      const policy = Object.values(ARCHIVE_UI_POLICY).find((rule) => rule.table === entry.table);
+      const item = state[policy.collection].find((x) => sameId(x.id, entry.rawId));
+      const pendingKey = entry.table + ":" + entry.rawId;
+      if (!item || !item.archived || archiveWritesPending.has(pendingKey)) return;
+      const reason = archiveReasonInput(true);
       if (reason === null) return;
-      if (!reason.trim()) { showToast("يجب كتابة سبب إخراج السجل من الأرشيف"); return; }
       const user = getCurrentUser();
       const now = nowIso();
-      const patch = { is_archived: false, updated_by: user.id || null, updated_at: now };
-      if (entry.table === "transfers") {
-        patch.unarchive_reason = reason.trim();
-        patch.unarchived_at = now;
-        patch.unarchived_by = user.id || null;
-      }
-      const collection = entry.table === "transfers" ? state.transfers
-        : entry.table === "transfer_errors" ? state.errors
-        : state.dispatches;
-      const item = collection.find((x) => sameId(x.id, entry.rawId));
-      if (item) item.archived = false;
-      enqueueWrite("إخراج السجل من الأرشيف " + entry.ref, () => dbUpdate(entry.table, entry.rawId, patch));
-      addAuditLog("الأرشيف","إخراج سجل من الأرشيف - السبب: "+reason,entry.ref,"-");
-      state.archivedItems = buildArchiveList();
-      saveState(); renderAll(); showToast("تم إخراج السجل من الأرشيف");
+      // أعمدة الإخراج على transfer_errors وbranch_dispatches يضيفها سكربت v45 قبل استخدام الواجهة.
+      const patch = { is_archived: false, unarchive_reason: reason, unarchived_at: now,
+        unarchived_by: user.id || null, updated_by: user.id || null, updated_at: now };
+      archiveWritesPending.add(pendingKey);
+      enqueueWrite("إخراج السجل من الأرشيف " + entry.ref, async () => {
+        try {
+          await dbUpdate(entry.table, entry.rawId, patch);
+          item.archived = false;
+          item.archiveReason = "";
+          item.unarchiveReason = reason;
+          item.unarchivedAt = now;
+          item.unarchivedByName = user.fullName;
+          addAuditLog("الأرشيف", "إخراج سجل من الأرشيف - السبب: " + reason, entry.ref, "-");
+          state.archivedItems = buildArchiveList();
+          saveState(); renderAll(); showToast("تم إخراج السجل من الأرشيف");
+        } finally { archiveWritesPending.delete(pendingKey); }
+      });
     };
 
     window.deleteArchived = function (idx) {
@@ -5937,6 +5940,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           updated_by: actorId,
           updated_at: now,
           is_archived: Boolean(t.archived),
+          archive_reason: t.archiveReason || null,
           cancel_reason: t.cancelReason || null
         });
       });
@@ -5978,7 +5982,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           opened_at: r.createdAt || null,
           updated_by: actorId,
           updated_at: now,
-          is_archived: Boolean(r.archived)
+          is_archived: Boolean(r.archived),
+          archive_reason: r.archiveReason || null
         });
       });
 
@@ -5996,7 +6001,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           approved_at: x.createdAt || null,
           updated_by: actorId,
           updated_at: now,
-          is_archived: Boolean(x.archived)
+          is_archived: Boolean(x.archived),
+          archive_reason: x.archiveReason || null
         });
       });
 
@@ -6015,6 +6021,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           dispatched_at: d.createdAt || null,
           notes: d.notes || null,
           is_archived: Boolean(d.archived),
+          archive_reason: d.archiveReason || null,
           updated_by: actorId,
           updated_at: now
         });
@@ -6088,6 +6095,16 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
       const backup = selectedRestoreBackup.state;
       const payload = buildRestorePayload(backup);
+      const invalidArchives = Object.keys(ARCHIVE_UI_POLICY).map((key) => ARCHIVE_UI_POLICY[key].table)
+        .concat(["relations_cases", "transfer_exceptions"])
+        .reduce((n, table) => n + payload[table].filter((row) => row.is_archived && !cleanArchiveReason(row.archive_reason)).length, 0);
+      if (invalidArchives) {
+        const note = `النسخة فيها ${invalidArchives} سجل مؤرشف من غير سبب صالح. لم يبدأ الاسترداد.`;
+        const info = document.getElementById("backupFileInfo");
+        if (info) info.textContent = note;
+        showToast(note);
+        return;
+      }
       const problems = [];
       const step = async function (label, fn) {
         try { await fn(); } catch (e) { problems.push(label + ": " + pgErrorText(e)); }
