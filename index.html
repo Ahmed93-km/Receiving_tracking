@@ -1444,31 +1444,15 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       { group: "الاستلام والتحويلات", perms: [
         { key: "transfer.receive", label: "تسجيل استلام تحويل جديد" },
         { key: "transfer.edit_same_day", label: "تعديل التحويل في نفس اليوم" },
-        { key: "receiving.edit_same_day", label: "تعديل الاستلام في نفس اليوم" },
-        { key: "transfer.edit_code", label: "تعديل كود التحويل" },
         { key: "transfer.cancel", label: "إلغاء تحويل" },
-        { key: "transfer.resolve_pending", label: "حل التحويلات المعلقة (خطأ / علاقات) إلى مستلم صحيح" },
-        { key: "receiving.manual_entry", label: "إدخال الكود يدويًا" },
-        { key: "receiving.scan_barcode", label: "قراءة الكود بالباركود" },
-        { key: "receiving.override_sorting_lock", label: "تجاوز قفل الفرز" }
-      ]},
-      { group: "حالات التحويل", perms: [
-        { key: "receiving.mark_valid", label: "تحويل الحالة إلى مستلم صحيح" },
-        { key: "receiving.mark_error", label: "تحويل الحالة إلى معلق خطأ" },
-        { key: "receiving.mark_relations", label: "تحويل الحالة إلى معلق علاقات" },
-        { key: "receiving.accept_exception", label: "قبول التحويل كاستثناء" },
-        { key: "receiving.resolve_error", label: "حل معلق الخطأ إلى مستلم صحيح" },
-        { key: "receiving.resolve_relations", label: "حل معلق العلاقات إلى مستلم صحيح" }
+        { key: "transfer.resolve_pending", label: "حل التحويلات المعلقة (خطأ / علاقات) إلى مستلم صحيح" }
       ]},
       { group: "الأخطاء", perms: [
         { key: "errors.add", label: "تسجيل خطأ" },
-        { key: "errors.add_manual", label: "تسجيل خطأ يدوي بدون تحويل" },
         { key: "errors.edit", label: "تعديل بيانات خطأ" },
-        { key: "errors.resolve", label: "حل الخطأ" },
         { key: "errors.copy", label: "نسخ جدول الأخطاء" },
         { key: "errors.export_sheet", label: "تصدير / طباعة شيت الأخطاء" },
         { key: "errors.export_branch", label: "تصدير أخطاء الفرع" },
-        { key: "errors.export_all", label: "تصدير أخطاء جميع الفروع" },
         { key: "errors.manage_types", label: "إدارة أنواع الأخطاء" }
       ]},
       { group: "العلاقات", perms: [
@@ -1476,9 +1460,6 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       ]},
       { group: "التقارير", perms: [
         { key: "reports.export", label: "تصدير وطباعة التقارير (Excel / PDF / CSV)" },
-        { key: "report.barcode_status", label: "تقرير حالة الكود وتاريخه" },
-        { key: "report.branch_errors", label: "تقرير أخطاء الفروع" },
-        { key: "report.relations", label: "تقرير العلاقات العامة" },
         { key: "report.exceptions", label: "سجل / تقرير الاستثناءات" }
       ]},
       { group: "الأرشيف والسجلات", perms: [
@@ -1486,27 +1467,22 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         { key: "archive.restore", label: "استرداد سجل من الأرشيف" },
         { key: "archive.delete", label: "حذف نهائي من الأرشيف" },
         { key: "records.archive", label: "أرشفة السجلات" },
-        { key: "records.unarchive", label: "إخراج سجل من الأرشيف" },
-        { key: "records.delete_hard", label: "حذف نهائي لسجل" },
-        { key: "records.edit_anytime_override", label: "تعديل السجل في أي وقت" }
+        { key: "records.delete_hard", label: "حذف نهائي لسجل" }
       ]},
       { group: "الإنزال", perms: [
         { key: "dispatch.create", label: "إنزال تحويل للفرع" },
-        { key: "dispatch.change_branch", label: "تغيير الفرع المستهدف" },
-        { key: "dispatch.edit_target_branch", label: "تعديل فرع الإنزال" }
+        { key: "dispatch.change_branch", label: "تغيير الفرع المستهدف" }
       ]},
       { group: "الإدارة", perms: [
         { key: "admin.users", label: "إدارة المستخدمين" },
-        { key: "admin.manage_users", label: "إدارة المستخدمين (صلاحية قاعدة البيانات)" },
         { key: "admin.manage_roles", label: "إدارة الأدوار والصلاحيات" },
         { key: "admin.manage_ui", label: "إعدادات الواجهة والقوائم" },
-        { key: "admin.branches", label: "إدارة الفروع" },
         { key: "admin.audit", label: "عرض سجل المراجعة ومراقبة النشاط" },
-        { key: "admin.storage", label: "إدارة المساحة" },
         { key: "admin.storage_view", label: "عرض استخدام المساحة" },
         { key: "admin.backup_download", label: "تحميل نسخة احتياطية" },
         { key: "admin.backup_restore", label: "استرداد نسخة احتياطية" },
-        { key: "admin.cleanup_preview", label: "تنظيف البيانات بفترة (معاينة وتصدير وحذف)" }
+        { key: "admin.cleanup_preview", label: "تنظيف البيانات بفترة (معاينة وتصدير)" },
+        { key: "admin.cleanup", label: "تنفيذ تنظيف البيانات" }
       ]}
     ];
 
@@ -1536,7 +1512,28 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       "admin.settings": "admin.manage_ui",
       "admin.permissions": "admin.manage_roles",
       "admin.backup": "admin.backup_download",
-      "admin.cleanup": "admin.cleanup_preview"
+      /* v32 — مفاتيح اتشالت من جدول الصلاحيات، وكل واحد منها بيترجم للبديل
+         اللي بيقوم بنفس الشغل. اللي معاه المفتاح القديم في صف دور قديم أو في
+         ui_navigation_items بيفضل شغال، من غير ما نمسح الصلاحية من إيده. */
+      "receiving.accept_exception": "transfer.receive",
+      "receiving.edit_same_day": "transfer.edit_same_day",
+      "receiving.manual_entry": "transfer.receive",
+      "receiving.mark_error": "transfer.receive",
+      "receiving.mark_relations": "transfer.receive",
+      "receiving.mark_valid": "transfer.receive",
+      "receiving.resolve_error": "transfer.resolve_pending",
+      "receiving.resolve_relations": "transfer.resolve_pending",
+      "receiving.scan_barcode": "transfer.receive",
+      "errors.add_manual": "errors.add",
+      "errors.resolve": "transfer.resolve_pending",
+      "report.barcode_status": "screen.reports",
+      "report.branch_errors": "screen.reports",
+      "report.relations": "screen.reports",
+      "records.unarchive": "archive.restore",
+      "records.edit_anytime_override": "transfer.edit_same_day",
+      "dispatch.edit_target_branch": "dispatch.change_branch",
+      "admin.manage_users": "admin.users",
+      "admin.storage": "admin.storage_view"
     };
 
     const PERM_ALIAS_BACK = (function () {
@@ -1548,10 +1545,22 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return map;
     })();
 
+    /* v32 — أربعة مفاتيح اتشالت من الجدول ومفيش لها بديل (الميزة نفسها مش
+       موجودة في البرنامج). أي صف قديم لسه شايلهم بيرجع فاضي، يعني مفيش صلاحية،
+       بدل ما يفتح حاجة بالغلط. */
+    const RETIRED_PERM_KEYS = {
+      "receiving.override_sorting_lock": true,
+      "transfer.edit_code": true,
+      "errors.export_all": true,
+      "admin.branches": true
+    };
+
     function resolvePermKey(key) {
       const raw = String(key == null ? "" : key).trim();
       if (!raw) return "";
-      return LEGACY_PERM_ALIASES[raw] || raw;
+      if (LEGACY_PERM_ALIASES[raw]) return LEGACY_PERM_ALIASES[raw];
+      if (RETIRED_PERM_KEYS[raw]) return "";
+      return raw;
     }
 
     function staticPermGroups() {
@@ -1598,7 +1607,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         "errors.add", "errors.copy", "errors.export_sheet", "errors.export_branch",
         "relations.receive_to_sorting",
         "dispatch.create", "dispatch.change_branch",
-        "reports.export", "report.barcode_status",
+        "reports.export",
         "records.archive", "archive.restore", "admin.audit"
       ],
       reviewer: [
@@ -4313,7 +4322,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       adm_monitor: function () { return hasPerm("admin.audit"); },
       adm_archive: function () { return hasPerm("archive.restore") || hasPerm("archive.delete") || isActiveAdmin(); },
       adm_storage: function () {
-        return hasPerm("admin.storage_view") || hasPerm("admin.backup_download") || hasPerm("admin.backup_restore") || isActiveAdmin();
+        return hasPerm("admin.storage_view") || hasPerm("admin.backup_download") || hasPerm("admin.backup_restore") || hasPerm("admin.cleanup") || isActiveAdmin();
       }
     };
 
@@ -4529,6 +4538,12 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     /* ============================================================
        v31 — كلمة المرور
+       v32 — تنضيف مفاتيح الصلاحيات، وفصل تنظيف البيانات:
+             الحذف بقى بيتحقق بـ admin.cleanup (المفتاح اللي القاعدة بتفرضه)،
+             والمعاينة والتصدير فضلوا على admin.cleanup_preview.
+             الأسماء اللي اتشالت من الجدول بقت مترجمة
+             للبديل في LEGACY_PERM_ALIASES، والأربعة اللي مفيش لها بديل بترجع
+             فاضية، والكتالوج بقى 37 مفتاح. مفيش أي تغيير تاني في البرنامج.
        كل مستخدم يغيّر كلمة مروره لنفسه عبر sb.auth.updateUser، وهي
        عملية على جلسته هو فقط ولا تحتاج أي صلاحية إدارية. تصفير كلمة
        مرور موظف آخر لا يتم إلا من دالة admin-create-user بعد أن
@@ -5465,7 +5480,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       cleanupExported=true; showToast("تم تحميل كشف ونسخة البيانات المحددة");
     }
     function deleteCleanupData() {
-      if (!requirePerm("admin.cleanup_preview", "ليس لديك صلاحية تنظيف البيانات")) return;
+      if (!requirePerm("admin.cleanup", "ليس لديك صلاحية حذف البيانات")) return;
       if(!cleanupSelection.length){showToast("لا توجد بيانات محددة");return;} if(!cleanupExported){showToast("يجب تحميل كشف البيانات قبل الحذف");return;}
       const reason=prompt("اكتب سبب تنظيف البيانات:"); if(reason===null)return; if(!reason.trim()){showToast("يجب كتابة سبب التنظيف");return;}
       if(prompt(`اكتب كلمة حذف لتأكيد حذف ${cleanupSelection.length} كود:`)!=="حذف"){showToast("لم يتم تأكيد الحذف");return;}
@@ -5864,7 +5879,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         if (requirePerm("admin.cleanup_preview", "ليس لديك صلاحية تنظيف البيانات")) exportCleanupBackup();
       });
       document.getElementById("btnDeleteCleanup").addEventListener("click", () => {
-        if (requirePerm("admin.cleanup_preview", "ليس لديك صلاحية حذف البيانات")) deleteCleanupData();
+        if (requirePerm("admin.cleanup", "ليس لديك صلاحية حذف البيانات")) deleteCleanupData();
       });
 
       document.querySelectorAll("[data-admintab]").forEach((btn) => {
