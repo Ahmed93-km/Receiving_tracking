@@ -1919,6 +1919,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     const profileNames = {};
     const lookupIds = { mistakes: {}, relationsReps: {}, contracts: {}, authorities: {} };
 
+    /* v42 — أزرار الصفوف بتبعت المعرّف كنص جوه onclick="...('${id}')"، بينما id الصف جاي من القاعدة
+       رقم (bigint/integer). المقارنة الصارمة === كانت بتفشل (5 !== "5") والدالة كانت بترجع في صمت.
+       كل مقارنة معرّف بين زرار وصف لازم تعدي من هنا. */
+    function sameId(a, b) {
+      return a != null && b != null && String(a) === String(b);
+    }
+
     function uuid() {
       if (window.crypto && typeof window.crypto.randomUUID === "function") return window.crypto.randomUUID();
       return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function (c) {
@@ -3296,7 +3303,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     }
 
     window.openStatusEditModal = function (id) {
-      const item = state.transfers.find((t) => t.id === id);
+      const item = state.transfers.find((t) => sameId(t.id, id));
       if (!item || !(canEditSameDay(item.createdAt, item.receivedBy) ||
         (["pending_error","pending_relations"].includes(item.status) &&
         hasPerm("transfer.resolve_pending")))) {
@@ -3321,7 +3328,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     function confirmStatusModal() {
       if (!editingTransferId) return;
-      const item = state.transfers.find((t) => t.id === editingTransferId);
+      const item = state.transfers.find((t) => sameId(t.id, editingTransferId));
       const requestedStatus = document.getElementById("modalNewStatus").value;
       const resolvingPending = requestedStatus === "delivered_to_sorting" &&
         ["pending_error","pending_relations"].includes(item?.status);
@@ -3559,7 +3566,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       };
 
       if (kind === "transfer") {
-        const item = state.transfers.find((x) => x.id === id);
+        const item = state.transfers.find((x) => sameId(x.id, id));
         if (!item || !canEditSameDay(item.createdAt, item.receivedBy)) {
           showToast("غير مسموح بالأرشفة بعد انتهاء نفس اليوم أو لغير منشئ السجل");
           return;
@@ -3573,7 +3580,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         addLifecycleEvent(item.barcode, "ARCHIVED", "أرشفة التحويل", reason, item.branchName);
         addAuditLog("الأرشفة", "أرشفة تحويل", item.barcode, item.branchName);
       } else if (kind === "error") {
-        const item = state.errors.find((x) => x.id === id);
+        const item = state.errors.find((x) => sameId(x.id, id));
         if (!item || !canEditSameDay(item.createdAt, item.createdBy)) {
           showToast("غير مسموح بالأرشفة بعد انتهاء نفس اليوم أو لغير منشئ السجل");
           return;
@@ -3587,7 +3594,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         addLifecycleEvent(item.accN, "ARCHIVED", "أرشفة سجل خطأ", reason, item.branch);
         addAuditLog("الأرشفة", "أرشفة سجل خطأ", item.accN, item.branch);
       } else if (kind === "dispatch") {
-        const item = state.dispatches.find((x) => x.id === id);
+        const item = state.dispatches.find((x) => sameId(x.id, id));
         if (!item || !canEditSameDay(item.createdAt, item.dispatchedBy)) {
           showToast("غير مسموح بالأرشفة بعد انتهاء نفس اليوم أو لغير منشئ السجل");
           return;
@@ -3852,8 +3859,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     let resolveConfirmId = null;
 
     window.markErrorDeliveredAndArchive = function (id) {
-      const err = state.errors.find((x) => x.id === id);
-      if (!err) return;
+      const err = state.errors.find((x) => sameId(x.id, id));
+      if (!err) { showToast("مش لاقي سجل الخطأ ده في الصفحة. حدّث الصفحة وجرّب تاني"); return; }
       if (!requirePerm("transfer.resolve_pending", "ليس لديك صلاحية حل التحويلات المعلقة")) return;
       if (errorIsClosed(err)) { showToast("السجل ده مقفول خلاص ومينفعش يتحل تاني"); return; }
       resolveConfirmId = err.id;
@@ -3942,7 +3949,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     };
 
     window.confirmErrorResolved = function () {
-      const err = state.errors.find((x) => x.id === resolveConfirmId);
+      const err = state.errors.find((x) => sameId(x.id, resolveConfirmId));
       if (!err) { window.closeResolveConfirm(); return; }
       if (!hasPerm("transfer.resolve_pending")) {
         window.closeResolveConfirm();
@@ -4013,8 +4020,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     }
 
     window.editErrorPrompt = function (id) {
-      const err = state.errors.find((x) => x.id === id);
-      if (!err) return;
+      const err = state.errors.find((x) => sameId(x.id, id));
+      if (!err) { showToast("مش لاقي سجل الخطأ ده في الصفحة. حدّث الصفحة وجرّب تاني"); return; }
       if (errorIsClosed(err)) {
         showToast("السجل مقفول: اتحول لمستلم صحيح ومينفعش يتعدل");
         return;
@@ -4044,7 +4051,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     };
 
     window.saveErrorEdit = function () {
-      const err = (state.errors || []).find(function (x) { return x.id === errorEditTargetId; });
+      const err = (state.errors || []).find(function (x) { return sameId(x.id, errorEditTargetId); });
       if (!err) { window.closeErrorEditModal(); return; }
       if (!canEditErrorRecord(err)) {
         setErrorEditMessage("err", "السجل مقفول أو انتهى يومه، مينفعش يتعدل.");
@@ -4148,8 +4155,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     }
 
     window.receiveRelationCase = function (id) {
-      const rel = state.relationsCases.find((r) => r.id === id);
-      if (!rel) return;
+      const rel = state.relationsCases.find((r) => sameId(r.id, id));
+      if (!rel) { showToast("مش لاقي حالة العلاقات دي في الصفحة. حدّث الصفحة وجرّب تاني"); return; }
       /* تحديث relations_cases يحتاج screen.relations، وتحديث التحويل يحتاج transfer.resolve_pending */
       if (!isActiveAdmin() && !(hasPerm("relations.receive_to_sorting") && hasPerm("screen.relations") && hasPerm("transfer.resolve_pending"))) {
         showToast("ليست لديك صلاحية استلام معلقات العلاقات وتسليمها للفرز");
@@ -4229,7 +4236,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     }
 
     window.updateDispatchBranch = function (dispatchId, newBranchCode) {
-      const d = state.dispatches.find((x) => x.id === dispatchId);
+      const d = state.dispatches.find((x) => sameId(x.id, dispatchId));
       if (!d || !canEditSameDay(d.createdAt, d.dispatchedBy)) {
         showToast("غير مسموح بالتعديل بعد انتهاء نفس اليوم");
         return;
@@ -4902,6 +4909,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     /* ============================================================
        v31 — كلمة المرور
+       v42 — أزرار «تعديل» و«تم الحل» (وأرشفة وتعديل حالة واستلام العلاقات وغيرهم) كانت
+             بتتجاهل الضغط في صمت: معرّف الصف رقم من القاعدة والزرار بيبعته نص، والمقارنة
+             الصارمة === كانت بتفشل. دلوقتي sameId() بتقارن كنص، وأي سجل مش متلاقي بيطلع
+             رسالة، وأي خطأ برمجي بيطلع رسالة عربي بدل الصمت.
        v41 — إصلاح إنشاء صف قائمة جانبية جديد: icon_name و route_path بيتبعتوا "" بدل null
              (عمودين NOT NULL من غير قيمة افتراضية)، من نفس الدالة في الترتيب وفي حفظ البند،
              والترتيب بيكمّل لو صف فشل ويقول مين اللي فشل في الآخر.
@@ -5037,7 +5048,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         showToast("ليس لديك صلاحية تعديل الصلاحيات");
         return;
       }
-      const u = state.users.find((x) => x.id === userId);
+      const u = state.users.find((x) => sameId(x.id, userId));
       if (!u) return;
       permsModalUserId = userId;
       const current = Array.isArray(u.permissions) ? u.permissions : [];
@@ -5248,7 +5259,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     window.toggleUserActive = function (userId) {
       /* كل كتابة على profiles في RLS تحتاج is_active_admin() فقط */
       if (!isActiveAdmin()) { showToast("تفعيل وتعطيل المستخدمين متاح لمدير النظام فقط"); return; }
-      const u = state.users.find((x) => x.id === userId);
+      const u = state.users.find((x) => sameId(x.id, userId));
       if (!u) return;
       if (u.active && u.role === "admin" && activeAdminCount() <= 1) {
         showToast("لا يمكن تعطيل آخر أدمن نشط");
@@ -5292,7 +5303,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const collection = entry.table === "transfers" ? state.transfers
         : entry.table === "transfer_errors" ? state.errors
         : state.dispatches;
-      const item = collection.find((x) => x.id === entry.rawId);
+      const item = collection.find((x) => sameId(x.id, entry.rawId));
       if (item) item.archived = false;
       enqueueWrite("إخراج السجل من الأرشيف " + entry.ref, () => dbUpdate(entry.table, entry.rawId, patch));
       addAuditLog("الأرشيف","إخراج سجل من الأرشيف - السبب: "+reason,entry.ref,"-");
@@ -6692,6 +6703,27 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       renderReports();
       renderAdminPanels();
     }
+
+    /* v42 — أي خطأ برمجي أو وعد مرفوض مكنش متمسك بيظهر برسالة عربي بدل ما الزرار "مبيعملش حاجة".
+       مرة كل 3 ثواني عشان ميبقاش فيه سيل رسائل. التفاصيل بتفضل في الـ console. */
+    (function installVisibleErrors() {
+      let lastShown = 0;
+      function surface(message) {
+        const now = Date.now();
+        if (now - lastShown < 3000) return;
+        lastShown = now;
+        try { showToast("حصل خطأ في البرنامج: " + String(message || "غير معروف").slice(0, 140)); } catch (e) { /* ignore */ }
+      }
+      window.addEventListener("error", function (ev) {
+        if (!ev || (!ev.error && !ev.message)) return; /* تحميل صورة أو سكربت مش خطأ كود */
+        console.error("[app] uncaught", ev.error || ev.message);
+        surface((ev.error && ev.error.message) || ev.message);
+      });
+      window.addEventListener("unhandledrejection", function (ev) {
+        console.error("[app] unhandled rejection", ev && ev.reason);
+        surface(ev && ev.reason && (ev.reason.message || ev.reason));
+      });
+    })();
 
     boot();
   </script>
