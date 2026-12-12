@@ -3154,7 +3154,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     function populateSelects() {
       const branchOptions = BRANCHES.map((b) => `<option value="${b.code}">${formatBranch3(b.code)} - ${escapeHtml(b.name)}</option>`).join("");
-      document.getElementById("errBranchSelect").innerHTML = branchOptions;
+      const errBranch = document.getElementById("errBranchSelect");
+      const previous = errBranch.value;
+      errBranch.innerHTML = '<option value="">اختر الفرع</option>' + branchOptions;
+      if (previous && BRANCHES.some(b => String(b.code) === previous)) errBranch.value = previous;
       document.getElementById("dispatchTargetBranch").innerHTML = branchOptions;
 
       const filterErrSel = document.getElementById("filterErrorBranch");
@@ -3206,16 +3209,24 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       }
     }
 
-    function handleErrorCodeDetection() {
-      const codeVal = document.getElementById("errAccN")?.value || "";
-      const parsed = parseCode(codeVal);
+    let errorBranchContext = {code:"", source:""};
+    function prefillErrorForm(code, transfer = null) {
+      document.getElementById("errAccN").value = code;
+      errorBranchContext = {code:"", source:""};
+      handleErrorCodeDetection(transfer);
+    }
+
+    function handleErrorCodeDetection(knownTransfer = null) {
+      const code = (document.getElementById("errAccN")?.value || "").trim();
       const errSelect = document.getElementById("errBranchSelect");
-      if (parsed.branchCode && errSelect) {
-        const matched = BRANCHES.find((b) => Number(b.code) === Number(parsed.branchCode));
-        if (matched) {
-          errSelect.value = String(matched.code);
-        }
-      }
+      if (!errSelect || (errorBranchContext.code === code && errorBranchContext.source === "manual")) return;
+      const saved = knownTransfer?.barcode === code ? knownTransfer
+        : state.transfers.find(t => t.barcode === code && !t.archived);
+      const parsed = saved ? null : parseCode(code);
+      const candidate = saved ? saved.branchCode : parsed?.valid ? parsed.branchCode : null;
+      const found = candidate == null ? null : BRANCHES.find(b => String(b.code) === String(candidate));
+      errSelect.value = found ? String(found.code) : "";
+      errorBranchContext = {code, source: "default"};
     }
 
     function handleDispatchCodeDetection() {
@@ -3364,14 +3375,12 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (status === "pending_error") {
         addLifecycleEvent(code, "RECEIVED_PENDING_ERROR", "تعليق التحويل كخطأ ونقله لشاشة الأخطاء", "بانتظار إكمال بيانات شيت الأخطاء", parsed.rawBranchName);
         addAuditLog("الاستلام", "تعليق تحويل كخطأ ونقله لقائمة الأخطاء", code, parsed.rawBranchName);
-        document.getElementById("errAccN").value = code;
-        document.getElementById("errBranchSelect").value = String(parsed.branchCode);
+        prefillErrorForm(code);
         activeScreen = "errors";
         document.getElementById("barcodeInput").value = "";
         updateParsedPreview();
         saveState();
         renderAll();
-        document.getElementById("errBranchSelect").value = String(parsed.branchCode);
         showToast("تم نقل الكود إلى قائمة الأخطاء لإكمال البيانات");
         return null;
       }
@@ -3607,9 +3616,22 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       /* سياسة RLS على جدول transfers تقبل transfer.resolve_pending فقط لحل أي معلق (خطأ أو علاقات) */
       const resolvePermission = "transfer.resolve_pending";
       const cancelling = requestedStatus === "cancelled" && hasPerm("transfer.cancel");
-      if (!item || !(resolvingPending ? hasPerm(resolvePermission) : (cancelling || canEditSameDay(item.createdAt, item.receivedBy)))) {
-        receiptIssues({modalNewStatus:"الحالة دي تحتاج صلاحية، أو تكون أنت المستلم وفي نفس اليوم."});
-        return;
+      const receiver = getCurrentUser();
+      if (!item || !receiver.active || !receiver.id) {
+        receiptIssues({modalNewStatus:"الحالة لم تتغيّر. تعذّر تحديد السجل أو الحساب النشط."}); return;
+      }
+      if (resolvingPending && !hasPerm(resolvePermission)) {
+        receiptIssues({modalNewStatus:"الحالة لم تتغيّر. حل التحويل المعلق يحتاج صلاحية."}); return;
+      }
+      if (!resolvingPending && !cancelling && requestedStatus !== "cancelled") {
+        if (!sameId(item.receivedBy, receiver.id)) {
+          receiptIssues({modalNewStatus:"الحالة لم تتغيّر. التعديل العادي للمستلم نفسه فقط."}); return;
+        }
+        const day = toCairoDateStr(item.createdAt);
+        if (!day || day !== todayCairoStr()) {
+          const date = day ? `تاريخ استلام التحويل ${day}.` : "تاريخ الاستلام غير متاح.";
+          receiptIssues({modalNewStatus:`الحالة لم تتغيّر. ${date} التعديل بيقفل عند منتصف الليل بتوقيت القاهرة.`}); return;
+        }
       }
 
       if (!resolvingPending && !hasPerm("transfer.edit_same_day") && requestedStatus !== "cancelled") {
@@ -3645,7 +3667,12 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       try { await dbUpdate("transfers", item.id, patch); }
       catch (error) {
         const rejection = receiptRule(error, true,{exceptionGrantedBy:val("modalExcGrantedBy"),exceptionNotes:val("modalExcNotes")});
-        if (rejection) { disabledForWrite.forEach(el => { el.disabled = false; }); receiptIssues(rejection); } else reportDbError("تحديث حالة التحويل " + item.barcode,error);
+        disabledForWrite.forEach(el => { el.disabled = false; });
+        const raw = String(error?.message || pgErrorText(error));
+        const definite = rejection || (error?.code && !/^(?:08|PGRST5)/.test(String(error.code)));
+        receiptIssue("modalNewStatus", (definite ? "الحالة لم تتغيّر. " : "تعذّر تأكيد تغيير الحالة. راجع سجل الاستلام قبل إعادة المحاولة. ") + raw);
+        const fields = Object.fromEntries(Object.entries(rejection || {}).filter(([id]) => id !== "modalNewStatus"));
+        receiptIssues(fields, "modalNewStatus");
         return;
       } finally { disabledForWrite.forEach(el => { el.disabled = false; }); }
       const user = getCurrentUser();
@@ -3761,8 +3788,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         addLifecycleEvent(item.barcode, "STATUS_CHANGED", "تعديل الحالة إلى معلق خطأ ونقله لقائمة الأخطاء", `من ${oldStatus} إلى معلق خطأ`, item.branchName);
         addAuditLog("الاستلام", "تعديل حالة تحويل إلى معلق خطأ", item.barcode, item.branchName);
         activeScreen = "errors";
-        document.getElementById("errAccN").value = item.barcode;
-        handleErrorCodeDetection();
+        prefillErrorForm(item.barcode, item);
         closeStatusEditModal();
         saveState();
         renderAll();
@@ -6573,6 +6599,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       });
 
       const errAccInput = document.getElementById("errAccN");
+      document.getElementById("errBranchSelect").addEventListener("change", () => {
+        errorBranchContext = {code:errAccInput.value.trim(), source:"manual"};
+      });
       errAccInput.addEventListener("input", handleErrorCodeDetection);
       errAccInput.addEventListener("change", handleErrorCodeDetection);
       errAccInput.addEventListener("keydown", (e) => {
@@ -6666,8 +6695,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         }
         const bCodeRaw = String(document.getElementById("errBranchSelect").value || "");
         const bObj = BRANCHES.find((b) => String(b.code) === bCodeRaw);
-        const bCode = bObj ? bObj.code : bCodeRaw;
-        const branch = bObj ? `${bObj.name} (${formatBranch3(bObj.code)})` : String(bCode);
+        if (!bObj) { showToast("اختر فرع الخطأ قبل الحفظ."); document.getElementById("errBranchSelect").focus(); return; }
+        const bCode = Number(bObj.code);
+        const branch = `${bObj.name} (${formatBranch3(bCode)})`;
         const accN = document.getElementById("errAccN").value.trim();
         const patientName = document.getElementById("errPatientName").value.trim();
         const contract = document.getElementById("errContract").value.trim();
@@ -6709,7 +6739,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           id: errorRecord.id,
           transfer_id: errorRecord.transferId,
           is_manual_entry: !linkedTransfer,
-          branch_code: bObj ? String(bObj.code) : (String(bCode) || null),
+          branch_code: bCode,
           branch,
           acc_n: accN,
           patient_name: patientName,
@@ -6732,6 +6762,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         addAuditLog("الأخطاء", "إضافة سجل خطأ", accN, branch);
 
         document.getElementById("errAccN").value = "";
+        document.getElementById("errBranchSelect").value = "";
+        errorBranchContext = {code:"",source:""};
         document.getElementById("errPatientName").value = "";
         document.getElementById("errContract").value = "";
         document.getElementById("errNotes").value = "";
