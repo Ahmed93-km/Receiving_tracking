@@ -539,6 +539,68 @@
     .plan-row-foot { display: flex; justify-content: space-between; gap: 10px; font-size: 11px; color: var(--muted); }
     .plan-capacity { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text); }
     .plan-note { margin-top: 10px; font-size: 11px; color: var(--muted); line-height: 1.7; }
+
+    /* v48: layout local to the reports screen; report data and actions unchanged. */
+    .layout:has(#screen-reports:not([style*="none"])) { grid-template-columns: 240px minmax(0,1fr); }
+    .content:has(#screen-reports:not([style*="none"])), #screen-reports, #reportOutputBox, #lifecycleResultBox { min-width:0; }
+    #screen-reports .card { padding:14px; margin-bottom:12px; }
+    .report-life-row { display:grid; grid-template-columns:max-content minmax(150px,1fr) max-content max-content; align-items:center; gap:9px; }
+    .report-life-title { color:var(--primary); font-size:15px; font-weight:800; }
+    #reportLifeHint { color:var(--muted); font-size:11px; }
+    .report-heading { display:flex; justify-content:space-between; align-items:baseline; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+    .report-heading h2 { margin:0; font-size:17px; color:var(--primary); }
+    #reportPeriodSummary { font-size:11px; color:var(--muted); overflow-wrap:anywhere; }
+    .report-controls { display:grid; grid-template-columns:minmax(358px,2.8fr) minmax(98px,1fr) minmax(86px,.85fr) minmax(115px,1.15fr) max-content; align-items:end; gap:8px; background:var(--bg); border:1px solid var(--border); border-radius:10px; padding:9px; }
+    .report-controls:has(#reportStatusField[style*="none"]) { grid-template-columns:minmax(358px,2.8fr) minmax(98px,1fr) minmax(115px,1.15fr) max-content; }
+    .report-field, .report-date-group { min-width:0; display:grid; gap:3px; }
+    .report-field-label { color:var(--muted); font-size:12px; font-weight:700; }
+    .report-date-fields { display:grid; grid-template-columns:max-content minmax(0,1fr) minmax(0,1fr); align-items:end; gap:4px; }
+    .report-date-fields label { display:flex; align-items:center; gap:3px; min-width:0; }
+    .report-quick-range { display:flex; align-items:center; gap:2px; }
+    .report-quick-range button { min-height:34px; padding:3px 4px; border-radius:6px; white-space:nowrap; font-size:10px; }
+    .report-controls input:not([type="checkbox"]), .report-controls select { height:35px; min-width:0; padding:3px 5px; text-overflow:ellipsis; background:var(--card); }
+    .report-date-fields input { font-size:11px; text-align:center; }
+    .report-archived { display:flex; justify-content:center; align-items:center; gap:3px; min-height:35px; white-space:nowrap; font-size:11px; }
+    .report-archived input { flex:none; margin:0; }
+    .report-summary, .report-summary-actions { display:flex; align-items:center; gap:8px; min-width:0; }
+    .report-summary { justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--border); }
+    #reportScopeLabel, #reportMatchCount { color:var(--muted); font-size:11px; font-weight:700; }
+    .report-export { position:relative; flex:none; }
+    .report-export summary { display:flex; align-items:center; cursor:pointer; gap:3px; border:1px solid var(--border); border-radius:6px; background:var(--bg); color:var(--text); list-style:none; font-size:11px; font-weight:800; padding:5px 7px; }
+    .report-export summary::-webkit-details-marker { display:none; }
+    .report-export summary::after { content:'▾'; font-size:9px; }
+    .report-export-options { z-index:10; position:absolute; inset-inline-end:0; top:100%; display:grid; gap:4px; min-width:112px; padding:5px; border:1px solid var(--border); border-radius:8px; background:var(--card); box-shadow:0 5px 13px rgba(0,0,0,.16); }
+    .report-export-options button { font-size:11px; white-space:nowrap; min-height:34px; }
+    .report-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:5px; margin:10px 0 7px; }
+    .report-tabs .tab-btn { justify-content:center; text-align:center; padding:6px; min-height:37px; font-size:12px; line-height:1.25; }
+    #screen-reports .table-wrap { max-width:100%; margin-top:5px; }
+    #screen-reports .report-empty { white-space:normal; overflow-wrap:anywhere; }
+    @media (max-width:1140px) and (min-width:901px) { .report-controls, .report-controls:has(#reportStatusField[style*="none"]) { grid-template-columns:repeat(4,minmax(0,1fr)); }.report-date-group { grid-column:1/-1; }.report-date-fields { grid-template-columns:max-content repeat(2,minmax(0,1fr)); } }
+    @media (max-width:900px) {
+      .layout:has(#screen-reports:not([style*="none"])) { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
+      .layout:has(#screen-reports:not([style*="none"])) .sidebar { min-width:0; }
+      .layout:has(#screen-reports:not([style*="none"])) .nav-btn { flex:none; align-self:start; }
+      .content:has(#screen-reports:not([style*="none"])) { padding:10px; }
+      .report-life-row { grid-template-columns:minmax(0,1fr) max-content; }
+      .report-life-title { grid-column:1/-1; }
+      #reportLifeHint { grid-column:1/-1; }
+      .report-controls, .report-controls:has(#reportStatusField[style*="none"]) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .report-date-group { grid-column:1/-1; }
+      .report-date-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      .report-quick-range { grid-column:1/-1; justify-content:space-between; }
+      .report-quick-range button { flex:1; justify-content:center; min-height:34px; font-size:11px; }
+      .report-controls:has(#reportStatusField[style*="none"]) > .report-field:not(.report-search-field):not(#reportStatusField) { grid-column:1/-1; }
+      .report-search-field { grid-column:auto; }
+      .report-archived { justify-content:flex-start; }
+      .report-summary { gap:4px; }
+      .report-summary-actions { gap:4px; }
+      #reportScopeLabel, #reportMatchCount { font-size:10px; }
+      .report-export summary { font-size:10px; padding:5px; min-height:32px; }
+      #screen-reports .card { padding:10px; }
+      .report-tabs .tab-btn { font-size:10px; padding:4px 2px; }
+      #reportOutputBox .table-wrap:has(.report-empty) thead { display:none; }
+      #reportOutputBox .table-wrap:not(:has(.report-empty)) { border-inline-end:1px solid var(--border); }
+    }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
@@ -967,90 +1029,73 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
       <!-- 5. التقارير وتاريخ حياة الكود -->
       <section id="screen-reports" class="screen" style="display: none;">
-        <div class="card">
-          <div class="card-title">تاريخ حياة الكود (Timeline لأي باركود)</div>
-          <div class="grid-2">
-            <div class="field">
-              <label for="lifecycleSearchInput">ابحث برقم الكود لعرض كل خطواته منذ البداية</label>
-              <input type="text" id="lifecycleSearchInput" placeholder="مثال: 70-26-12-00125" />
-            </div>
-            <div class="field" style="justify-content: flex-end;">
-              <button type="button" id="btnShowLifecycle" class="btn-primary">عرض تاريخ حياة الكود</button>
-            </div>
+        <div class="card report-life-card">
+          <div class="report-life-row">
+            <label for="lifecycleSearchInput" class="report-life-title">تاريخ حياة الكود</label>
+            <input type="text" id="lifecycleSearchInput" placeholder="مثال: 70-26-12-00125" aria-describedby="reportLifeHint" />
+            <button type="button" id="btnShowLifecycle" class="btn-primary">عرض التاريخ</button>
+            <small id="reportLifeHint">اكتب الكود لعرض حركاته.</small>
           </div>
           <div id="lifecycleResultBox"></div>
         </div>
 
-        <div class="card">
-          <div class="card-title">
-            <span>التقارير الأربعة وتصدير الفترة الزمنية (CSV / Excel / PDF)</span>
-            <span class="pill" style="background: var(--bg); color: var(--text);" id="reportPeriodSummary">الفترة: كل الفترات</span>
+        <div class="card report-main-card">
+          <div class="report-heading"><h2>التقارير الأربعة</h2><span id="reportPeriodSummary">الفترة: كل الفترات</span></div>
+          <div class="report-controls">
+            <div class="report-date-group">
+              <span class="report-field-label">فترة التسجيل</span>
+              <div class="report-date-fields">
+                <div class="report-quick-range" aria-label="اختصارات فترة التسجيل">
+                  <button type="button" class="btn-light" data-period="today">اليوم</button>
+                  <button type="button" class="btn-light" data-period="week">آخر 7 أيام</button>
+                  <button type="button" class="btn-light" data-period="month">هذا الشهر</button>
+                  <button type="button" class="btn-light" data-period="all">الكل</button>
+                </div>
+                <label><span>من</span><input type="date" id="reportDateFrom" /></label>
+                <label><span>إلى</span><input type="date" id="reportDateTo" /></label>
+              </div>
+            </div>
+            <div class="report-field">
+              <label for="reportCodeMonth">شهر الكود</label>
+              <select id="reportCodeMonth" title="شهر وسنة الكود، وليس تاريخ التسجيل"><option value="">كل شهور الكود</option></select>
+            </div>
+            <div class="report-field" id="reportStatusField">
+              <label for="reportStatusFilter">الحالة</label>
+              <select id="reportStatusFilter"><option value="">كل الحالات</option></select>
+            </div>
+            <div class="report-field report-search-field">
+              <label for="reportSearchInput">البحث</label>
+              <input type="text" id="reportSearchInput" placeholder="كود، فرع، مريض أو مسؤول" autocomplete="off" />
+            </div>
+            <label class="report-archived"><input type="checkbox" id="reportShowArchived" /><span>اعرض المؤرشف</span></label>
           </div>
-
-          <div class="filter-toolbar">
-            <div class="filter-top-row">
-              <div class="filter-dates">
-                <div class="field">
-                  <label for="reportDateFrom">من تاريخ</label>
-                  <input type="date" id="reportDateFrom" />
+          <div class="report-summary">
+            <span id="reportScopeLabel">-</span>
+            <div class="report-summary-actions">
+              <span id="reportMatchCount" aria-live="polite"></span>
+              <details class="report-export">
+                <summary>تصدير الحالي</summary>
+                <div class="report-export-options">
+                  <button type="button" id="btnExportCurrentCsv" class="btn-light">CSV</button>
+                  <button type="button" id="btnExportCurrentExcel" class="btn-light">Excel (.xls)</button>
+                  <button type="button" id="btnExportCurrentPdf" class="btn-light">PDF / طباعة</button>
                 </div>
-                <div class="field">
-                  <label for="reportDateTo">إلى تاريخ</label>
-                  <input type="date" id="reportDateTo" />
+              </details>
+              <details class="report-export">
+                <summary>تصدير الكل</summary>
+                <div class="report-export-options">
+                  <button type="button" id="btnExportAllCsv" class="btn-light">CSV</button>
+                  <button type="button" id="btnExportAllExcel" class="btn-light">Excel (.xls)</button>
+                  <button type="button" id="btnExportAllPdf" class="btn-light">PDF / طباعة</button>
                 </div>
-                <div class="field" style="min-width:160px;">
-                  <label for="reportCodeMonth">شهر الكود</label>
-                  <select id="reportCodeMonth" aria-describedby="reportCodeMonthNote"><option value="">كل شهور الكود</option></select>
-                </div>
-                <div class="action-bar" style="margin-top: 0;">
-                  <button type="button" class="btn-light" style="padding: 7px 10px; font-size: 12px;" data-period="today">اليوم</button>
-                  <button type="button" class="btn-light" style="padding: 7px 10px; font-size: 12px;" data-period="week">آخر 7 أيام</button>
-                  <button type="button" class="btn-light" style="padding: 7px 10px; font-size: 12px;" data-period="month">هذا الشهر</button>
-                  <button type="button" class="btn-light" style="padding: 7px 10px; font-size: 12px;" data-period="all">الكل</button>
-                </div>
-              </div>
-            </div>
-
-            <div id="reportCodeMonthNote" style="font-size:12px;color:var(--muted);margin-top:4px;">شهر وسنة الكود نفسهم، غير تاريخ تسجيل السجل.</div>
-            <div class="filter-top-row" style="margin-top:8px; align-items:flex-end; gap:12px; flex-wrap:wrap;">
-              <div class="field" style="min-width:240px; flex:1 1 240px;">
-                <label for="reportSearchInput">بحث في التقرير الحالي (كود، فرع، مريض، مسؤول)</label>
-                <input type="text" id="reportSearchInput" placeholder="اكتب جزء من الكود أو الاسم..." autocomplete="off" />
-              </div>
-              <div class="field" id="reportStatusField" style="min-width:170px;">
-                <label for="reportStatusFilter">الحالة</label>
-                <select id="reportStatusFilter"><option value="">كل الحالات</option></select>
-              </div>
-              <label style="display:flex; gap:6px; align-items:center; font-size:12px; font-weight:600; margin:0 0 8px;">
-                <input type="checkbox" id="reportShowArchived" />
-                اعرض المؤرشف
-              </label>
-              <span class="pill" id="reportScopeLabel" style="margin-bottom:8px;">-</span>
-              <span id="reportMatchCount" style="font-size:12px; font-weight:600; color:var(--muted); margin-bottom:10px;"></span>
-            </div>
-
-            <div class="export-groups">
-              <div class="export-group">
-                <span class="export-group-label">التقرير الحالي بالفترة:</span>
-                <button type="button" id="btnExportCurrentCsv" class="btn-accent" style="padding: 7px 11px; font-size: 12px;">CSV</button>
-                <button type="button" id="btnExportCurrentExcel" class="btn-primary" style="padding: 7px 11px; font-size: 12px;">Excel (.xls)</button>
-                <button type="button" id="btnExportCurrentPdf" class="btn-info" style="padding: 7px 11px; font-size: 12px;">PDF / طباعة</button>
-              </div>
-
-              <div class="export-group">
-                <span class="export-group-label">كل التقارير الأربعة بالفترة:</span>
-                <button type="button" id="btnExportAllCsv" class="btn-accent" style="padding: 7px 11px; font-size: 12px;">الكل CSV</button>
-                <button type="button" id="btnExportAllExcel" class="btn-primary" style="padding: 7px 11px; font-size: 12px;">الكل Excel (.xls)</button>
-                <button type="button" id="btnExportAllPdf" class="btn-info" style="padding: 7px 11px; font-size: 12px;">الكل PDF / طباعة</button>
-              </div>
+              </details>
             </div>
           </div>
-
-          <div class="tabs">
-            <button type="button" class="tab-btn active" data-report="r_barcode">1) تقرير حالة كل باركود</button>
-            <button type="button" class="tab-btn" data-report="r_errors">2) تقرير أخطاء الفروع وتحليل الأداء</button>
-            <button type="button" class="tab-btn" data-report="r_relations">3) تقرير تحويلات العلاقات العامة</button>
-            <button type="button" class="tab-btn" data-report="r_exceptions">4) تقرير الاستثناءات والمسؤولين</button>
+          <div class="tabs report-tabs" aria-label="أنواع التقارير">
+            <button type="button" class="tab-btn active" data-report="r_barcode">حالة كل باركود</button>
+            <button type="button" class="tab-btn" data-report="r_errors">أخطاء الفروع</button>
+            <button type="button" class="tab-btn" data-report="r_relations">تحويلات العلاقات</button>
+            <button type="button" class="tab-btn" data-report="r_exceptions">الاستثناءات</button>
           </div>
           <div id="reportOutputBox"></div>
         </div>
@@ -4347,7 +4392,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const code = (codeQuery || "").trim();
       const box = document.getElementById("lifecycleResultBox");
       if (!code) {
-        box.innerHTML = `<p style="font-size: 12px; color: var(--muted); margin-top: 8px;">أدخل رقم كود لعرض تسلسل تاريخ حياته.</p>`;
+        box.innerHTML = "";
         return;
       }
 
@@ -4651,12 +4696,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (!stats.showArchived && stats.archivedExcluded > 0) {
         lines.push(`${stats.archivedExcluded} سجل مؤرشف خارج التقرير. فعّل «اعرض المؤرشف» لو عايزهم.`);
       }
+      if (stats.codeMonth || stats.missingCodeMonth) lines.push("شهر الكود غير تاريخ التسجيل. اختيار «كل شهور الكود» يشمل السجلات من غير شهر مسجّل.");
       if (!stats.inScope) lines.push(stats.ownOnly ? "مفيش ولا سجل مسجّل باسمك." : "مفيش سجلات في النظام للتقرير ده لسه.");
       const buttons = [];
       if (fromVal || toVal) buttons.push('<button type="button" class="btn-light" style="padding:5px 12px;font-size:12px;" onclick="clearReportPeriod()">مسح الفترة</button>');
       if (stats.codeMonth) buttons.push('<button type="button" class="btn-light" style="padding:5px 12px;font-size:12px;" onclick="clearReportCodeMonth()">مسح شهر الكود</button>');
       if (stats.query) buttons.push('<button type="button" class="btn-light" style="padding:5px 12px;font-size:12px;" onclick="clearReportSearch()">مسح البحث</button>');
-      return `<tr><td colspan="${colspan}" style="text-align:center; color:var(--muted); line-height:26px; padding:18px 8px;">
+      return `<tr><td class="report-empty" colspan="${colspan}" style="text-align:center; color:var(--muted); line-height:26px; padding:18px 8px;">
         <div style="font-weight:700; color:var(--text);">${escapeHtml(headline)}</div>
         ${lines.map((l) => `<div style="font-size:12px;">${escapeHtml(l)}</div>`).join("")}
         ${buttons.length ? `<div style="margin-top:8px; display:flex; gap:8px; justify-content:center;">${buttons.join("")}</div>` : ""}
@@ -4691,16 +4737,12 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       syncReportStatusOptions();
       updateReportCodeMonths();
       const scopePill = document.getElementById("reportScopeLabel");
-      if (scopePill) scopePill.textContent = myDataScope() === "all" ? "كل البيانات" : "بياناتك بس";
+      if (scopePill) scopePill.textContent = myDataScope() === "all" ? "بتشوف: كل البيانات" : "بياناتك بس";
       const current = getFilteredReportData(activeReportTab);
       const countEl = document.getElementById("reportMatchCount");
       if (countEl) {
         const st = current.stats;
-        const monthNote = document.getElementById("reportCodeMonthNote");
-        if (monthNote) monthNote.textContent = "شهر وسنة الكود نفسهم، غير تاريخ التسجيل. «كل شهور الكود» يشمل السجلات من غير شهر مسجّل." + (st.missingCodeMonth ? ` في التبويب ده: ${st.missingCodeMonth} سجل بدون شهر كود.` : "");
-        countEl.textContent = (st.codeMonth || st.query || st.statusLabel || st.inPeriod !== st.inMonth)
-          ? `مطابق: ${st.matched} من ${st.base}`
-          : `السجلات: ${st.matched}`;
+        countEl.textContent = `مطابق: ${st.matched} من ${st.base}`;
       }
 
       const box = document.getElementById("reportOutputBox");
@@ -6658,6 +6700,15 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         });
       });
 
+      document.querySelectorAll(".report-export").forEach(menu => {
+        menu.addEventListener("toggle", () => {
+          if (menu.open) document.querySelectorAll(".report-export[open]").forEach(peer => { if (peer !== menu) peer.open = false; });
+        });
+        menu.querySelectorAll("button").forEach(button => button.addEventListener("click", () => { menu.open = false; }));
+        menu.addEventListener("keydown", event => {
+          if (event.key === "Escape" && menu.open) { menu.open = false; menu.querySelector("summary").focus(); }
+        });
+      });
       document.getElementById("btnExportCurrentCsv").addEventListener("click", () => {
         if (requirePerm("reports.export", "ليس لديك صلاحية تصدير CSV")) exportCurrentReportCsv();
       });
