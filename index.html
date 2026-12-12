@@ -1208,12 +1208,18 @@
       ]},
       { group: "الاستلام", perms: [
         { key: "receiving.create", label: "تسجيل استلام تحويل" },
-        { key: "receiving.edit_status", label: "تعديل حالة تحويل" },
+        { key: "receiving.edit_status", label: "تعديل حالة تحويل (الصلاحية القديمة)" },
+        { key: "receiving.edit_same_day", label: "تعديل الاستلام في نفس اليوم" },
+        { key: "receiving.resolve_error", label: "تحويل معلق خطأ إلى مستلم صحيح في أي وقت" },
+        { key: "receiving.resolve_relations", label: "تحويل معلق علاقات إلى مستلم صحيح في أي وقت" },
         { key: "receiving.cancel", label: "إلغاء تحويل" },
         { key: "receiving.edit_notes", label: "تعديل ملاحظات السجل" }
       ]},
       { group: "الأخطاء", perms: [
         { key: "errors.create", label: "تسجيل خطأ" },
+        { key: "errors.edit", label: "تعديل بيانات خطأ" },
+        { key: "errors.manage_types", label: "إدارة أنواع الأخطاء" },
+        { key: "errors.export_all", label: "تصدير أخطاء جميع الفروع" },
         { key: "errors.print", label: "طباعة شيت الأخطاء" },
         { key: "errors.copy", label: "نسخ الجدول للشيت" },
         { key: "errors.export", label: "تصدير شيت أخطاء الفروع" }
@@ -1246,7 +1252,11 @@
         { key: "admin.users", label: "إضافة وتعطيل المستخدمين" },
         { key: "admin.permissions", label: "تعديل صلاحيات المستخدمين" },
         { key: "admin.settings", label: "إعدادات الواجهة والقوائم" },
-        { key: "admin.backup", label: "نسخ احتياطي واسترداد" },
+        { key: "admin.backup", label: "النسخ الاحتياطي (صلاحية قديمة)" },
+        { key: "admin.backup_download", label: "تحميل نسخة احتياطية" },
+        { key: "admin.backup_restore", label: "استرداد نسخة احتياطية" },
+        { key: "admin.storage_view", label: "عرض استخدام المساحة" },
+        { key: "admin.cleanup_preview", label: "معاينة تنظيف البيانات وتصدير الكشف" },
         { key: "admin.cleanup", label: "حذف بيانات بفترة" },
         { key: "admin.monitor", label: "مراقبة نشاط المستخدمين" },
         { key: "audit.view", label: "عرض سجل المراجعة" }
@@ -1292,7 +1302,7 @@
     };
 
     const STATUS_LABELS = {
-      delivered_to_sorting: { text: "تم تسليمه للفرز", cls: "b-green" },
+      delivered_to_sorting: { text: "مستلم صحيح", cls: "b-green" },
       pending_error: { text: "معلق خطأ", cls: "b-red" },
       pending_relations: { text: "معلق علاقات", cls: "b-amber" },
       accepted_exception: { text: "مقبول كاستثناء", cls: "b-blue" },
@@ -1406,27 +1416,10 @@
         if (idx >= 0) state.ui.nav.splice(idx + 1, 0, item);
         else state.ui.nav.push(item);
       }
-      const EXPAND = {
-        "screen.receiving": ["receiving.create", "receiving.edit_status", "receiving.cancel", "receiving.edit_notes"],
-        "screen.errors": ["errors.create", "errors.print", "errors.copy", "errors.export"],
-        "screen.relations": ["relations.open", "relations.resolve"],
-        "screen.exceptions": ["exceptions.view_notes", "exceptions.export"],
-        "screen.dispatch": ["dispatch.create", "dispatch.change_branch"],
-        "screen.reports": ["reports.export_excel", "reports.export_pdf", "reports.export_csv", "reports.lifecycle"],
-        "records.archive": ["archive.view", "archive.restore"],
-        "screen.admin_panel": ["admin.users", "admin.permissions", "admin.settings", "admin.backup", "admin.cleanup", "admin.monitor", "audit.view", "archive.delete"]
-      };
-      const expand = (u) => {
-        if (!u) return;
-        if (!Array.isArray(u.permissions)) u.permissions = [];
-        if (u.permissions.includes("*")) return;
-        const base = u.permissions.slice();
-        base.forEach((k) => {
-          (EXPAND[k] || []).forEach((n) => { if (!u.permissions.includes(n)) u.permissions.push(n); });
-        });
-      };
-      (state.users || []).forEach(expand);
-      expand(state.currentUser);
+      // Keep the exact permissions selected by the administrator.
+      // Opening a screen must never grant the actions inside it.
+      (state.users || []).forEach(u => { if (!Array.isArray(u.permissions)) u.permissions = []; });
+      if (state.currentUser && !Array.isArray(state.currentUser.permissions)) state.currentUser.permissions = [];
       const applyScope = (u) => {
         if (!u) return;
         if (u.dataScope !== "all" && u.dataScope !== "own") {
@@ -1570,8 +1563,10 @@
       return toCairoDateStr(createdIso) === todayCairoStr() && ownerId === user.id;
     }
 
+    let pendingLifecycleAudit = null;
     function addLifecycleEvent(barcode, type, title, details, branchName) {
       const user = getCurrentUser();
+      pendingLifecycleAudit = {barcode, actorId:user?.id || "", time:Date.now()};
       state.lifecycle.push({
         id: "lc-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
         barcode,
@@ -1580,6 +1575,7 @@
         details: details || "",
         branchName: branchName || "",
         actorName: user ? user.fullName : "النظام",
+        actorId: user ? user.id : "",
         createdAt: new Date().toISOString(),
         at: nowFormatted()
       });
@@ -1587,9 +1583,19 @@
 
     function addAuditLog(screen, actionTitle, barcode, branchName) {
       const user = getCurrentUser();
+      // Operational events already exist in lifecycle; do not persist them twice.
+      // Administrative/security actions must ALWAYS remain in the audit log.
+      const operationalScreens = ["الاستلام", "الأخطاء", "الإنزال", "العلاقات العامة", "الاستثناءات"];
+      const isSameOperation = pendingLifecycleAudit && operationalScreens.includes(screen) &&
+        pendingLifecycleAudit.barcode === barcode && pendingLifecycleAudit.actorId === (user?.id || "") &&
+        Date.now() - pendingLifecycleAudit.time < 5000;
+      // Consume marker exactly once: a later action on the same code is never suppressed.
+      pendingLifecycleAudit = null;
+      if (isSameOperation) return;
       state.auditLogs.unshift({
         id: "aud-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
         at: nowFormatted(),
+        createdAt: new Date().toISOString(),
         actorId: user ? user.id : "",
         actorName: user ? user.fullName : "غير معروف",
         actorRole: user ? (ROLE_LABELS[user.role] || user.role) : "",
@@ -1970,8 +1976,10 @@
 
     window.openStatusEditModal = function (id) {
       const item = state.transfers.find((t) => t.id === id);
-      if (!item || !canEditSameDay(item.createdAt, item.receivedBy)) {
-        showToast("غير مسموح بالتعديل بعد انتهاء نفس اليوم أو لغير منشئ السجل");
+      if (!item || !(canEditSameDay(item.createdAt, item.receivedBy) ||
+        (["pending_error","pending_relations"].includes(item.status) &&
+        (hasPerm(item.status === "pending_error" ? "receiving.resolve_error" : "receiving.resolve_relations"))))) {
+        showToast("التعديل متاح في نفس اليوم، أو لتصحيح الحالات المعلقة حسب الصلاحية");
         return;
       }
       editingTransferId = id;
@@ -1993,15 +2001,22 @@
     function confirmStatusModal() {
       if (!editingTransferId) return;
       const item = state.transfers.find((t) => t.id === editingTransferId);
-      if (!item || !canEditSameDay(item.createdAt, item.receivedBy)) {
+      const requestedStatus = document.getElementById("modalNewStatus").value;
+      const resolvingPending = requestedStatus === "delivered_to_sorting" &&
+        ["pending_error","pending_relations"].includes(item?.status);
+      const resolvePermission = item?.status === "pending_error" ? "receiving.resolve_error" : "receiving.resolve_relations";
+      const cancelling = requestedStatus === "cancelled" && hasPerm("receiving.cancel");
+      if (!item || !(resolvingPending ? hasPerm(resolvePermission) : (cancelling || canEditSameDay(item.createdAt, item.receivedBy)))) {
         closeStatusEditModal();
         showToast("غير مسموح بالتعديل بعد انتهاء نفس اليوم");
         return;
       }
 
-      if (!requirePerm("receiving.edit_status", "ليس لديك صلاحية تعديل حالة التحويل")) {
-        closeStatusEditModal();
-        return;
+      if (!resolvingPending && !hasPerm("receiving.edit_same_day") && !hasPerm("receiving.edit_status") && requestedStatus !== "cancelled") {
+        showToast("ليست لديك صلاحية تعديل حالة الاستلام"); return;
+      }
+      if (requestedStatus === "cancelled" && !hasPerm("receiving.cancel")) {
+        showToast("إلغاء التحويل يتطلب صلاحية مستقلة"); return;
       }
 
       const nextStatus = document.getElementById("modalNewStatus").value;
@@ -2269,7 +2284,8 @@
             <thead><tr>${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join("")}</tr></thead>
             <tbody>${trs}</tbody>
           </table>
-        </body>
+        <div style="position:fixed;bottom:12px;left:12px;z-index:9999;background:#fff;border:1px solid #bcd0e5;border-radius:12px;padding:9px 12px;box-shadow:0 2px 10px #0002"><a href="./supabase_connection.html" style="color:#12559a;font-weight:bold">اختبار ربط Supabase (قراءة فقط)</a></div>
+</body>
         </html>
       `);
       printWindow.document.close();
@@ -2990,10 +3006,23 @@
       if (prevMon) monSel.value = prevMon;
 
       const codeFilter = (document.getElementById("monitorCodeFilter").value || "").trim().toLowerCase();
-      const logs = state.auditLogs.filter(
-        (l) => (!monSel.value || l.actorId === monSel.value) && (!codeFilter || (l.barcode || "").toLowerCase().includes(codeFilter))
-      );
-
+      const lifecycleActivity = state.lifecycle.map(ev => ({
+        id: ev.id, at: ev.at || "", actorId: ev.actorId || "", actorName: ev.actorName || "",
+        actorRole: "حركة تحويل", screen: "دورة حياة الكود", actionTitle: ev.title || ev.type,
+        barcode: ev.barcode || "-", branchName: ev.branchName || "-",
+        sortTime: Date.parse(ev.createdAt || 0) || 0, source: "lifecycle"
+      }));
+      const legacyAudit = state.auditLogs.filter(l => {
+        // Only hide duplicate operational entries in the combined view.
+        // No stored history is removed or rewritten.
+        if (!["الاستلام", "الأخطاء", "الإنزال", "العلاقات العامة", "الاستثناءات"].includes(l.screen)) return true;
+        return !state.lifecycle.some(ev => ev.barcode === l.barcode && ev.actorName === l.actorName && ev.at === l.at);
+      }).map(l => ({...l, sortTime: Date.parse(l.createdAt || 0) || 0, source: "audit"}));
+      const logs = [...lifecycleActivity, ...legacyAudit]
+        .filter(l => (!monSel.value || l.actorId === monSel.value ||
+           (!l.actorId && state.users.find(u => u.id === monSel.value)?.fullName === l.actorName)) &&
+           (!codeFilter || (l.barcode || "").toLowerCase().includes(codeFilter)))
+        .sort((a,b) => b.sortTime - a.sortTime || (b.at || "").localeCompare(a.at || ""));
       document.getElementById("monitorTableBody").innerHTML =
         logs
           .slice(0, 100)
@@ -3032,7 +3061,7 @@
     let permsModalUserId = null;
 
     function canManagePermissions() {
-      return hasPerm("admin.permissions") || hasPerm("screen.admin_panel");
+      return hasPerm("admin.permissions");
     }
 
     function activeAdminCount() {
@@ -3244,12 +3273,13 @@
       const used=getStateBytes(); let quota=5*1024*1024;
       try { if(navigator.storage?.estimate){const est=await navigator.storage.estimate(); if(est.quota) quota=est.quota;} } catch(e){}
       const remaining=Math.max(0,quota-used), pct=Math.min(100,(used/quota)*100);
-      const total=(state.transfers?.length||0)+(state.errors?.length||0)+(state.relationsCases?.length||0)+(state.dispatches?.length||0)+(state.lifecycle?.length||0)+(state.auditLog?.length||0)+(state.archivedItems?.length||0);
+      const total=(state.transfers?.length||0)+(state.errors?.length||0)+(state.relationsCases?.length||0)+(state.dispatches?.length||0)+(state.lifecycle?.length||0)+(state.auditLogs?.length||0)+(state.archivedItems?.length||0);
       const set=(id,val)=>{const el=document.getElementById(id);if(el)el.textContent=val;};
       set("storageUsedText",humanBytes(used)); set("storageRemainingText",humanBytes(remaining)); set("storagePercentText",pct.toFixed(2)+"%"); set("storageRecordsText",String(total));
       const bar=document.getElementById("storageProgressBar"); if(bar){bar.style.width=pct+"%";bar.style.background=pct>=85?"#dc2626":pct>=70?"#f59e0b":"#16a34a";}
     }
     function downloadFullBackup() {
+      if (!requirePerm("admin.backup_download")) return;
       const payload={app:"TransferManagement",version:1,createdAt:new Date().toISOString(),state};
       downloadFileBlob(`transfer_system_full_backup_${todayCairoStr()}.json`,JSON.stringify(payload,null,2),"application/json;charset=utf-8");
       addAuditLog("النسخ الاحتياطي","تحميل نسخة احتياطية كاملة","-","-"); saveState(); showToast("تم تحميل النسخة الاحتياطية الكاملة");
@@ -3261,11 +3291,13 @@
       catch(e){if(info)info.textContent="الملف غير صالح أو ليس نسخة احتياطية من البرنامج.";showToast("ملف النسخة الاحتياطية غير صالح");}
     }
     function restoreFullBackup() {
+      if (!requirePerm("admin.backup_restore")) return;
       if(!selectedRestoreBackup){showToast("اختر ملف نسخة احتياطية صالح أولًا");return;}
       if(prompt("اكتب كلمة استرداد لتأكيد استبدال جميع البيانات الحالية:")!=="استرداد"){showToast("تم إلغاء الاسترداد");return;}
       state=selectedRestoreBackup.state; BRANCHES=Array.isArray(state.branches)&&state.branches.length?state.branches:BRANCHES; saveState(); populateSelects(); renderAll(); updateStorageDashboard(); showToast("تم استرداد النسخة الاحتياطية بنجاح");
     }
     function previewCleanup() {
+      if (!requirePerm("admin.cleanup_preview")) return;
       const from=document.getElementById("cleanupFrom").value,to=document.getElementById("cleanupTo").value,status=document.getElementById("cleanupStatus").value;
       if(!from||!to){showToast("يجب تحديد تاريخ البداية والنهاية");return;} if(from>to){showToast("تاريخ البداية يجب ألا يكون بعد تاريخ النهاية");return;}
       cleanupSelection=state.transfers.filter(t=>{const d=toCairoDateStr(t.createdAt);return d>=from&&d<=to&&(!status||t.status===status);}); cleanupExported=false;
@@ -3273,6 +3305,7 @@
       document.getElementById("cleanupPreview").innerHTML=`تم العثور على <strong>${cleanupSelection.length}</strong> كود، مرتبطة بـ <strong>${movements}</strong> حركة. يجب تحميل الكشف قبل الحذف.`;
     }
     function exportCleanupBackup() {
+      if (!requirePerm("admin.cleanup_preview")) return;
       if(!cleanupSelection.length){showToast("نفذ المعاينة أولًا");return;}
       const codes=new Set(cleanupSelection.map(t=>t.barcode));
       const packageData={createdAt:new Date().toISOString(),transfers:cleanupSelection,lifecycle:state.lifecycle.filter(x=>codes.has(x.barcode)),dispatches:state.dispatches.filter(x=>codes.has(x.barcode)),exceptions:state.exceptions.filter(x=>codes.has(x.barcode)),relationsCases:state.relationsCases.filter(x=>codes.has(x.barcode)),errors:state.errors.filter(x=>codes.has(x.accN))};
@@ -3280,6 +3313,7 @@
       cleanupExported=true; showToast("تم تحميل كشف ونسخة البيانات المحددة");
     }
     function deleteCleanupData() {
+      if (!requirePerm("admin.cleanup")) return;
       if(!cleanupSelection.length){showToast("لا توجد بيانات محددة");return;} if(!cleanupExported){showToast("يجب تحميل كشف البيانات قبل الحذف");return;}
       const reason=prompt("اكتب سبب تنظيف البيانات:"); if(reason===null)return; if(!reason.trim()){showToast("يجب كتابة سبب التنظيف");return;}
       if(prompt(`اكتب كلمة حذف لتأكيد حذف ${cleanupSelection.length} كود:`)!=="حذف"){showToast("لم يتم تأكيد الحذف");return;}
