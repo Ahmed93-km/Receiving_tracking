@@ -802,6 +802,44 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       </section>
 
       <!-- 3. صفحة العلاقات العامة -->
+      <!-- v38: سجل متابعة الأخطاء (قراءة فقط) -->
+      <section id="screen-errorlog" class="screen" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span>سجل متابعة الأخطاء</span>
+            <span style="display: flex; align-items: center; gap: 8px;">
+              <span class="pill" id="errorLogCount">0</span>
+              <span id="errorLogHint" style="font-size: 12px; font-weight: 600; color: var(--muted);"></span>
+            </span>
+          </div>
+          <p style="margin: 0 0 10px; font-size: 12px; color: var(--muted); line-height: 1.7;">
+            كل حركة على أي خطأ: مين سجّله وامتى، وكل تعديل اتعمل عليه، وامتى اتحل ومين حلّه. الأحدث فوق، والصفحة للقراءة فقط.
+            الحركات متجمعة من أحداث دورة الحياة اللي البرنامج بيكتبها وقت التسجيل والتعديل والحل، والناقص منها في السجلات القديمة
+            بيتقرا من بيانات سجل الخطأ نفسه ومكتوب جنبه «من بيانات السجل».
+          </p>
+          <div class="field" style="max-width:360px;">
+            <label for="searchErrorLogInput">بحث بالكود أو جزء منه، أو اسم المريض أو الفرع</label>
+            <input id="searchErrorLogInput" type="text" placeholder="مثال: 2452612001 أو 245 أو اسم المريض" autocomplete="off" oninput="renderErrorLogTable()" />
+          </div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>التاريخ والوقت</th>
+                  <th>الكود</th>
+                  <th>اسم المريض</th>
+                  <th>الفرع</th>
+                  <th>الحركة</th>
+                  <th>المسؤول</th>
+                  <th>التفاصيل</th>
+                </tr>
+              </thead>
+              <tbody id="errorLogTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <section id="screen-relations" class="screen" style="display: none;">
         <div class="card">
           <div class="card-title">
@@ -1731,12 +1769,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     };
 
     /* مفاتيح الشاشات الحقيقية في هذا الملف — أي مفتاح آخر في ui_navigation_items لا يقود إلى شاشة */
-    const SCREEN_KEYS = ["receiving", "errors", "relations", "exceptions", "dispatch", "reports", "admin"];
+    const SCREEN_KEYS = ["receiving", "errors", "errorlog", "relations", "exceptions", "dispatch", "reports", "admin"];
 
     function defaultNavItems() {
       return [
         { key: "receiving", label: "استلام التحويلات", perm: "screen.receiving", visible: true },
         { key: "errors", label: "أخطاء الفروع", perm: "screen.errors", visible: true },
+        { key: "errorlog", label: "سجل متابعة الأخطاء", perm: "screen.errors", visible: true },
         { key: "relations", label: "معلقات العلاقات", perm: "screen.relations", visible: true },
         { key: "exceptions", label: "سجل الاستثناءات", perm: "report.exceptions", visible: true },
         { key: "dispatch", label: "إنزال التحويلات للفروع", perm: "screen.dispatch", visible: true },
@@ -1779,6 +1818,14 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         if (!item.perm) item.perm = defaultNavItems().find(function (d) { return d.key === item.key; }).perm;
       });
       merged.sort(function (a, b) { return a.sortOrder - b.sortOrder; });
+      /* v38 — أي بند لسه مالوش صف مخزّن في ui_navigation_items بيتحط جنب جاره
+         المنطقي بدل ما يروح آخر القائمة لما يكون فيه ترتيب مخزّن. */
+      const unstoredLogIdx = merged.findIndex(function (x) { return x.key === "errorlog" && !x.id; });
+      if (unstoredLogIdx !== -1) {
+        const moved = merged.splice(unstoredLogIdx, 1)[0];
+        const errorsIdx = merged.findIndex(function (x) { return x.key === "errors"; });
+        merged.splice(errorsIdx === -1 ? merged.length : errorsIdx + 1, 0, moved);
+      }
       return { nav: merged, ignored: ignored };
     }
 
@@ -4719,6 +4766,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     /* ============================================================
        v31 — كلمة المرور
+       v38 — شاشة جديدة «سجل متابعة الأخطاء»: كل حركة على أي خطأ (تسجيل،
+             تعديل، حل، أرشفة) بالمسؤول والوقت والتفاصيل، الأحدث فوق، مع
+             بحث بالكود أو جزء منه أو اسم المريض أو الفرع. قراءة فقط،
+             وبصلاحية شاشة الأخطاء نفسها من غير مفتاح جديد.
        v37 — شاشة تسجيل الخطأ بقى فيها قائمة فرع واحدة (اتشالت خانة
              «كود أو اسم الفرع» الزيادة)، وفرع الخطأ بيتسجل من الاختيار ده
              في العمودين branch_code و branch. وسطر «فرع الكود عند المسح»
@@ -6289,6 +6340,147 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       });
     }
 
+    /* ============================================================
+       v38 — سجل متابعة الأخطاء: قراءة فقط.
+       المصدر الأساسي: أحداث دورة الحياة اللي البرنامج بيكتبها أصلاً
+       (ERROR_LOGGED / ERROR_UPDATED / ERROR_RESOLVED_DELIVERED وأرشفة
+       سجل الخطأ) وكلها شايلة الكود والحركة والمسؤول والوقت.
+       السجلات القديمة اللي اتسجلت قبل ما الأحداث دي تتكتب مالهاش أحداث،
+       فبيتملي التاريخ بتاعها من أعمدة السجل نفسه: created_at/created_by
+       للتسجيل، و resolved_at/archived_by للحل — ومكتوب جنبها إنها من السجل.
+       ============================================================ */
+    const ERROR_LOG_TYPES = {
+      ERROR_LOGGED: "تسجيل خطأ",
+      ERROR_UPDATED: "تعديل بيانات الخطأ",
+      ERROR_RESOLVED_DELIVERED: "تم الحل والتحويل لمستلم صحيح"
+    };
+
+    function errorLogFallbackRows(err) {
+      const base = {
+        accN: err.accN || "",
+        patientName: err.patientName || "",
+        branch: err.branch || "-",
+        fromRecord: true
+      };
+      const rows = [
+        Object.assign({}, base, {
+          key: "rec-open-" + err.id,
+          at: err.createdAt || "",
+          atText: err.createdAtText || formatTimestamp(err.createdAt),
+          action: "تسجيل خطأ",
+          actor: err.createdByName || "-",
+          details: [err.mistake, err.notes].filter(Boolean).join(" | ")
+        })
+      ];
+      if (err.resolved) {
+        rows.push(Object.assign({}, base, {
+          key: "rec-res-" + err.id,
+          at: err.resolvedAt || err.archivedAt || "",
+          atText: formatTimestamp(err.resolvedAt || err.archivedAt),
+          action: "تم الحل والتحويل لمستلم صحيح",
+          actor: err.archivedByName || "-",
+          details: err.archiveReason || ""
+        }));
+      }
+      return rows;
+    }
+
+    function buildErrorLogRows() {
+      const errByCode = {};
+      state.errors.forEach(function (e) {
+        const c = String(e.accN || "");
+        if (c && !errByCode[c]) errByCode[c] = e;
+      });
+
+      const codesWithEvents = {};
+      const codesWithResolve = {};
+      const rows = [];
+
+      state.lifecycle.forEach(function (ev) {
+        const code = String(ev.barcode || "");
+        if (!code) return;
+        const isErrorEvent = Boolean(ERROR_LOG_TYPES[ev.type]) ||
+          (ev.type === "ARCHIVED" && String(ev.title || "").indexOf("سجل خطأ") !== -1);
+        if (!isErrorEvent) return;
+        const err = errByCode[code];
+        codesWithEvents[code] = true;
+        if (ev.type === "ERROR_RESOLVED_DELIVERED") codesWithResolve[code] = true;
+        rows.push({
+          key: "ev-" + ev.id,
+          at: ev.createdAt || "",
+          atText: formatTimestamp(ev.createdAt) || ev.at || "",
+          accN: code,
+          patientName: err ? (err.patientName || "") : "",
+          branch: ev.branchName || (err ? err.branch : "") || "-",
+          action: ERROR_LOG_TYPES[ev.type] || ev.title || ev.type,
+          actor: ev.actorName || "-",
+          details: ev.details || "",
+          fromRecord: false
+        });
+      });
+
+      state.errors.forEach(function (err) {
+        const code = String(err.accN || "");
+        const fallback = errorLogFallbackRows(err);
+        if (!codesWithEvents[code]) {
+          rows.push.apply(rows, fallback);
+          return;
+        }
+        /* فيه أحداث، بس السجل متحل من غير حدث حل مسجل — نكمّل الحل من السجل */
+        if (err.resolved && !codesWithResolve[code] && fallback[1]) rows.push(fallback[1]);
+      });
+
+      rows.sort(function (a, b) { return (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0); });
+      return rows;
+    }
+
+    const ERROR_LOG_RENDER_CAP = 500;
+
+    function renderErrorLogTable() {
+      const body = document.getElementById("errorLogTableBody");
+      if (!body) return;
+      const input = document.getElementById("searchErrorLogInput");
+      const rawQ = String(input ? input.value : "").trim();
+      const q = rawQ.toLowerCase();
+      const all = buildErrorLogRows();
+      const matched = !q ? all : all.filter(function (r) {
+        return [r.accN, r.patientName, r.branch, r.action, r.actor, r.details]
+          .map(function (v) { return String(v || ""); })
+          .join(" ")
+          .toLowerCase()
+          .indexOf(q) !== -1;
+      });
+      const shown = matched.slice(0, ERROR_LOG_RENDER_CAP);
+
+      const countEl = document.getElementById("errorLogCount");
+      if (countEl) countEl.textContent = String(matched.length);
+      const hintEl = document.getElementById("errorLogHint");
+      if (hintEl) {
+        const parts = [];
+        if (q) parts.push("من إجمالي " + all.length + " حركة");
+        if (matched.length > shown.length) parts.push("بيتم عرض أول " + shown.length + " حركة، استخدم البحث لتضييق النتائج");
+        hintEl.textContent = parts.join(" — ");
+      }
+
+      const emptyRow = q
+        ? `<tr><td colspan="7" style="text-align:center;color:var(--muted);">مفيش أي حركة مطابقة لـ «${escapeHtml(rawQ)}»</td></tr>`
+        : `<tr><td colspan="7" style="text-align:center;color:var(--muted);">مفيش أي حركة مسجلة على الأخطاء لسه</td></tr>`;
+
+      body.innerHTML = shown.length
+        ? shown.map(function (r) {
+            return `<tr>
+            <td>${escapeHtml(r.atText || "-")}</td>
+            <td><strong>${escapeHtml(r.accN || "-")}</strong></td>
+            <td>${escapeHtml(r.patientName || "-")}</td>
+            <td>${escapeHtml(r.branch || "-")}</td>
+            <td>${escapeHtml(r.action || "-")}${r.fromRecord ? ` <span style="font-size:10px;color:var(--muted);">(من بيانات السجل)</span>` : ""}</td>
+            <td>${escapeHtml(r.actor || "-")}</td>
+            <td>${escapeHtml(r.details || "-")}</td>
+          </tr>`;
+          }).join("")
+        : emptyRow;
+    }
+
     function renderExceptionsTable() {
       const body = document.getElementById("exceptionsTableBody");
       if (!body) return;
@@ -6323,6 +6515,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       renderExceptionsTable();
       renderTransfersTable();
       renderErrorsTable();
+      renderErrorLogTable();
       renderRelationsTable();
       renderDispatchTable();
       renderLifecycle(document.getElementById("lifecycleSearchInput").value);
