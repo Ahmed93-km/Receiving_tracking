@@ -522,6 +522,17 @@
     .db-error-banner.show { display: flex; }
     .db-error-banner strong { font-size: 12px; }
     .db-error-banner #dbErrorDetail { margin-top: 4px; word-break: break-word; line-height: 1.7; max-height: 120px; overflow: auto; }
+    /* v29 — لوحة استخدام الخطة */
+    .plan-row { padding: 10px 0; border-top: 1px solid var(--border); }
+    .plan-row:first-of-type { border-top: none; }
+    .plan-row-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 13px; }
+    .plan-row-head strong { font-weight: 700; color: var(--text); }
+    .plan-row-head span { font-weight: 700; color: var(--text); direction: rtl; white-space: nowrap; }
+    .plan-bar { height: 8px; background: var(--bg); border-radius: 999px; overflow: hidden; margin: 8px 0 6px; }
+    .plan-bar-fill { height: 100%; width: 0%; border-radius: 999px; background: #0f4c81; transition: width .25s ease; }
+    .plan-row-foot { display: flex; justify-content: space-between; gap: 10px; font-size: 11px; color: var(--muted); }
+    .plan-capacity { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--text); }
+    .plan-note { margin-top: 10px; font-size: 11px; color: var(--muted); line-height: 1.7; }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
@@ -1167,6 +1178,30 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             <button type="button" id="btnRefreshStorage" class="btn-light" style="padding:6px 12px;font-size:12px;">تحديث الأرقام</button>
           </div>
           <div id="storageSourceNote" style="font-size:12px;color:var(--muted);margin-bottom:12px;">-</div>
+          <div id="planUsageCard" class="card" style="background:var(--surface-2);margin-bottom:14px;display:none;">
+            <div class="card-title">استخدام الخطة</div>
+            <div class="plan-row" id="planRow_db">
+              <div class="plan-row-head"><strong>حجم قاعدة البيانات</strong><span id="planUsed_db">-</span></div>
+              <div class="plan-bar"><div class="plan-bar-fill" id="planBar_db"></div></div>
+              <div class="plan-row-foot"><span id="planRemaining_db">-</span><span id="planPct_db">0%</span></div>
+            </div>
+            <div class="plan-row" id="planRow_files">
+              <div class="plan-row-head"><strong>ملفات التخزين</strong><span id="planUsed_files">-</span></div>
+              <div class="plan-bar"><div class="plan-bar-fill" id="planBar_files"></div></div>
+              <div class="plan-row-foot"><span id="planRemaining_files">-</span><span id="planPct_files">0%</span></div>
+            </div>
+            <div class="plan-row" id="planRow_mau">
+              <div class="plan-row-head"><strong>المستخدمون النشطون شهرياً</strong><span id="planUsed_mau">-</span></div>
+              <div class="plan-bar"><div class="plan-bar-fill" id="planBar_mau"></div></div>
+              <div class="plan-row-foot"><span id="planRemaining_mau">-</span><span id="planPct_mau">0%</span></div>
+            </div>
+            <div class="plan-capacity">
+              <div id="planAvgLine">-</div>
+              <div id="planCapacityLine">-</div>
+              <div id="planCountLine">-</div>
+            </div>
+            <div class="plan-note">الباندويث وسجلات الخدمة بيتقاسوا في لوحة Supabase نفسها ومش متاحين من داخل قاعدة البيانات.</div>
+          </div>
           <div class="grid-4" id="storageRealRow" style="margin-bottom:14px;display:none;">
             <div class="parsed-box"><strong>حجم قاعدة البيانات</strong><span id="storageDbText">-</span></div>
             <div class="parsed-box"><strong>حجم ملفات التخزين</strong><span id="storageFilesText">-</span></div>
@@ -4703,6 +4738,139 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     let storageStatsAt = null;
     let storageStatsLoading = false;
 
+    /* حدود الخطة المعروضة في لوحة Supabase */
+    const PLAN_LIMITS = {
+      databaseBytes: 500 * 1024 * 1024,
+      storageBytes: 1024 * 1024 * 1024,
+      monthlyActiveUsers: 50000
+    };
+
+    const PLAN_BYTE_UNITS = [
+      { label: "جيجابايت", size: 1024 * 1024 * 1024 },
+      { label: "ميجابايت", size: 1024 * 1024 },
+      { label: "كيلوبايت", size: 1024 },
+      { label: "بايت", size: 1 }
+    ];
+
+    function planNumber(value) {
+      const n = Math.round((Number(value) || 0) * 100) / 100;
+      return String(n);
+    }
+
+    /* رقم مختصر + وحدة واحدة مشتركة، مثل: "30 / 500 ميجابايت" */
+    function planBytesUsedLimit(used, limit) {
+      const lim = Number(limit) || 0;
+      const unit = PLAN_BYTE_UNITS.find(function (u) { return lim >= u.size; }) || PLAN_BYTE_UNITS[PLAN_BYTE_UNITS.length - 1];
+      return planNumber((Number(used) || 0) / unit.size) + " / " + planNumber(lim / unit.size) + " " + unit.label;
+    }
+
+    function planBytesRemaining(used, limit) {
+      const lim = Number(limit) || 0;
+      const unit = PLAN_BYTE_UNITS.find(function (u) { return lim >= u.size; }) || PLAN_BYTE_UNITS[PLAN_BYTE_UNITS.length - 1];
+      const remaining = Math.max(0, lim - (Number(used) || 0));
+      return "المتبقي " + planNumber(remaining / unit.size) + " " + unit.label;
+    }
+
+    function planPercent(used, limit) {
+      const lim = Number(limit) || 0;
+      if (lim <= 0) return 0;
+      return Math.max(0, ((Number(used) || 0) / lim) * 100);
+    }
+
+    function planLevel(pct) {
+      if (pct >= 90) return "danger";
+      if (pct >= 75) return "warn";
+      return "neutral";
+    }
+
+    const PLAN_LEVEL_COLORS = { neutral: "#0f4c81", warn: "#d97706", danger: "#dc2626" };
+
+    function renderPlanRow(id, usedText, remainingText, pct) {
+      const row = document.getElementById("planRow_" + id);
+      if (!row) return;
+      row.style.display = "";
+      setStorageText("planUsed_" + id, usedText);
+      setStorageText("planRemaining_" + id, remainingText);
+      setStorageText("planPct_" + id, pct.toFixed(1) + "%");
+      const bar = document.getElementById("planBar_" + id);
+      if (bar) {
+        const level = planLevel(pct);
+        bar.style.width = Math.min(100, pct).toFixed(1) + "%";
+        bar.style.background = PLAN_LEVEL_COLORS[level];
+        bar.dataset.level = level;
+      }
+    }
+
+    /* سعة التحويلات المتبقية: متوسط حجم التحويل مقابل المساحة المتبقية في الخطة */
+    const PLAN_FALLBACK_AVG_BYTES = 800;
+
+    function renderPlanCapacity(stats) {
+      const dbUsed = Number(stats.databaseBytes) || 0;
+      const remaining = Math.max(0, PLAN_LIMITS.databaseBytes - dbUsed);
+      const rawAvg = stats.avgBytesPerTransfer;
+      const measured = rawAvg != null && isFinite(Number(rawAvg)) && Number(rawAvg) > 0;
+      const avg = measured ? Number(rawAvg) : PLAN_FALLBACK_AVG_BYTES;
+      const capacity = Math.floor(remaining / avg);
+
+      const avgEl = document.getElementById("planAvgLine");
+      if (avgEl) {
+        avgEl.textContent = "متوسط التحويل الواحد: " + formatBytesAr(avg) +
+          (measured ? " (مقاس من بياناتك)" : " (تقديري لحد ما البيانات تكتر)");
+      }
+      const capEl = document.getElementById("planCapacityLine");
+      if (capEl) capEl.textContent = "المتبقي يكفي حوالي " + capacity.toLocaleString("en-US") + " تحويل";
+
+      const countEl = document.getElementById("planCountLine");
+      const count = stats.transfersCount;
+      if (countEl) {
+        if (count == null || isNaN(Number(count))) {
+          countEl.style.display = "none";
+        } else {
+          countEl.style.display = "";
+          countEl.textContent = "عدد التحويلات المسجلة: " + Number(count).toLocaleString("en-US");
+        }
+      }
+    }
+
+    function renderPlanUsage(stats) {
+      const card = document.getElementById("planUsageCard");
+      if (!card) return;
+      card.style.display = "";
+
+      const dbUsed = Number(stats.databaseBytes) || 0;
+      renderPlanRow("db",
+        planBytesUsedLimit(dbUsed, PLAN_LIMITS.databaseBytes),
+        planBytesRemaining(dbUsed, PLAN_LIMITS.databaseBytes),
+        planPercent(dbUsed, PLAN_LIMITS.databaseBytes));
+
+      const fileUsed = Number(stats.storageBytes) || 0;
+      renderPlanRow("files",
+        planBytesUsedLimit(fileUsed, PLAN_LIMITS.storageBytes),
+        planBytesRemaining(fileUsed, PLAN_LIMITS.storageBytes),
+        planPercent(fileUsed, PLAN_LIMITS.storageBytes));
+
+      /* المستخدمون النشطون: يظهر الصف فقط إذا أعادت الدالة الرقم (قاعدة أحدث) */
+      const mauRow = document.getElementById("planRow_mau");
+      const mau = stats.monthlyActiveUsers;
+      if (mauRow && (mau == null || isNaN(Number(mau)))) {
+        mauRow.style.display = "none";
+      } else if (mauRow) {
+        const used = Number(mau) || 0;
+        const limit = PLAN_LIMITS.monthlyActiveUsers;
+        renderPlanRow("mau",
+          used.toLocaleString("en-US") + " / " + limit.toLocaleString("en-US"),
+          "المتبقي " + Math.max(0, limit - used).toLocaleString("en-US") + " مستخدم",
+          planPercent(used, limit));
+      }
+
+      renderPlanCapacity(stats);
+    }
+
+    function hidePlanUsage() {
+      const card = document.getElementById("planUsageCard");
+      if (card) card.style.display = "none";
+    }
+
     /* تنسيق الأحجام بالعربية: بايت / كيلوبايت / ميجابايت / جيجابايت */
     function formatBytesAr(bytes) {
       if (bytes == null || bytes === "") return "-";
@@ -4754,6 +4922,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           : '<tr><td colspan="4" style="text-align:center;color:var(--muted);">لا توجد بيانات جداول في استجابة قاعدة البيانات</td></tr>';
       }
 
+      renderPlanUsage(stats);
+
       setStorageText("storageSourceNote", "أرقام حقيقية من قاعدة البيانات (app_storage_stats) — آخر تحديث: " +
         (storageStatsAt ? storageStatsAt.toLocaleString("ar-EG", { timeZone: "Africa/Cairo" }) : "-"));
     }
@@ -4778,6 +4948,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       setStorageText("storagePercentText", pct.toFixed(2) + "%");
       setStorageText("storageRecordsEstimateText", String(total));
 
+      hidePlanUsage();
       const realRow = document.getElementById("storageRealRow");
       const estimateRow = document.getElementById("storageEstimateRow");
       const tablesCard = document.getElementById("storageTablesCard");
@@ -4809,6 +4980,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         storageStats = {
           databaseBytes: Number(payload.database_bytes) || 0,
           storageBytes: Number(payload.storage_bytes) || 0,
+          monthlyActiveUsers: payload.monthly_active_users == null ? null : Number(payload.monthly_active_users),
+          transfersCount: payload.transfers_count == null ? null : Number(payload.transfers_count),
+          avgBytesPerTransfer: payload.avg_bytes_per_transfer == null ? null : Number(payload.avg_bytes_per_transfer),
           tables: Array.isArray(payload.tables) ? payload.tables : []
         };
         storageStatsAt = new Date();
