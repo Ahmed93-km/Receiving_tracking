@@ -518,7 +518,7 @@
     .boot-error.show { display: block; }
     .boot-spinner { width: 34px; height: 34px; border: 3px solid #e2e8f0; border-top-color: #0f4c81; border-radius: 50%; animation: bootSpin 0.8s linear infinite; margin: 8px auto 0; }
     @keyframes bootSpin { to { transform: rotate(360deg); } }
-    .db-error-banner { position: fixed; top: 0; right: 0; left: 0; z-index: 11000; background: #fef2f2; border-bottom: 2px solid #dc2626; color: #7f1d1d; padding: 10px 16px; font-family: 'Cairo', sans-serif; font-size: 12px; display: none; align-items: flex-start; justify-content: space-between; gap: 12px; direction: rtl; }
+    .db-error-banner { position: sticky; top: 0; right: 0; left: 0; z-index: 11000; background: #fef2f2; border-bottom: 2px solid #dc2626; color: #7f1d1d; padding: 10px 16px; font-family: 'Cairo', sans-serif; font-size: 12px; display: none; align-items: flex-start; justify-content: space-between; gap: 12px; direction: rtl; }
     .db-error-banner.show { display: flex; }
     .db-error-banner strong { font-size: 12px; }
     .db-error-banner #dbErrorDetail { margin-top: 4px; word-break: break-word; line-height: 1.7; max-height: 120px; overflow: auto; }
@@ -1472,6 +1472,17 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       );
     }
 
+    /* القوائم المرجعية المضمنة — تُستخدم فقط إذا كان الجدول المعني فارغًا في قاعدة البيانات */
+    const DEFAULT_LOOKUPS = {
+      mistakes: ["نقص مستندات / مرفقات", "خطأ في اسم المريض", "خطأ في جهة التعاقد (Contract)", "عدم وضوح الباركود", "انتهاء صلاحية الموافقة"],
+      relationsReps: ["أستاذ / كريم حسن", "أستاذة / منى عادل", "أستاذ / محمود سمير"],
+      contracts: ["شركة التأمين الصحي", "نقابة المهندسين", "بنك مصر", "مجموعة العربي"],
+      authorities: ["مدير الفرع", "مدير التعاقدات", "رئيس قطاع الفروع"]
+    };
+
+    /* مفاتيح الشاشات الحقيقية في هذا الملف — أي مفتاح آخر في ui_navigation_items لا يقود إلى شاشة */
+    const SCREEN_KEYS = ["receiving", "errors", "relations", "exceptions", "dispatch", "reports", "admin"];
+
     function defaultNavItems() {
       return [
         { key: "receiving", label: "استلام التحويلات", perm: "screen.receiving", visible: true },
@@ -1482,6 +1493,31 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         { key: "reports", label: "التقارير وتاريخ الكود", perm: "screen.reports", visible: true },
         { key: "admin", label: "لوحة الأدمن والواجهة", perm: "screen.admin_panel", visible: true }
       ];
+    }
+
+    /* دمج قائمة التنقل القادمة من قاعدة البيانات مع قائمة الشاشات المضمنة.
+       الصفوف ذات المفتاح غير المعروف تُتجاهل بدل أن تُفرغ الشاشة كلها. */
+    function mergeNavigation(rows) {
+      const merged = defaultNavItems().map(function (item) { return { ...item }; });
+      const byKey = {};
+      merged.forEach(function (item) { byKey[item.key] = item; });
+      const ignored = [];
+      (rows || []).forEach(function (row) {
+        const key = row && row.nav_key ? String(row.nav_key) : "";
+        const target = byKey[key];
+        if (!target) { if (key) ignored.push(key); return; }
+        target.id = row.id;
+        if (row.label_ar) target.label = row.label_ar;
+        if (row.required_perm_key) target.perm = row.required_perm_key;
+        target.visible = row.is_visible !== false;
+        if (row.sort_order != null) target.sortOrder = Number(row.sort_order);
+      });
+      merged.forEach(function (item, idx) {
+        if (item.sortOrder == null) item.sortOrder = 1000 + idx;
+        if (!item.perm) item.perm = defaultNavItems().find(function (d) { return d.key === item.key; }).perm;
+      });
+      merged.sort(function (a, b) { return a.sortOrder - b.sortOrder; });
+      return { nav: merged, ignored: ignored };
     }
 
     function defaultState() {
@@ -1552,6 +1588,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     let uiSettingsId = null;
     let uiSettingsRow = null;
     let branchesFallbackUsed = false;
+    let lookupsFallbackUsed = [];
+    let navIgnoredKeys = [];
     let loadErrors = [];
     let permCatalog = [];
     let roleCatalog = [];
@@ -1807,6 +1845,22 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       renderAll();
       if (loadErrors.length) showLoadErrors();
       if (branchesFallbackUsed) showToast("جدول الفروع في قاعدة البيانات فارغ — يتم استخدام قائمة الفروع المضمنة مؤقتًا");
+      if (lookupsFallbackUsed.length) {
+        const banner = document.getElementById("dbErrorBanner");
+        const detail = document.getElementById("dbErrorDetail");
+        if (banner && detail) {
+          detail.textContent = "جداول القوائم المرجعية فارغة (error_catalog / contracts / relations_reps / exception_authorities) — يتم استخدام القوائم المضمنة مؤقتًا: " + lookupsFallbackUsed.join(", ");
+          banner.classList.add("show");
+        }
+      }
+      if (navIgnoredKeys.length) {
+        const banner = document.getElementById("dbErrorBanner");
+        const detail = document.getElementById("dbErrorDetail");
+        if (banner && detail) {
+          detail.textContent = "توجد صفوف في ui_navigation_items بمفاتيح لا تقابل أي شاشة في البرنامج وتم تجاهلها: " + navIgnoredKeys.join(", ");
+          banner.classList.add("show");
+        }
+      }
       const me = state.currentUser;
       if (me && me.active && Array.isArray(me.permissions) && me.permissions.length === 0) {
         const banner = document.getElementById("dbErrorBanner");
@@ -1964,15 +2018,20 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         contracts: uniqueStrings(contractRows.map(function (x) { return x.contract_name; }).concat(listOf("contract"))),
         authorities: uniqueStrings(authorityRows.map(function (x) { return x.person_name; }).concat(listOf("authority")))
       };
+      lookupsFallbackUsed = [];
+      Object.keys(DEFAULT_LOOKUPS).forEach(function (k) {
+        if (!state.lookups[k].length) {
+          state.lookups[k] = DEFAULT_LOOKUPS[k].slice();
+          lookupsFallbackUsed.push(k);
+        }
+      });
 
       /* ---------- إعدادات الواجهة والقائمة ---------- */
       uiSettingsRow = T.ui_settings.length ? T.ui_settings[0] : null;
       uiSettingsId = uiSettingsRow ? uiSettingsRow.id : null;
-      const nav = T.ui_navigation_items.length
-        ? T.ui_navigation_items.map(function (n) {
-            return { id: n.id, key: n.nav_key, label: n.label_ar || n.nav_key, perm: n.required_perm_key, visible: n.is_visible !== false };
-          })
-        : defaultNavItems();
+      const mergedNav = mergeNavigation(T.ui_navigation_items);
+      navIgnoredKeys = mergedNav.ignored;
+      const nav = mergedNav.nav;
       state.ui = {
         appTitle: (uiSettingsRow && uiSettingsRow.app_title) || "نظام استلام ومتابعة التحويلات",
         companyName: (uiSettingsRow && uiSettingsRow.company_name) || "إدارة المراجعة والفرز",
@@ -2426,8 +2485,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     function renderHeaderAndNav() {
       const sidebar = document.getElementById("sidebarNav");
       const visibleNavs = state.ui.nav.filter((n) => n.visible && hasPerm(n.perm));
-      if (!visibleNavs.some((n) => n.key === activeScreen)) {
-        activeScreen = visibleNavs[0] ? visibleNavs[0].key : "receiving";
+      const screenExists = (key) => Boolean(document.getElementById(`screen-${key}`));
+      if (!visibleNavs.some((n) => n.key === activeScreen) || !screenExists(activeScreen)) {
+        const fallbackNav = visibleNavs.find((n) => screenExists(n.key)) || null;
+        activeScreen = fallbackNav ? fallbackNav.key : "receiving";
+        if (!screenExists(activeScreen)) activeScreen = "receiving";
       }
 
       sidebar.innerHTML = visibleNavs
@@ -2447,6 +2509,15 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       document.querySelectorAll(".screen").forEach((sec) => {
         sec.style.display = sec.id === `screen-${activeScreen}` ? "block" : "none";
       });
+      /* لا تُترك مساحة المحتوى فارغة أبدًا حتى لو كانت القائمة أو الصلاحيات فارغة */
+      const anyVisible = Array.prototype.some.call(
+        document.querySelectorAll(".screen"),
+        (sec) => sec.style.display !== "none"
+      );
+      if (!anyVisible) {
+        const firstScreen = document.getElementById("screen-receiving") || document.querySelector(".screen");
+        if (firstScreen) firstScreen.style.display = "block";
+      }
     }
 
     function populateSelects() {
