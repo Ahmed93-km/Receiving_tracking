@@ -727,7 +727,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
           <div class="parsed-box">
             <div><strong>الفرع:</strong> <span id="parsedBranch">-</span></div>
-            <div><strong>السنة (رقمين):</strong> <span id="parsedYear">--</span></div>
+            <div><strong>السنة:</strong> <span id="parsedYear">--</span></div>
             <div><strong>الشهر (رقمين):</strong> <span id="parsedMonth">--</span></div>
             <div><strong>رقم التسلسل:</strong> <span id="parsedSeq">-</span></div>
           </div>
@@ -3026,12 +3026,33 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return null;
     }
 
-    function getAllowedBarcodePeriods() {
-      const now = new Date();
+    function receiptBarcodePeriods(now = new Date()) {
       const cairoNow = new Date(now.toLocaleString("en-US", { timeZone: "Africa/Cairo" }));
       const previousMonth = new Date(cairoNow.getFullYear(), cairoNow.getMonth() - 1, 1);
-      const formatPeriod = (d) => String(d.getFullYear()).slice(-2) + String(d.getMonth() + 1).padStart(2, "0");
-      return [formatPeriod(cairoNow), formatPeriod(previousMonth)];
+      return new Map([cairoNow, previousMonth].map(d => {
+        const year = d.getFullYear(), month = String(d.getMonth() + 1).padStart(2, "0");
+        return [String(year).slice(-2) + month, year];
+      }));
+    }
+
+    function getAllowedBarcodePeriods() { return [...receiptBarcodePeriods().keys()]; }
+
+    function storedBarcodeYear(value) {
+      const year = String(value ?? "").trim();
+      if (/^[0-9]{1,2}$/.test(year)) return 2000 + Number(year);
+      if (/^[1-9][0-9]{3}$/.test(year)) return Number(year);
+      return null;
+    }
+
+    function backupBarcodePeriod(row, barcode) {
+      const year = storedBarcodeYear(row.codeYear ?? row.year);
+      const month = String(row.codeMonth ?? row.month ?? "").trim();
+      const knownBranch = String(row.branchCode ?? "");
+      const code = String(barcode || "").trim();
+      if (!year || !/^(?:0?[1-9]|1[0-2])$/.test(month) || !/^[1-9][0-9]{0,2}$/.test(knownBranch) || !/^[0-9]+$/.test(code)) return null;
+      const period = String(year).slice(-2) + month.padStart(2,"0");
+      return code.startsWith(knownBranch + period) && code.length > knownBranch.length + period.length
+        ? {year, month:Number(month)} : null;
     }
 
     function parseCode(raw) {
@@ -3041,7 +3062,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (!/^\d+$/.test(clean)) return empty("الباركود يجب أن يحتوي على أرقام فقط");
       if (clean.startsWith("0")) return empty("الباركود غير صحيح لأنه يبدأ بصفر");
 
-      const periods = getAllowedBarcodePeriods();
+      const periodYears = receiptBarcodePeriods();
+      const periods = [...periodYears.keys()];
       const candidates = [];
       for (let branchLength = 1; branchLength <= 3; branchLength++) {
         if (clean.length <= branchLength + 4) continue;
@@ -3066,7 +3088,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         branchCode:match.branch.code,
         branchName:`${match.branch.name} (${formatBranch3(match.branch.code)})`,
         rawBranchName:match.branch.name,
-        year:match.period.slice(0,2),
+        year:periodYears.get(match.period),
         month:match.period.slice(2,4),
         seq:match.sequence
       };
@@ -3280,6 +3302,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       }
       if (msg.includes("يجب إدخال اسم مسؤول العلاقات العامة")) return make(modal ? "modalRelRep" : "relRepSelect","اختر مسؤول العلاقات العامة.");
       if (msg.includes("يجب كتابة سبب الإلغاء")) return make("modalCancelReason","اكتب سبب الإلغاء.");
+      if (msg.includes("transfers_code_year_check") || msg.includes("transfers_code_month_check")) return make(target,"سنة أو شهر الكود مش مقبول في قاعدة البيانات. راجع السنة والشهر الظاهرين قبل الحفظ.");
       if (error?.code === "23505") return make(target,"السجل موجود بالفعل. راجع سجل الاستلام.");
       if (error?.code === "42501" || error?.code === "PGRST301") return make(target,"الحساب لا يسمح بحفظ الإجراء ده. راجع الصلاحية أو سجّل الدخول تاني.");
       if (/^(?:لا يمكن تسجيل التحويل باسم مستخدم آخر|يجب تسجيل الدخول بحساب نشط|ليست لديك صلاحية تحويل المعلق إلى مستلم صحيح|ليست لديك صلاحية إلغاء التحويل|لا يمكن تعديل هذه الحالة إلا بواسطة المستلم وفي نفس اليوم|غير مسموح بتعديل السجل بعد نهاية اليوم أو لغير المستلم|التحويل موجود في الأرشيف|صلاحية الأرشفة أو الإخراج لا تسمح)/.test(msg)) return make(target,msg);
@@ -3378,7 +3401,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         branch_code: transfer.branchCode == null ? null : String(transfer.branchCode),
         branch_name: transfer.branchName || null,
         code_year: transfer.year || null,
-        code_month: transfer.month || null,
+        code_month: Number(transfer.month) || null,
         sequence_no: transfer.seq || null,
         status: transfer.status,
         received_by: user.id || null,
@@ -3660,8 +3683,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           barcode_full: item.barcode,
           branch_code: item.branchCode == null ? null : String(item.branchCode),
           branch_name: item.branchName || null,
-          code_year: item.year || null,
-          code_month: item.month || null,
+          code_year: storedBarcodeYear(item.year),
+          code_month: Number(item.month) || null,
           rep_id: lookupIds.relationsReps[repName] || null,
           rep_name: repName,
           follow_up_notes: notes || null,
@@ -3713,8 +3736,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           barcode_full: item.barcode,
           branch_code: item.branchCode == null ? null : String(item.branchCode),
           branch_name: item.branchName || null,
-          code_year: item.year || null,
-          code_month: item.month || null,
+          code_year: storedBarcodeYear(item.year),
+          code_month: Number(item.month) || null,
           granted_by_name: grantedBy,
           internal_responsible_name: internalResp,
           exception_notes: notes || null,
@@ -6251,14 +6274,16 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       };
 
       backupTransfers.forEach(function (t) {
+        const period = backupBarcodePeriod(t, t.barcode);
+        if (!period) throw new Error("تعذّر تأكيد سنة وشهر أحد أكواد النسخة من بياناته المحفوظة. لم يبدأ الاسترداد. الكود: " + String(t.barcode || "غير مسجّل"));
         payload.transfers.push({
           id: toId(t.id),
           barcode_full: t.barcode || null,
           entry_method: t.method || null,
           branch_code: t.branchCode == null ? null : String(t.branchCode),
           branch_name: t.branchName || null,
-          code_year: t.year || null,
-          code_month: t.month || null,
+          code_year: period.year,
+          code_month: period.month,
           sequence_no: t.seq || null,
           status: t.status || null,
           received_by: t.receivedBy && UUID_RE.test(String(t.receivedBy)) ? String(t.receivedBy) : null,
@@ -6420,7 +6445,14 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (prompt("اكتب كلمة استرداد لتأكيد استعادة بيانات النسخة إلى قاعدة البيانات:") !== "استرداد") { showToast("تم إلغاء الاسترداد"); return; }
 
       const backup = selectedRestoreBackup.state;
-      const payload = buildRestorePayload(backup);
+      let payload;
+      try { payload = buildRestorePayload(backup); }
+      catch (error) {
+        const info = document.getElementById("backupFileInfo");
+        if (info) info.textContent = pgErrorText(error);
+        showToast(pgErrorText(error));
+        return;
+      }
       const invalidArchives = Object.keys(ARCHIVE_UI_POLICY).map((key) => ARCHIVE_UI_POLICY[key].table)
         .concat(["relations_cases", "transfer_exceptions"])
         .reduce((n, table) => n + payload[table].filter((row) => row.is_archived && !cleanArchiveReason(row.archive_reason)).length, 0);
@@ -7067,9 +7099,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     function repairStoredBarcodeParsing() {
       state.transfers.forEach(t=>{
         const parsed=parseCode(t.barcode);
-        if(parsed.valid && (String(t.branchCode)!==String(parsed.branchCode) || t.year!==parsed.year || t.month!==parsed.month || t.sequence!==parsed.seq)) {
-          t.branchCode=parsed.branchCode; t.branchName=parsed.branchName; t.year=parsed.year; t.month=parsed.month; t.sequence=parsed.seq;
-          const patch={branch_code:String(parsed.branchCode),branch_name:parsed.branchName,code_year:parsed.year,code_month:parsed.month,sequence_no:parsed.seq};
+        if(parsed.valid && (String(t.branchCode)!==String(parsed.branchCode) || ((storedBarcodeYear(t.year) !== parsed.year) || String(t.year).trim().length !== 4) || Number(t.month)!==Number(parsed.month) || String(t.seq)!==String(parsed.seq))) {
+          t.branchCode=parsed.branchCode; t.branchName=parsed.branchName; t.year=parsed.year; t.month=parsed.month; t.seq=parsed.seq;
+          const patch={branch_code:String(parsed.branchCode),branch_name:parsed.branchName,code_year:parsed.year,code_month:Number(parsed.month),sequence_no:parsed.seq};
           enqueueWrite("تصحيح قراءة الكود "+t.barcode,()=>dbUpdate("transfers",t.id,patch));
         }
       });
