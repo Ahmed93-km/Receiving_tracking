@@ -1777,39 +1777,103 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       } finally { writeBusy = false; }
     }
 
+    /* ============================================================
+       v27 — الهوية الحقيقية للسجلات
+       أعمدة id في هذه الجداول من نوع bigint/integer وتتولد داخل قاعدة
+       البيانات، لذلك لا ترسل الواجهة أي id عند الإدراج إطلاقًا، وتأخذ
+       المعرّف الحقيقي من الصف الذي ترجعه القاعدة، وتحفظ خريطة من المعرّف
+       المحلي (المؤقت) إلى المعرّف الحقيقي حتى تظل الصفوف المرتبطة
+       والواجهة التي رسمت الصف قبل انتهاء الحفظ تعمل.
+       الاستثناء الوحيد: profiles.id وهو uuid مطابق لحساب الدخول.
+       ============================================================ */
+    const DB_GENERATED_ID_TABLES = [
+      "transfers", "transfer_errors", "relations_cases", "transfer_exceptions",
+      "branch_dispatches", "transfer_lifecycle_events", "audit_logs",
+      "error_catalog", "contracts", "relations_reps", "exception_authorities",
+      "branches", "ui_settings", "ui_navigation_items", "ui_lookup_lists"
+    ];
+
+    /* أعمدة مرتبطة بجداول أخرى قد تحمل معرّفًا محليًا مؤقتًا وقت الإدراج */
+    const FK_COLUMNS = {
+      transfer_errors: ["transfer_id", "error_catalog_id", "contract_id"],
+      relations_cases: ["transfer_id", "rep_id"],
+      transfer_exceptions: ["transfer_id"],
+      branch_dispatches: ["transfer_id"],
+      transfer_lifecycle_events: ["transfer_id"]
+    };
+
+    const localIdMap = new Map();
+
+    /* يحوّل معرّفًا محليًا (مؤقتًا) إلى المعرّف الحقيقي في قاعدة البيانات */
+    function realIdOf(value) {
+      if (value == null) return value;
+      const key = String(value);
+      return localIdMap.has(key) ? localIdMap.get(key) : value;
+    }
+
+    function prepareRowForInsert(table, row) {
+      const payload = Object.assign({}, row);
+      const localId = payload.id;
+      /* لا نرسل id إلا للجداول التي لا يتولد معرّفها في القاعدة (profiles) */
+      if (DB_GENERATED_ID_TABLES.indexOf(table) !== -1) delete payload.id;
+      (FK_COLUMNS[table] || []).forEach(function (col) {
+        if (payload[col] != null) payload[col] = realIdOf(payload[col]);
+      });
+      return { payload: payload, localId: localId };
+    }
+
+    function rememberRealId(localId, saved) {
+      if (localId == null || !saved || saved.id == null) return;
+      localIdMap.set(String(localId), saved.id);
+    }
+
+    /* جداول لا نقرأ الصف بعد إدراجه: لا تحتاج معرّفًا، وسياسة القراءة عليها
+       مقيّدة (audit_logs SELECT يحتاج admin.audit) فيرجع الإدراج بلا صف. */
+    const INSERT_WITHOUT_READBACK = ["audit_logs"];
+
     async function dbInsert(table, row) {
-      const res = await sb.from(table).insert(row).select();
+      const prepared = prepareRowForInsert(table, row);
+      if (INSERT_WITHOUT_READBACK.indexOf(table) !== -1) {
+        const res = await sb.from(table).insert(prepared.payload);
+        if (res.error) throw res.error;
+        return null;
+      }
+      const res = await sb.from(table).insert(prepared.payload).select();
       if (res.error) throw res.error;
       if (!res.data || !res.data.length) throw new Error("لم تُحفظ البيانات في جدول " + table + " (لم يرجع السجل المحفوظ)");
-      return res.data[0];
+      const saved = res.data[0];
+      rememberRealId(prepared.localId, saved);
+      return saved;
     }
 
     async function dbInsertMany(table, rows) {
       if (!rows || !rows.length) return [];
-      const res = await sb.from(table).insert(rows).select();
+      const prepared = rows.map(function (r) { return prepareRowForInsert(table, r); });
+      const res = await sb.from(table).insert(prepared.map(function (p) { return p.payload; })).select();
       if (res.error) throw res.error;
       if (!res.data || res.data.length !== rows.length) {
         throw new Error("لم تُحفظ كل الصفوف في جدول " + table + " (" + ((res.data && res.data.length) || 0) + " من " + rows.length + ")");
       }
+      prepared.forEach(function (p, i) { rememberRealId(p.localId, res.data[i]); });
       return res.data;
     }
 
     async function dbUpdate(table, id, patch) {
-      const res = await sb.from(table).update(patch).eq("id", id).select();
+      const res = await sb.from(table).update(patch).eq("id", realIdOf(id)).select();
       if (res.error) throw res.error;
       if (!res.data || !res.data.length) throw new Error("لم يتم تحديث أي سجل في جدول " + table + " — السجل غير موجود أو صلاحيات RLS تمنع التعديل");
       return res.data[0];
     }
 
     async function dbUpdateWhere(table, column, values, patch) {
-      const list = (values || []).filter(function (v) { return v != null && v !== ""; });
+      const list = (values || []).filter(function (v) { return v != null && v !== ""; }).map(realIdOf);
       if (!list.length) return;
       const res = await sb.from(table).update(patch).in(column, list);
       if (res.error) throw res.error;
     }
 
     async function dbDeleteIds(table, ids) {
-      const list = (ids || []).filter(Boolean);
+      const list = (ids || []).filter(Boolean).map(realIdOf);
       if (!list.length) return;
       const res = await sb.from(table).delete().in("id", list).select();
       if (res.error) throw res.error;
@@ -1817,7 +1881,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     }
 
     async function dbDeleteWhere(table, column, values) {
-      const list = (values || []).filter(Boolean);
+      const list = (values || []).filter(Boolean).map(realIdOf);
       if (!list.length) return;
       const res = await sb.from(table).delete().in(column, list);
       if (res.error) throw res.error;
@@ -5341,8 +5405,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           arr.push(val);
           const spec = lookupSpec(type, val);
           if (spec) {
-            lookupIds[spec.idMap][val] = spec.row.id;
-            enqueueWrite("إضافة عنصر للقوائم المرجعية", () => dbInsert(spec.table, spec.row));
+            /* معرّف العنصر الجديد يأتي من قاعدة البيانات (integer) وليس من الواجهة */
+            enqueueWrite("إضافة عنصر للقوائم المرجعية", async () => {
+              const saved = await dbInsert(spec.table, spec.row);
+              if (saved && saved.id != null) lookupIds[spec.idMap][val] = saved.id;
+            });
           }
           addAuditLog("الإدارة", "إضافة عنصر للقوائم المرجعية", "-", val);
           saveState();
@@ -5373,19 +5440,28 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           dataScope: role === "admin" || role === "supervisor" ? "all" : "own",
           permissions: [...(DEFAULT_ROLE_PERMS[role] || DEFAULT_ROLE_PERMS.reviewer)]
         });
-        enqueueWrite("إضافة ملف المستخدم " + fullName, () => dbInsert("profiles", {
-          id: newId,
-          username,
-          full_name: fullName,
-          role,
-          role_id: roleRow ? roleRow.id : null,
-          is_active: true
-        }));
+        enqueueWrite("إضافة ملف المستخدم " + fullName, async () => {
+          try {
+            /* profiles.id هو uuid مطابق لحساب الدخول، لذلك لا تتولد هنا */
+            await dbInsert("profiles", {
+              id: newId,
+              username,
+              full_name: fullName,
+              role,
+              role_id: roleRow ? roleRow.id : null,
+              is_active: true
+            });
+            showToast("تم حفظ ملف المستخدم — لتفعيل الدخول يجب إنشاء حساب Auth بنفس المعرّف");
+          } catch (e) {
+            state.users = state.users.filter(function (u) { return u.id !== newId; });
+            renderAll();
+            throw new Error("تعذر إنشاء ملف المستخدم: جدول profiles يربط معرّف الملف بحساب دخول (Auth) بنفس الـ uuid، ولا يمكن أن تنشئه الواجهة. أنشئ حساب الدخول أولًا بنفس المعرّف ثم أعد المحاولة. تفاصيل قاعدة البيانات: " + pgErrorText(e));
+          }
+        });
         addAuditLog("الإدارة", "إضافة ملف مستخدم", "-", `${fullName} (${role})`);
         document.getElementById("newUserFullName").value = "";
         saveState();
         renderAll();
-        showToast("تم حفظ ملف المستخدم — لتفعيل الدخول يجب إنشاء حساب Auth بنفس المعرّف");
       });
 
       document.getElementById("btnRefreshMonitor").addEventListener("click", renderAdminPanels);
