@@ -649,6 +649,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             <div class="field">
               <label for="barcodeInput">كود التحويل / الباركود (مثال: 70-26-12-00125 أو 81261220884)</label>
               <input type="text" id="barcodeInput" placeholder="امسح الباركود أو اكتب الكود..." autocomplete="off" />
+              <button type="button" id="btnCodeTimeline" class="btn-light" style="margin-top:6px; align-self:flex-start; padding:5px 12px; font-size:12px;">تاريخ الكود</button>
             </div>
             <div class="field">
               <label for="entryMethodSelect">طريقة الإدخال</label>
@@ -1370,6 +1371,20 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
   </div>
 
   <!-- v35: تأكيد تم الحل — موافق / إلغاء، من غير كتابة -->
+  <!-- v40: تاريخ الكود من شاشة الاستلام (قراءة بس، من دالة code_timeline) -->
+  <div id="codeTimelineModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:860px;">
+      <div class="card-title">
+        <span>تاريخ الكود</span>
+        <span class="pill" style="background: var(--bg); color: var(--text);" id="codeTimelineWho">-</span>
+      </div>
+      <div id="codeTimelineBody" style="max-height:60vh; overflow:auto;"></div>
+      <div class="action-bar" style="margin-top:14px;">
+        <button type="button" class="btn-light" id="btnCloseCodeTimeline">إغلاق</button>
+      </div>
+    </div>
+  </div>
+
   <div id="resolveConfirmModal" class="modal-backdrop">
     <div class="modal-box" style="max-width:460px;">
       <div class="card-title">
@@ -3846,6 +3861,80 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       document.getElementById("resolveConfirmModal").classList.add("open");
     };
 
+    /* ============================================================
+       v40 — تاريخ الكود من شاشة الاستلام.
+       بيقرا من دالة القاعدة code_timeline (بترجع كود واحد، أحدث 200 حركة)،
+       مش من جدول transfer_lifecycle_events. مفيش مفتاح صلاحية جديد:
+       بيتفتح لمن عنده screen.receiving، نفس مفتاح الشاشة اللي الزرار فيها.
+       ============================================================ */
+    let codeTimelineToken = 0;
+
+    function setCodeTimelineBody(html) {
+      document.getElementById("codeTimelineBody").innerHTML = html;
+    }
+
+    function codeTimelineMessage(text, tone) {
+      return `<p style="margin:8px 0; font-size:13px; line-height:22px; color:${tone === "err" ? "var(--danger, #b3261e)" : "var(--muted)"};">${escapeHtml(text)}</p>`;
+    }
+
+    function renderCodeTimelineRows(rows) {
+      return `<div class="table-wrap"><table>
+        <thead><tr><th>الوقت</th><th>الحركة</th><th>التفاصيل</th><th>من حالة</th><th>إلى حالة</th><th>الفرع</th><th>المسؤول</th></tr></thead>
+        <tbody>${rows.map((r) => `<tr>
+          <td>${escapeHtml(formatTimestamp(r.occurred_at) || "-")}</td>
+          <td>${escapeHtml(r.event_title_ar || r.event_type || "-")}</td>
+          <td>${escapeHtml(r.event_details || "-")}</td>
+          <td>${escapeHtml((STATUS_LABELS[r.from_status] || {}).text || r.from_status || "-")}</td>
+          <td>${escapeHtml((STATUS_LABELS[r.to_status] || {}).text || r.to_status || "-")}</td>
+          <td>${escapeHtml(r.branch_name || "-")}</td>
+          <td>${escapeHtml(r.actor_name || "-")}</td>
+        </tr>`).join("")}</tbody></table></div>`;
+    }
+
+    window.openCodeTimeline = async function () {
+      if (!requirePerm("screen.receiving", "ليس لديك صلاحية فتح تاريخ الكود")) return;
+      const code = String(document.getElementById("barcodeInput").value || "").trim();
+      if (!code) { showToast("اكتب الكود الأول"); return; }
+
+      const myToken = ++codeTimelineToken;
+      document.getElementById("codeTimelineWho").textContent = code;
+      document.getElementById("codeTimelineModal").classList.add("open");
+
+      /* كود مش مقروء أصلاً (حروف، بيبدأ بصفر، فرع مش معروف): مفيش داعي نسأل القاعدة */
+      const parsed = parseCode(code);
+      if (!parsed.valid) {
+        setCodeTimelineBody(codeTimelineMessage("الكود ده مش صحيح: " + (parsed.error || "تعذر قراءته") + ". راجع الكود وجرّب تاني.", "err"));
+        return;
+      }
+
+      setCodeTimelineBody(codeTimelineMessage("جارٍ قراءة تاريخ الكود..."));
+      try {
+        if (!sb || typeof sb.rpc !== "function") throw new Error("الاتصال بقاعدة البيانات مش متاح");
+        const res = await sb.rpc("code_timeline", { p_barcode: code });
+        if (myToken !== codeTimelineToken) return;
+        if (res && res.error) throw res.error;
+        const rows = Array.isArray(res && res.data) ? res.data : [];
+        if (!rows.length) {
+          setCodeTimelineBody(codeTimelineMessage("مفيش أي حركة مسجلة للكود ده. يا إما الكود ماتسجلش في النظام، يا إما لسه مفيهوش حركات."));
+          return;
+        }
+        const note = rows.length >= 200 ? codeTimelineMessage("بيتعرض أحدث 200 حركة بس.") : "";
+        setCodeTimelineBody(note + renderCodeTimelineRows(rows));
+      } catch (e) {
+        if (myToken !== codeTimelineToken) return;
+        const msg = String((e && (e.message || e.details)) || e || "");
+        const missing = (e && (e.code === "PGRST202" || e.code === "42883")) || /could not find the function|code_timeline/i.test(msg);
+        setCodeTimelineBody(codeTimelineMessage(
+          missing ? "دالة code_timeline مش موجودة في قاعدة البيانات لسه. لازم تتضاف الأول."
+                  : "تعذر قراءة تاريخ الكود: " + msg, "err"));
+      }
+    };
+
+    window.closeCodeTimeline = function () {
+      codeTimelineToken++;
+      document.getElementById("codeTimelineModal").classList.remove("open");
+    };
+
     window.closeResolveConfirm = function () {
       resolveConfirmId = null;
       const modal = document.getElementById("resolveConfirmModal");
@@ -4813,6 +4902,12 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     /* ============================================================
        v31 — كلمة المرور
+       v41 — إصلاح إنشاء صف قائمة جانبية جديد: icon_name و route_path بيتبعتوا "" بدل null
+             (عمودين NOT NULL من غير قيمة افتراضية)، من نفس الدالة في الترتيب وفي حفظ البند،
+             والترتيب بيكمّل لو صف فشل ويقول مين اللي فشل في الآخر.
+       v40 — زرار «تاريخ الكود» جنب خانة الكود في شاشة الاستلام، بيفتح تاريخ الكود
+             من دالة القاعدة code_timeline (أحدث 200 حركة) من غير أي قراءة مباشرة
+             للجدول، وبنفس صلاحية الشاشة screen.receiving. من غير مفتاح جديد.
        v39 — (1) حدث الحل بقى بيتكتب ERROR_RESOLVED (القيد في القاعدة مش بيقبل
              ERROR_RESOLVED_DELIVERED)، وفيه قائمة بأنواع الأحداث المسموحة ومنع لأي نوع بره القائمة.
              (2) النطاق بيتحدد بالدور زي can_read_all(): أدمن/مشرف = كل البيانات، غيرهم = بياناته،
@@ -5070,6 +5165,25 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
        وقت أول تحريك، وإلا ترتيبها مش هيفضل بعد الـ Refresh.
        مابنغيّرش ظهور أي بند ولا صلاحيته، الترتيب بس.
        ============================================================ */
+    /* v41 — صف جديد في ui_navigation_items.
+       icon_name و route_path عمودين NOT NULL من غير قيمة افتراضية في الجدول، والبرنامج
+       مفيهوش أي بيانات أيقونة أو مسار (القائمة نصوص بس، والشاشة بتتفتح من مفتاح البند).
+       فالقيمة الفاضية "" مقصودة، مش نسيان. باقي الأعمدة: id و sort_order و is_visible
+       ليهم قيم افتراضية، و required_perm_key و badge_color بيقبلوا null. */
+    const NAV_INSERT_FALLBACKS = { icon_name: "", route_path: "" };
+
+    function buildNavInsertRow(item, sortOrder) {  /* بياخد label و visible من البند نفسه، وده اللي saveNavRow بيعدله قبل الحفظ */
+      return {
+        nav_key: item.key,
+        label_ar: item.label,
+        required_perm_key: item.perm || null,
+        is_visible: item.visible !== false,
+        sort_order: sortOrder,
+        icon_name: NAV_INSERT_FALLBACKS.icon_name,
+        route_path: NAV_INSERT_FALLBACKS.route_path
+      };
+    }
+
     window.moveNavRow = function (idx, dir) {
       if (!requirePerm("admin.manage_ui", "ليس لديك صلاحية تعديل إعدادات الواجهة والقوائم")) return;
       const nav = state.ui.nav;
@@ -5081,22 +5195,28 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       nav.forEach(function (n, i) { n.sortOrder = i + 1; });
       const order = nav.map(function (n) { return n.key; }).join(" > ");
       enqueueWrite("ترتيب القائمة الجانبية", async () => {
+        /* صف واحد بايظ ميوقفش الباقي: بنكمل، ونجمع اللي فشل، ونبلّغ في الآخر */
+        const failed = [];
         for (let i = 0; i < nav.length; i++) {
           const n = nav[i];
-          if (n.id) {
-            await dbUpdate("ui_navigation_items", n.id, { sort_order: i + 1 });
-          } else {
-            const created = await dbInsert("ui_navigation_items", {
-              nav_key: n.key,
-              required_perm_key: n.perm || null,
-              label_ar: n.label,
-              is_visible: n.visible !== false,
-              icon_name: null,
-              route_path: null,
-              sort_order: i + 1
-            });
-            if (created && created.id) n.id = created.id;
+          try {
+            if (n.id) {
+              await dbUpdate("ui_navigation_items", n.id, { sort_order: i + 1 });
+            } else {
+              const created = await dbInsert("ui_navigation_items", buildNavInsertRow(n, i + 1));
+              if (created && created.id) n.id = created.id;
+            }
+          } catch (e) {
+            failed.push({ label: n.label || n.key, error: e });
           }
+        }
+        if (failed.length) {
+          const first = failed[0].error;
+          const err = new Error("فشل حفظ ترتيب " + failed.length + " من " + nav.length + " بند: " +
+            failed.map(function (f) { return f.label; }).join("، ") +
+            " (" + String((first && first.message) || first || "") + "). أعد التحريك بعد الإصلاح.");
+          err.failedItems = failed;
+          throw err;
         }
       });
       addAuditLog("الإدارة", "ترتيب القائمة الجانبية", "-", order);
@@ -5117,13 +5237,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           await dbUpdate("ui_navigation_items", row.id, patch);
           return;
         }
-        const created = await dbInsert("ui_navigation_items", {
-          nav_key: row.key,
-          required_perm_key: row.perm || null,
-          icon_name: null,
-          route_path: null,
-          ...patch
-        });
+        const created = await dbInsert("ui_navigation_items", buildNavInsertRow(row, patch.sort_order));
         row.id = created.id;
       });
       saveState();
@@ -5948,6 +6062,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       document.getElementById("btnConfirmStatusModal").addEventListener("click", confirmStatusModal);
 
       document.getElementById("searchTransfersInput").addEventListener("input", renderTransfersTable);
+      const timelineBtn = document.getElementById("btnCodeTimeline");
+      /* mousedown بيتمنع عشان الفوكس يفضل في خانة الكود ومسار السكانر ميتأثرش */
+      timelineBtn.addEventListener("mousedown", (e) => e.preventDefault());
+      timelineBtn.addEventListener("click", () => window.openCodeTimeline());
+      document.getElementById("btnCloseCodeTimeline").addEventListener("click", () => window.closeCodeTimeline());
       document.getElementById("searchRelationsInput").addEventListener("input", renderRelationsTable);
 
       document.getElementById("btnAddErrorRow").addEventListener("click", () => {
