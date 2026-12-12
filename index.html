@@ -786,6 +786,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             <input type="text" id="searchTransfersInput" placeholder="بحث برقم الكود أو الفرع..." style="max-width: 260px;" />
               <button type="button" class="btn-light" data-archive-view="transfer" aria-expanded="false">سجل أرشيف التحويلات</button>
           </div>
+          <p id="receiptProgress" role="status" hidden style="font-size:12px;color:var(--muted);overflow-wrap:anywhere;"></p>
           <div class="table-wrap">
             <table>
               <thead>
@@ -2656,6 +2657,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           type: r.event_type || "",
           title: r.event_title_ar || "",
           details: r.event_details || "",
+          fromStatus: r.from_status || "",
+          toStatus: r.to_status || "",
           branchName: r.branch_name || "",
           actorName: r.actor_name || "",
           actorId: r.actor_id || "",
@@ -3231,6 +3234,17 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return p;
     }
 
+    const receivingInProgress = new Set();
+    const receivingNeedsConfirmation = new Map();
+    function updateReceiptProgress() {
+      const notice = document.getElementById("receiptProgress");
+      if (!notice) return;
+      const pending = [...receivingInProgress];
+      const uncertain = [...receivingNeedsConfirmation.keys()];
+      notice.hidden = !pending.length && !uncertain.length;
+      notice.textContent = [pending.length ? "جارٍ تأكيد الحفظ: " + pending.join("، ") : "",
+        uncertain.length ? "الحفظ غير مؤكد. حدّث وراجع سجل الاستلام قبل التكرار: " + uncertain.join("، ") : ""].filter(Boolean).join(" | ");
+    }
     function confirmAndAddTransfer(status, extra = {}) {
       if (!hasPerm("screen.receiving")) {
         showToast("ليس لديك صلاحية استلام التحويلات");
@@ -3252,6 +3266,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         return null;
       }
 
+      if (receivingInProgress.has(code)) { showToast("الكود ده بيتحفظ، استنى تأكيد الحفظ"); return null; }
+      if (receivingNeedsConfirmation.has(code)) { showToast("الحفظ غير مؤكد. راجع سجل الاستلام بعد تحديث الصفحة قبل تكرار التسجيل."); return null; }
       const duplicate = state.transfers.find((t) => t.barcode === code && !t.archived);
       if (duplicate) {
         showToast("هذا الكود موجود بالفعل في سجل التحويلات المستلمة");
@@ -3324,9 +3340,38 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         transferRow.exception_notes = extra.exceptionNotes || null;
       }
 
-      state.transfers.unshift(transfer);
-      enqueueWrite("حفظ التحويل " + code, () => dbInsert("transfers", transferRow));
+      receivingInProgress.add(code);
+      showToast("جارٍ حفظ التحويل " + code + "…");
+      updateReceiptProgress();
+      const field = document.getElementById("barcodeInput");
+      field.value = "";
+      updateParsedPreview();
+      enqueueWrite("حفظ التحويل " + code, async () => {
+        try {
+          let id;
+          try {
+            const saved = await dbInsert("transfers", transferRow);
+            id = isPositiveDbInteger(saved?.id) ? saved.id : await confirmedLifecycleTransferId(transfer, code);
+          } catch (saveError) {
+            // An insert may commit even when read-back or the connection fails. Do not repeat it here.
+            try { id = await confirmedLifecycleTransferId(transfer, code); }
+            catch (_) {
+              receivingNeedsConfirmation.set(code, transfer);
+              if (!field.value) { field.value = code; updateParsedPreview(); }
+              throw new Error("الحفظ غير مؤكد؛ راجع سجل الاستلام بعد تحديث الصفحة. " + pgErrorText(saveError));
+            }
+          }
+          transfer.id = id;
+          state.transfers.unshift(transfer);
+          saveConfirmedReceiptDetails(status, transfer, transferRow, extra, user, method);
+          saveState(); renderAll();
+        } finally { receivingInProgress.delete(code); updateReceiptProgress(); }
+      });
+      return null;
+    }
 
+    function saveConfirmedReceiptDetails(status, transfer, transferRow, extra, user, method) {
+      const code = transfer.barcode;
       if (status === "delivered_to_sorting") {
         addLifecycleEvent(code, "RECEIVED_VALID", "استلام تحويل صحيح وتسليمه للفرز", `طريقة الإدخال: ${method}`, transfer.branchName);
         addAuditLog("الاستلام", "استلام تحويل وتسليمه للفرز", code, transfer.branchName);
@@ -3426,11 +3471,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         showToast("تم تسجيل شروط الاستثناء وإضافة الكود للسجل");
       }
 
-      document.getElementById("barcodeInput").value = "";
-      updateParsedPreview();
-      saveState();
-      renderAll();
-      return transfer;
+      // Code input belongs to the next scan; do not clear it after the previous save completes.
     }
 
     function syncModalConditionalFields() {
@@ -4045,12 +4086,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       document.getElementById("resolveConfirmModal").classList.add("open");
     };
 
-    /* ============================================================
-       v40 — تاريخ الكود من شاشة الاستلام.
-       بيقرا من دالة القاعدة code_timeline (بترجع كود واحد، أحدث 200 حركة)،
-       مش من جدول transfer_lifecycle_events. مفيش مفتاح صلاحية جديد:
-       بيتفتح لمن عنده screen.receiving، نفس مفتاح الشاشة اللي الزرار فيها.
-       ============================================================ */
+    /* v50: full existing history RPC only for active admin; other roles use RLS-loaded rows. */
     let codeTimelineToken = 0;
 
     function setCodeTimelineBody(html) {
@@ -4066,8 +4102,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         <thead><tr><th>الوقت</th><th>الحركة</th><th>التفاصيل</th><th>من حالة</th><th>إلى حالة</th><th>الفرع</th><th>المسؤول</th></tr></thead>
         <tbody>${rows.map((r) => `<tr>
           <td>${escapeHtml(formatTimestamp(r.occurred_at) || "-")}</td>
-          <td>${escapeHtml(r.event_title_ar || r.event_type || "-")}</td>
-          <td>${escapeHtml(r.event_details || "-")}</td>
+          <td>${escapeHtml(r.title || r.event_title_ar || r.event_type || "-")}</td>
+          <td>${escapeHtml(r.details || r.event_details || "-")}</td>
           <td>${escapeHtml((STATUS_LABELS[r.from_status] || {}).text || r.from_status || "-")}</td>
           <td>${escapeHtml((STATUS_LABELS[r.to_status] || {}).text || r.to_status || "-")}</td>
           <td>${escapeHtml(r.branch_name || "-")}</td>
@@ -4084,33 +4120,34 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       document.getElementById("codeTimelineWho").textContent = code;
       document.getElementById("codeTimelineModal").classList.add("open");
 
-      /* كود مش مقروء أصلاً (حروف، بيبدأ بصفر، فرع مش معروف): مفيش داعي نسأل القاعدة */
-      const parsed = parseCode(code);
-      if (!parsed.valid) {
-        setCodeTimelineBody(codeTimelineMessage("الكود ده مش صحيح: " + (parsed.error || "تعذر قراءته") + ". راجع الكود وجرّب تاني.", "err"));
+      if (!/^[0-9]+$/.test(code)) {
+        setCodeTimelineBody(codeTimelineMessage("اكتب كود رقمي صحيح.", "err"));
         return;
       }
-
+      const scopedRows = () => state.lifecycle.filter(e => e.barcode === code).map(e => ({
+        title:e.title, details:e.details, event_type:e.type, occurred_at:e.createdAt,
+        from_status:e.fromStatus, to_status:e.toStatus, branch_name:e.branchName, actor_name:e.actorName
+      }));
+      const renderRows = (rows) => rows.length ? renderCodeTimelineRows(rows)
+        : codeTimelineMessage("مفيش حركات ظاهرة للكود ده في نطاقك. حدّث الصفحة لو السجل اتسجل حالاً.");
+      if (!isActiveAdmin()) {
+        setCodeTimelineBody(renderRows(codeInMyScope(code) ? scopedRows() : []));
+        return;
+      }
       setCodeTimelineBody(codeTimelineMessage("جارٍ قراءة تاريخ الكود..."));
       try {
         if (!sb || typeof sb.rpc !== "function") throw new Error("الاتصال بقاعدة البيانات مش متاح");
-        const res = await sb.rpc("code_timeline", { p_barcode: code });
+        const res = await sb.rpc("get_code_full_history", { p_barcode: code });
         if (myToken !== codeTimelineToken) return;
-        if (res && res.error) throw res.error;
-        const rows = Array.isArray(res && res.data) ? res.data : [];
-        if (!rows.length) {
-          setCodeTimelineBody(codeTimelineMessage("مفيش أي حركة مسجلة للكود ده. يا إما الكود ماتسجلش في النظام، يا إما لسه مفيهوش حركات."));
-          return;
-        }
-        const note = rows.length >= 200 ? codeTimelineMessage("بيتعرض أحدث 200 حركة بس.") : "";
-        setCodeTimelineBody(note + renderCodeTimelineRows(rows));
+        if (res.error) throw res.error;
+        const history = res.data;
+        if (!history || !Array.isArray(history.timeline)) throw new Error("الرد لا يحتوي على قائمة حركات الكود");
+        setCodeTimelineBody(renderRows(history.timeline));
       } catch (e) {
         if (myToken !== codeTimelineToken) return;
-        const msg = String((e && (e.message || e.details)) || e || "");
-        const missing = (e && (e.code === "PGRST202" || e.code === "42883")) || /could not find the function|code_timeline/i.test(msg);
-        setCodeTimelineBody(codeTimelineMessage(
-          missing ? "دالة code_timeline مش موجودة في قاعدة البيانات لسه. لازم تتضاف الأول."
-                  : "تعذر قراءة تاريخ الكود: " + msg, "err"));
+        const fallback = scopedRows();
+        setCodeTimelineBody(codeTimelineMessage("تعذر قراءة تاريخ الكود من القاعدة: " + pgErrorText(e), "err")
+          + (fallback.length ? codeTimelineMessage("المعروض أدناه هو التاريخ المتاح في الصفحة الحالية.") + renderRows(fallback) : ""));
       }
     };
 
