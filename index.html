@@ -1877,9 +1877,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (state.currentUser && !Array.isArray(state.currentUser.permissions)) state.currentUser.permissions = [];
       const applyScope = (u) => {
         if (!u) return;
-        if (u.dataScope !== "all" && u.dataScope !== "own") {
-          u.dataScope = u.role === "admin" || u.role === "supervisor" ? "all" : "own";
-        }
+        u.dataScope = scopeOfUser(u);
       };
       (state.users || []).forEach(applyScope);
       applyScope(state.currentUser);
@@ -2491,6 +2489,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           createdAt: r.opened_at || "",
           openedAtText: formatTimestamp(r.opened_at),
           receivedAtText: formatTimestamp(r.received_at),
+          receivedBy: r.received_by || "",
           receivedByName: nameOf(r.received_by),
           resolutionNotes: r.resolution_notes || "",
           archived: Boolean(r.is_archived)
@@ -2571,7 +2570,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     function buildArchiveList() {
       const list = [];
-      state.transfers.filter(function (t) { return t.archived; }).forEach(function (t) {
+      scopeRows(state.transfers, "receivedBy").filter(function (t) { return t.archived; }).forEach(function (t) {
         list.push({
           table: "transfers", kind: "تحويل", ref: t.barcode,
           statusLabel: (STATUS_LABELS[t.status] || {}).text || t.status,
@@ -2579,7 +2578,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           at: t.archivedAtText || "-", atIso: t.archivedAt || "", rawId: t.id
         });
       });
-      state.errors.filter(function (e) { return e.archived; }).forEach(function (e) {
+      scopeRows(state.errors, "createdBy").filter(function (e) { return e.archived; }).forEach(function (e) {
         list.push({
           table: "transfer_errors", kind: "خطأ", ref: e.accN + " - " + e.branch,
           statusLabel: e.resolved ? "تم التسليم" : "معلق",
@@ -2587,7 +2586,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           at: e.archivedAtText || "-", atIso: e.archivedAt || "", rawId: e.id
         });
       });
-      state.dispatches.filter(function (d) { return d.archived; }).forEach(function (d) {
+      scopeRows(state.dispatches, "dispatchedBy").filter(function (d) { return d.archived; }).forEach(function (d) {
         list.push({
           table: "branch_dispatches", kind: "إنزال فرع", ref: d.barcode + " -> " + d.targetBranchName,
           statusLabel: "تم الإنزال",
@@ -2650,9 +2649,39 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return false;
     }
 
+    /* v39 — النطاق بيتحدد بالدور بس، زي دالة can_read_all() في القاعدة بالظبط:
+       أدمن نشط أو دور supervisor = كل البيانات، أي حد تاني = بياناته فقط. */
+    function scopeOfUser(u) {
+      if (!u || !u.active) return "own";
+      return u.role === "admin" || u.role === "supervisor" ? "all" : "own";
+    }
+
     function myDataScope() {
-      const u = getCurrentUser();
-      return u && u.dataScope === "own" ? "own" : "all";
+      return scopeOfUser(getCurrentUser());
+    }
+
+    /* هل الكود ده تابع لسجل يخص المستخدم الحالي؟ (للأدمن والمشرف: دايمًا آه) */
+    function ownsRelationCase(r) {
+      const uid = String(getCurrentUser().id || "");
+      return Boolean(uid) && (String(r.openedBy || "") === uid || String(r.receivedBy || "") === uid);
+    }
+
+    function scopeRelations(list) {
+      const arr = Array.isArray(list) ? list : [];
+      return myDataScope() === "all" ? arr : arr.filter(ownsRelationCase);
+    }
+
+    function codeInMyScope(code) {
+      if (myDataScope() === "all") return true;
+      const c = String(code || "");
+      if (!c) return false;
+      const uid = String(getCurrentUser().id || "");
+      if (!uid) return false;
+      return state.transfers.some((t) => t.barcode === c && String(t.receivedBy || "") === uid) ||
+        state.errors.some((e) => e.accN === c && String(e.createdBy || "") === uid) ||
+        state.dispatches.some((d) => d.barcode === c && String(d.dispatchedBy || "") === uid) ||
+        state.exceptions.some((x) => x.barcode === c && String(x.approvedBy || "") === uid) ||
+        state.relationsCases.some((r) => r.barcode === c && ownsRelationCase(r));
     }
 
     function scopeRows(list, ownerField) {
@@ -2719,8 +2748,21 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return toCairoDateStr(createdIso) === todayCairoStr() && ownerId === user.id;
     }
 
+    /* v39 — يطابق بالظبط قيد transfer_lifecycle_events_event_type_check في قاعدة البيانات.
+       أي نوع حدث بره القائمة دي القاعدة هترفضه. لو القيد اتغير، غيّر القائمة دي معاه. */
+    const LIFECYCLE_EVENT_TYPES = [
+      "RECEIVED_VALID", "RECEIVED_PENDING_ERROR", "RECEIVED_PENDING_RELATIONS", "RECEIVED_EXCEPTION",
+      "STATUS_CHANGED", "DELIVERED_TO_SORTING", "ERROR_LOGGED", "ERROR_UPDATED", "ERROR_RESOLVED",
+      "DISPATCHED_TO_BRANCH", "DISPATCH_UPDATED", "ARCHIVED", "UNARCHIVED", "CANCELLED",
+      "DELETED_FROM_ARCHIVE", "CODE_CHANGED"
+    ];
+
     let pendingLifecycleAudit = null;
     function addLifecycleEvent(barcode, type, title, details, branchName) {
+      if (LIFECYCLE_EVENT_TYPES.indexOf(type) === -1) {
+        console.error("نوع حدث غير مسموح في قاعدة البيانات:", type);
+        return;
+      }
       const user = getCurrentUser();
       pendingLifecycleAudit = {barcode, actorId:user?.id || "", time:Date.now()};
       const now = nowIso();
@@ -3857,7 +3899,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         updated_at: now
       }));
 
-      addLifecycleEvent(err.accN, "ERROR_RESOLVED_DELIVERED", "تم الحل وتحويل الحالة إلى تم التسليم ونقله للأرشيف", `${err.mistake}${err.notes ? " | " + err.notes : ""}`, err.branch);
+      addLifecycleEvent(err.accN, "ERROR_RESOLVED", "تم الحل وتحويل الحالة إلى تم التسليم ونقله للأرشيف", `${err.mistake}${err.notes ? " | " + err.notes : ""}`, err.branch);
       addAuditLog("الأخطاء", "تسجيل تم الحل وتحويله إلى تم التسليم والأرشيف", err.accN, err.branch);
 
       state.archivedItems = buildArchiveList();
@@ -3979,7 +4021,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     }
 
     function renderRelationsTable() {
-      const all = state.relationsCases.filter((r) => !r.archived);
+      const all = scopeRelations(state.relationsCases).filter((r) => !r.archived);
       const rawQ = String(document.getElementById("searchRelationsInput")?.value || "").trim();
       const q = rawQ.toLowerCase();
       const rows = !q ? all : all.filter((r) => {
@@ -4029,6 +4071,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       rel.status = "received_for_sorting";
       rel.receivedAtText = nowFormatted();
       rel.receivedByName = user.fullName;
+      rel.receivedBy = user.id || "";
 
       enqueueWrite("استلام معلق العلاقات " + rel.barcode, () => dbUpdate("relations_cases", rel.id, {
         case_status: "received_for_sorting",
@@ -4138,6 +4181,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         return;
       }
 
+      if (!codeInMyScope(code)) {
+        box.innerHTML = `<p style="font-size: 12px; color: var(--muted); margin-top: 8px;">مفيش نتيجة للكود ده.</p>`;
+        return;
+      }
       const tr = state.transfers.find((t) => t.barcode === code && !t.archived);
       const events = state.lifecycle.filter((ev) => ev.barcode === code);
 
@@ -4206,7 +4253,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       }
 
       if (reportKey === "r_relations") {
-        const rows = state.relationsCases.filter((r) => !r.archived && isWithinReportPeriod(r.createdAt));
+        const rows = scopeRelations(state.relationsCases).filter((r) => !r.archived && isWithinReportPeriod(r.createdAt));
         return {
           title: "3) تقرير تحويلات العلاقات العامة",
           headers: ["الكود", "الفرع", "مسؤول العلاقات", "الشروط / الملاحظات", "الحالة", "وقت الفتح", "وقت الاستلام للفرز"],
@@ -4627,7 +4674,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
               <td><span class="badge ${u.active ? "b-green" : "b-red"}">${u.active ? "نشط" : "معطل"}</span></td>
               <td>
                 <span class="badge b-blue">${permCount} / ${ALL_PERMS.length}</span>
-                <span class="badge ${u.dataScope === "own" ? "b-amber" : "b-gray"}" style="margin-right:4px;">${u.dataScope === "own" ? "بياناته فقط" : "كل البيانات"}</span>
+                <span class="badge ${scopeOfUser(u) === "own" ? "b-amber" : "b-gray"}" style="margin-right:4px;">${scopeOfUser(u) === "own" ? "بياناته فقط" : "كل البيانات"}</span>
               </td>
               <td><button type="button" class="btn-primary" style="padding:4px 10px; font-size:11px;" onclick="openUserPermsModal('${escapeHtml(u.id)}')">تعديل الصلاحيات</button></td>
               <td><button type="button" class="btn-light" style="padding:4px 10px; font-size:11px;" onclick="openResetPasswordModal('${escapeHtml(u.id)}')">تصفير كلمة المرور</button></td>
@@ -4766,6 +4813,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     /* ============================================================
        v31 — كلمة المرور
+       v39 — (1) حدث الحل بقى بيتكتب ERROR_RESOLVED (القيد في القاعدة مش بيقبل
+             ERROR_RESOLVED_DELIVERED)، وفيه قائمة بأنواع الأحداث المسموحة ومنع لأي نوع بره القائمة.
+             (2) النطاق بيتحدد بالدور زي can_read_all(): أدمن/مشرف = كل البيانات، غيرهم = بياناته،
+             واتشال اختيار «كل البيانات / بياناته فقط» من نافذة الصلاحيات. النطاق اتطبق كمان على
+             سجل متابعة الأخطاء ومعلقات العلاقات وتقريرها وسجل الاستثناءات والأرشيف وتاريخ الكود.
        v38 — شاشة جديدة «سجل متابعة الأخطاء»: كل حركة على أي خطأ (تسجيل،
              تعديل، حل، أرشفة) بالمسؤول والوقت والتفاصيل، الأحدث فوق، مع
              بحث بالكود أو جزء منه أو اسم المريض أو الفرع. قراءة فقط،
@@ -4898,19 +4950,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       document.getElementById("permsModalUser").textContent = u.fullName;
       const scopeHtml = `
         <div class="sub-panel open" style="margin-top:10px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
-            <strong>نطاق البيانات</strong>
-          </div>
-          <div class="grid-2">
-            <label style="display:flex; gap:8px; align-items:center; font-weight:600; color:var(--text); font-size:12px; margin:0;">
-              <input type="radio" name="permDataScope" value="all" ${u.dataScope === "own" ? "" : "checked"} />
-              كل البيانات
-            </label>
-            <label style="display:flex; gap:8px; align-items:center; font-weight:600; color:var(--text); font-size:12px; margin:0;">
-              <input type="radio" name="permDataScope" value="own" ${u.dataScope === "own" ? "checked" : ""} />
-              بياناته فقط (اللي هو سجله)
-            </label>
-          </div>
+          <strong>نطاق البيانات</strong>
+          <p style="margin:6px 0 0; font-size:12px; color:var(--muted); line-height:1.7;">
+            ${scopeOfUser(u) === "all" ? "كل البيانات" : "بياناته فقط (اللي هو سجله)"} — بيتحدد من الدور مش من هنا:
+            الأدمن والمشرف بيشوفوا كل البيانات، وأي دور تاني بيشوف اللي سجله بس. نفس القاعدة اللي في قاعدة البيانات.
+          </p>
         </div>`;
       document.getElementById("permsModalBody").innerHTML = scopeHtml + PERM_GROUPS.map(
         (g, gi) => `
@@ -4965,12 +5009,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         showToast("لا يمكن إزالة صلاحية إدارة المستخدمين من آخر أدمن نشط");
         return;
       }
-      const scopeEl = document.querySelector('#permsModalBody input[name="permDataScope"]:checked');
-      u.dataScope = scopeEl ? scopeEl.value : (u.dataScope || "all");
       u.permissions = perms;
       if (state.currentUser && state.currentUser.id === u.id) {
         state.currentUser.permissions = [...perms];
-        state.currentUser.dataScope = u.dataScope;
+        state.currentUser.dataScope = scopeOfUser(state.currentUser);
       }
       const actor = getCurrentUser();
 
@@ -5009,7 +5051,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         }
       });
 
-      addAuditLog("الإدارة", `تحديث صلاحيات المستخدم (${u.fullName})`, "-", perms.join(", ") + ` | النطاق: ${u.dataScope === "own" ? "بياناته فقط" : "كل البيانات"}`);
+      addAuditLog("الإدارة", `تحديث صلاحيات المستخدم (${u.fullName})`, "-", perms.join(", "));
       saveState();
       renderAll();
       closePermsModal();
@@ -6352,6 +6394,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     const ERROR_LOG_TYPES = {
       ERROR_LOGGED: "تسجيل خطأ",
       ERROR_UPDATED: "تعديل بيانات الخطأ",
+      ERROR_RESOLVED: "تم الحل والتحويل لمستلم صحيح",
+      /* أحداث قديمة اتكتبت قبل v39 لو القيد كان سمح بيها */
       ERROR_RESOLVED_DELIVERED: "تم الحل والتحويل لمستلم صحيح"
     };
 
@@ -6386,8 +6430,14 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     }
 
     function buildErrorLogRows() {
+      /* v39 — النطاق بصاحب الخطأ (created_by) مش بمنفذ الحركة، فتعديل أو حل من حد تاني
+         على خطأ بتاعي بيظهر في تاريخه. أدمن/مشرف: الكل. */
+      const myErrors = scopeRows(state.errors, "createdBy");
+      const myCodes = {};
+      myErrors.forEach(function (e) { if (e.accN) myCodes[String(e.accN)] = true; });
+      const scoped = myDataScope() === "all";
       const errByCode = {};
-      state.errors.forEach(function (e) {
+      myErrors.forEach(function (e) {
         const c = String(e.accN || "");
         if (c && !errByCode[c]) errByCode[c] = e;
       });
@@ -6399,12 +6449,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       state.lifecycle.forEach(function (ev) {
         const code = String(ev.barcode || "");
         if (!code) return;
+        if (!scoped && !myCodes[code]) return;
         const isErrorEvent = Boolean(ERROR_LOG_TYPES[ev.type]) ||
           (ev.type === "ARCHIVED" && String(ev.title || "").indexOf("سجل خطأ") !== -1);
         if (!isErrorEvent) return;
         const err = errByCode[code];
         codesWithEvents[code] = true;
-        if (ev.type === "ERROR_RESOLVED_DELIVERED") codesWithResolve[code] = true;
+        if (ev.type === "ERROR_RESOLVED" || ev.type === "ERROR_RESOLVED_DELIVERED") codesWithResolve[code] = true;
         rows.push({
           key: "ev-" + ev.id,
           at: ev.createdAt || "",
@@ -6419,7 +6470,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         });
       });
 
-      state.errors.forEach(function (err) {
+      myErrors.forEach(function (err) {
         const code = String(err.accN || "");
         const fallback = errorLogFallbackRows(err);
         if (!codesWithEvents[code]) {
@@ -6486,7 +6537,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (!body) return;
       const input = document.getElementById("exceptionsSearchInput");
       const q = String(input ? input.value : "").trim().toLowerCase();
-      const rows = (state.exceptions || [])
+      const rows = scopeRows(state.exceptions || [], "approvedBy")
         .filter((x) => !x.archived)
         .filter((x) => {
           if (!q) return true;
