@@ -998,6 +998,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
                   <label for="reportDateTo">إلى تاريخ</label>
                   <input type="date" id="reportDateTo" />
                 </div>
+                <div class="field" style="min-width:160px;">
+                  <label for="reportCodeMonth">شهر الكود</label>
+                  <select id="reportCodeMonth" aria-describedby="reportCodeMonthNote"><option value="">كل شهور الكود</option></select>
+                </div>
                 <div class="action-bar" style="margin-top: 0;">
                   <button type="button" class="btn-light" style="padding: 7px 10px; font-size: 12px;" data-period="today">اليوم</button>
                   <button type="button" class="btn-light" style="padding: 7px 10px; font-size: 12px;" data-period="week">آخر 7 أيام</button>
@@ -1007,6 +1011,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
               </div>
             </div>
 
+            <div id="reportCodeMonthNote" style="font-size:12px;color:var(--muted);margin-top:4px;">شهر وسنة الكود نفسهم، غير تاريخ تسجيل السجل.</div>
             <div class="filter-top-row" style="margin-top:8px; align-items:flex-end; gap:12px; flex-wrap:wrap;">
               <div class="field" style="min-width:240px; flex:1 1 240px;">
                 <label for="reportSearchInput">بحث في التقرير الحالي (كود، فرع، مريض، مسؤول)</label>
@@ -2508,6 +2513,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           branchCode: r.branch_code,
           branch: r.branch || (r.branch_code == null ? "-" : String(r.branch_code)),
           accN: r.acc_n || "",
+          codeYear: r.code_year,
+          codeMonth: r.code_month,
           patientName: r.patient_name || "",
           contract: r.contract || "",
           mistake: r.mistake || "",
@@ -2531,6 +2538,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           barcode: r.barcode_full || "",
           branchName: r.branch_name || "",
           repName: r.rep_name || "",
+          codeYear: r.code_year,
+          codeMonth: r.code_month,
           notes: r.follow_up_notes || "",
           status: r.case_status || "pending",
           openedBy: r.opened_by || "",
@@ -2552,6 +2561,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           barcode: r.barcode_full || "",
           branchName: r.branch_name || "",
           grantedBy: r.granted_by_name || "",
+          codeYear: r.code_year,
+          codeMonth: r.code_month,
           internalResp: r.internal_responsible_name || "",
           notes: r.exception_notes || "",
           approvedBy: r.approved_by || "",
@@ -3233,6 +3244,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           barcode: code,
           branchName: transfer.branchName,
           repName: extra.relationsRep,
+          codeYear: transfer.year,
+          codeMonth: transfer.month,
           notes: extra.relationsNotes || "",
           status: "pending",
           openedBy: user.id,
@@ -3278,6 +3291,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           barcode: code,
           branchName: transfer.branchName,
           grantedBy: extra.exceptionGrantedBy,
+          codeYear: transfer.year,
+          codeMonth: transfer.month,
           internalResp: extra.exceptionInternalResp,
           notes: extra.exceptionNotes || "",
           approvedBy: user.id,
@@ -3394,6 +3409,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           barcode: item.barcode,
           branchName: item.branchName,
           repName,
+          codeYear: item.year,
+          codeMonth: item.month,
           notes,
           status: "pending",
           openedBy: user.id,
@@ -3452,6 +3469,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           barcode: item.barcode,
           branchName: item.branchName,
           grantedBy,
+          codeYear: item.year,
+          codeMonth: item.month,
           internalResp,
           notes,
           approvedBy: user.id,
@@ -4448,6 +4467,48 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       };
     }
 
+    const NO_REPORT_CODE_MONTH = "missing";
+    function reportRowCodeMonth(row) {
+      const rawYear = String(row.codeYear ?? row.year ?? "").trim();
+      const rawMonth = String(row.codeMonth ?? row.month ?? "").trim();
+      if (!/^(?:[0-9]{1,2}|[0-9]{4})$/.test(rawYear) || !/^[0-9]{1,2}$/.test(rawMonth) || Number(rawMonth) < 1 || Number(rawMonth) > 12) return NO_REPORT_CODE_MONTH;
+      const year = rawYear.length <= 2 ? 2000 + Number(rawYear) : Number(rawYear);
+      if (year < 1000) return NO_REPORT_CODE_MONTH;
+      return `${year}-${rawMonth.padStart(2, "0")}`;
+    }
+
+    function reportCodeMonthLabel(value) {
+      if (value === NO_REPORT_CODE_MONTH) return "شهر الكود غير مسجّل";
+      return value.replace(/^(\d{4})-(\d{2})$/, "$2 / $1");
+    }
+
+    function reportCodeMonthValue() {
+      return document.getElementById("reportCodeMonth")?.value || "";
+    }
+
+    function updateReportCodeMonths() {
+      const select = document.getElementById("reportCodeMonth");
+      if (!select) return;
+      const selected = select.value;
+      const eligible = reportSpec(activeReportTab).source.filter(row => reportShowArchived() || !row.archived);
+      const available = new Set(eligible.map(reportRowCodeMonth));
+      const known = [...available].filter(k => k !== NO_REPORT_CODE_MONTH).sort().reverse();
+      if (available.has(NO_REPORT_CODE_MONTH)) known.push(NO_REPORT_CODE_MONTH);
+      // Preserve an explicit selection across tabs or archive toggles. It can be cleared, but cannot be picked anew where it has no rows.
+      if (selected && !available.has(selected)) known.unshift(selected);
+      select.replaceChildren(new Option("كل شهور الكود", ""), ...known.map(k => {
+        const option = new Option(reportCodeMonthLabel(k) + (!available.has(k) ? " (مفيش سجلات في التبويب ده)" : ""), k);
+        option.disabled = !available.has(k);
+        return option;
+      }));
+      select.value = selected;
+    }
+
+    function reportDateAndCodeMonthText() {
+      const key = reportCodeMonthValue();
+      return getPeriodLabelText() + (key ? " | شهر الكود: " + reportCodeMonthLabel(key) : "");
+    }
+
     function reportStages(reportKey) {
       const spec = reportSpec(reportKey);
       const showArchived = reportShowArchived();
@@ -4455,12 +4516,15 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const matchesSearch = (r) => !q || spec.haystack(r).map((v) => String(v == null ? "" : v)).join(" ").toLowerCase().indexOf(q) !== -1;
       const inScope = spec.source;
       const base = showArchived ? inScope : inScope.filter((r) => !r.archived);
-      const inPeriod = base.filter((r) => isWithinReportPeriod(r.createdAt));
+      const codeMonth = reportCodeMonthValue();
+      const monthsMatch = r => !codeMonth || reportRowCodeMonth(r) === codeMonth;
+      const inMonth = base.filter(monthsMatch);
+      const inPeriod = inMonth.filter((r) => isWithinReportPeriod(r.createdAt));
       const statusValue = reportStatusFilterValue(reportKey);
       const inStatus = statusValue ? inPeriod.filter((r) => reportStatusKey(reportKey, r) === statusValue) : inPeriod;
       const matched = inStatus.filter(matchesSearch);
       const archivedExcluded = showArchived ? 0
-        : inScope.filter((r) => r.archived && isWithinReportPeriod(r.createdAt) && (!statusValue || reportStatusKey(reportKey, r) === statusValue) && matchesSearch(r)).length;
+        : inScope.filter((r) => r.archived && monthsMatch(r) && isWithinReportPeriod(r.createdAt) && (!statusValue || reportStatusKey(reportKey, r) === statusValue) && matchesSearch(r)).length;
       return {
         rows: matched,
         stats: {
@@ -4468,8 +4532,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           base: base.length,
           inPeriod: inPeriod.length,
           matched: matched.length,
-          outsidePeriod: base.length - inPeriod.length,
+          codeMonth,
+          inMonth: inMonth.length,
+          outsideCodeMonth: base.length - inMonth.length,
+          missingCodeMonth: base.filter(r => reportRowCodeMonth(r) === NO_REPORT_CODE_MONTH).length,
+          outsidePeriod: inMonth.length - inPeriod.length,
           outsideStatus: inPeriod.length - inStatus.length,
+          outsideSearch: inStatus.length - matched.length,
           statusLabel: statusValue ? reportStatusLabel(reportKey, statusValue) : "",
           archivedExcluded: archivedExcluded,
           showArchived: showArchived,
@@ -4568,12 +4637,16 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     function reportEmptyRow(colspan, stats) {
       const { fromVal, toVal } = getReportDateRange();
       let headline = reportEmptyHeadline();
+      if (stats.codeMonth) headline += stats.codeMonth === NO_REPORT_CODE_MONTH ? " لسجلات شهر الكود غير مسجّل" : ` لشهر الكود «${reportCodeMonthLabel(stats.codeMonth)}»`;
       if (stats.statusLabel) headline += ` بحالة «${stats.statusLabel}»`;
       if (stats.query) headline += ` وتطابق «${stats.query}»`;
       if (stats.showArchived) headline += " (المؤرشف معروض)";
       const lines = [];
       if (stats.ownOnly) lines.push("بتشوف سجلاتك إنت بس.");
-      if (stats.outsidePeriod > 0 && (fromVal || toVal)) lines.push(`فيه ${stats.outsidePeriod} سجل خارج الفترة دي.`);
+      if (stats.codeMonth && !stats.inMonth && stats.base) lines.push("مفيش سجلات مطابقة لشهر الكود في التبويب ده قبل فلتر التاريخ والحالة والبحث.");
+      if (stats.codeMonth && stats.outsideCodeMonth > 0) lines.push(`فلتر شهر الكود استبعد ${stats.outsideCodeMonth} سجل${stats.codeMonth !== NO_REPORT_CODE_MONTH && stats.missingCodeMonth ? `، منهم ${stats.missingCodeMonth} من غير شهر كود مسجّل` : ""}.`);
+      if (stats.outsidePeriod > 0 && (fromVal || toVal)) lines.push(`فلتر تاريخ التسجيل استبعد ${stats.outsidePeriod} سجل بعد فلتر شهر الكود.`);
+      if (stats.query && stats.outsideSearch > 0) lines.push(`البحث استبعد ${stats.outsideSearch} سجل بعد الفلاتر التانية.`);
       if (stats.statusLabel && stats.outsideStatus > 0) lines.push(`فيه ${stats.outsideStatus} سجل بحالات تانية. اختار «كل الحالات» تشوفهم.`);
       if (!stats.showArchived && stats.archivedExcluded > 0) {
         lines.push(`${stats.archivedExcluded} سجل مؤرشف خارج التقرير. فعّل «اعرض المؤرشف» لو عايزهم.`);
@@ -4581,6 +4654,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (!stats.inScope) lines.push(stats.ownOnly ? "مفيش ولا سجل مسجّل باسمك." : "مفيش سجلات في النظام للتقرير ده لسه.");
       const buttons = [];
       if (fromVal || toVal) buttons.push('<button type="button" class="btn-light" style="padding:5px 12px;font-size:12px;" onclick="clearReportPeriod()">مسح الفترة</button>');
+      if (stats.codeMonth) buttons.push('<button type="button" class="btn-light" style="padding:5px 12px;font-size:12px;" onclick="clearReportCodeMonth()">مسح شهر الكود</button>');
       if (stats.query) buttons.push('<button type="button" class="btn-light" style="padding:5px 12px;font-size:12px;" onclick="clearReportSearch()">مسح البحث</button>');
       return `<tr><td colspan="${colspan}" style="text-align:center; color:var(--muted); line-height:26px; padding:18px 8px;">
         <div style="font-weight:700; color:var(--text);">${escapeHtml(headline)}</div>
@@ -4597,6 +4671,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       renderReports();
     };
 
+    window.clearReportCodeMonth = function () {
+      document.getElementById("reportCodeMonth").value = "";
+      renderReports();
+    };
+
     window.clearReportSearch = function () {
       const el = document.getElementById("reportSearchInput");
       if (el) el.value = "";
@@ -4610,13 +4689,16 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       }
 
       syncReportStatusOptions();
+      updateReportCodeMonths();
       const scopePill = document.getElementById("reportScopeLabel");
       if (scopePill) scopePill.textContent = myDataScope() === "all" ? "كل البيانات" : "بياناتك بس";
       const current = getFilteredReportData(activeReportTab);
       const countEl = document.getElementById("reportMatchCount");
       if (countEl) {
         const st = current.stats;
-        countEl.textContent = (st.query || st.statusLabel || st.inPeriod !== st.base)
+        const monthNote = document.getElementById("reportCodeMonthNote");
+        if (monthNote) monthNote.textContent = "شهر وسنة الكود نفسهم، غير تاريخ التسجيل. «كل شهور الكود» يشمل السجلات من غير شهر مسجّل." + (st.missingCodeMonth ? ` في التبويب ده: ${st.missingCodeMonth} سجل بدون شهر كود.` : "");
+        countEl.textContent = (st.codeMonth || st.query || st.statusLabel || st.inPeriod !== st.inMonth)
           ? `مطابق: ${st.matched} من ${st.base}`
           : `السجلات: ${st.matched}`;
       }
@@ -4734,7 +4816,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     function exportCurrentReportCsv() {
       const data = getFilteredReportData(activeReportTab);
-      const periodText = getPeriodLabelText();
+      const periodText = reportDateAndCodeMonthText();
       const lines = [
         formatCsvRow([data.title, periodText]),
         formatCsvRow(data.headers),
@@ -4748,7 +4830,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     function exportAllReportsCsv() {
       const keys = ["r_barcode", "r_errors", "r_relations", "r_exceptions"];
-      const periodText = getPeriodLabelText();
+      const periodText = reportDateAndCodeMonthText();
       const lines = [formatCsvRow(["ملف التقارير الأربعة", periodText])];
 
       keys.forEach((k) => {
@@ -4759,7 +4841,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         if (d.rows.length) {
           d.rows.forEach((r) => lines.push(formatCsvRow(r)));
         } else {
-          lines.push(formatCsvRow(["لا توجد بيانات في الفترة المحددة"]));
+          lines.push(formatCsvRow(["لا توجد بيانات مطابقة للفلاتر المحددة"]));
         }
       });
 
@@ -4770,7 +4852,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     }
 
     function buildExcelHtmlTable(datasetList) {
-      const periodText = escapeHtml(getPeriodLabelText());
+      const periodText = escapeHtml(reportDateAndCodeMonthText());
       const sectionsHtml = datasetList
         .map((d) => {
           const ths = d.headers.map((h) => `<th style="background:#0f4c81;color:#ffffff;border:1px solid #cbd5e1;padding:8px;">${escapeHtml(h)}</th>`).join("");
@@ -4781,7 +4863,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
                     `<tr>${row.map((cell) => `<td style="border:1px solid #cbd5e1;padding:7px;text-align:right;">${escapeHtml(cell)}</td>`).join("")}</tr>`
                 )
                 .join("")
-            : `<tr><td colspan="${d.headers.length}" style="border:1px solid #cbd5e1;padding:8px;text-align:center;">لا توجد بيانات في الفترة المحددة</td></tr>`;
+            : `<tr><td colspan="${d.headers.length}" style="border:1px solid #cbd5e1;padding:8px;text-align:center;">لا توجد بيانات مطابقة للفلاتر المحددة</td></tr>`;
 
           return `
             <h3 style="margin:18px 0 8px;color:#0f4c81;font-family:Cairo,Tahoma,sans-serif;">${escapeHtml(d.title)}</h3>
@@ -4826,7 +4908,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     }
 
     function openPdfPrintView(datasetList, docTitle) {
-      const periodText = escapeHtml(getPeriodLabelText());
+      const periodText = escapeHtml(reportDateAndCodeMonthText());
       const sectionsHtml = datasetList
         .map((d) => {
           const ths = d.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join("");
@@ -4834,7 +4916,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             ? d.rows
                 .map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`)
                 .join("")
-            : `<tr><td colspan="${d.headers.length}" style="text-align:center;color:#64748b;">لا توجد بيانات في الفترة المحددة</td></tr>`;
+            : `<tr><td colspan="${d.headers.length}" style="text-align:center;color:#64748b;">لا توجد بيانات مطابقة للفلاتر المحددة</td></tr>`;
 
           return `
             <div class="report-block">
@@ -6388,6 +6470,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           branchCode: bCode,
           branch,
           accN,
+          codeYear: parsedCode.valid ? parsedCode.year : null,
+          codeMonth: parsedCode.valid ? parsedCode.month : null,
           patientName,
           contract,
           mistake,
@@ -6546,6 +6630,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       document.getElementById("reportDateFrom").addEventListener("change", renderReports);
       document.getElementById("reportDateTo").addEventListener("change", renderReports);
       document.getElementById("reportSearchInput").addEventListener("input", renderReports);
+      document.getElementById("reportCodeMonth").addEventListener("change", renderReports);
       document.getElementById("reportShowArchived").addEventListener("change", renderReports);
       document.getElementById("reportStatusFilter").addEventListener("change", renderReports);
 
