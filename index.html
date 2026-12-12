@@ -2109,13 +2109,23 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return localIdMap.has(key) ? localIdMap.get(key) : value;
     }
 
+    // Supabase-generated primary/foreign keys in these tables are integers, not user UUIDs.
+    function isPositiveDbInteger(value) {
+      if (typeof value === "number") return Number.isSafeInteger(value) && value > 0;
+      if (typeof value !== "string" || !/^[1-9][0-9]{0,18}$/.test(value)) return false;
+      return value.length < 19 || value <= "9223372036854775807";
+    }
+
     function prepareRowForInsert(table, row) {
       const payload = Object.assign({}, row);
       const localId = payload.id;
       /* لا نرسل id إلا للجداول التي لا يتولد معرّفها في القاعدة (profiles) */
       if (DB_GENERATED_ID_TABLES.indexOf(table) !== -1) delete payload.id;
       (FK_COLUMNS[table] || []).forEach(function (col) {
-        if (payload[col] != null) payload[col] = realIdOf(payload[col]);
+        if (payload[col] == null) return;
+        const resolved = realIdOf(payload[col]);
+        if (!isPositiveDbInteger(resolved)) throw new Error("تعذر تأكيد رقم السجل المرتبط من قاعدة البيانات (" + table + "." + col + ")");
+        payload[col] = resolved;
       });
       return { payload: payload, localId: localId };
     }
@@ -2863,6 +2873,30 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     ];
 
     let pendingLifecycleAudit = null;
+    const INITIAL_TRANSFER_EVENTS = new Set(["RECEIVED_VALID", "RECEIVED_PENDING_RELATIONS", "RECEIVED_EXCEPTION"]);
+
+    async function confirmedLifecycleTransferId(linked, barcode) {
+      if (!linked) return null;
+      const known = realIdOf(linked.id);
+      if (isPositiveDbInteger(known)) return known;
+      // Recover only the exact persisted receipt, never an unrelated row sharing its barcode.
+      if (!linked.receivedBy || !linked.createdAt) throw new Error("تعذّر تأكيد رقم التحويل. حدّث الصفحة وراجع تاريخ الكود قبل إعادة المحاولة.");
+      const res = await sb.from("transfers").select("id").eq("barcode_full", barcode)
+        .eq("received_by", linked.receivedBy).eq("received_at", linked.createdAt).limit(2);
+      if (res.error) throw res.error;
+      if (!Array.isArray(res.data) || res.data.length !== 1 || !isPositiveDbInteger(res.data[0].id)) {
+        throw new Error("تعذّر تأكيد حفظ التحويل أو رقمه. حدّث الصفحة وراجع سجل الاستلام وتاريخ الكود قبل تكرار التسجيل.");
+      }
+      rememberRealId(linked.id, res.data[0]);
+      return res.data[0].id;
+    }
+
+    async function readExistingReceiptEvent(transferId, type, barcode) {
+      const result = await sb.from("transfer_lifecycle_events").select("*")
+        .eq("transfer_id", transferId).eq("event_type", type).eq("barcode_full", barcode).limit(1);
+      return !result.error && Array.isArray(result.data) ? result.data[0] || null : null;
+    }
+
     function addLifecycleEvent(barcode, type, title, details, branchName) {
       if (LIFECYCLE_EVENT_TYPES.indexOf(type) === -1) {
         console.error("نوع حدث غير مسموح في قاعدة البيانات:", type);
@@ -2885,20 +2919,36 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         createdAt: now,
         at: nowFormatted()
       };
-      state.lifecycle.push(ev);
-      enqueueWrite("تسجيل حركة الكود " + barcode, () => dbInsert("transfer_lifecycle_events", {
-        id: ev.id,
-        barcode_full: barcode || null,
-        transfer_id: ev.transferId,
-        event_type: type,
-        event_title_ar: title,
-        event_details: ev.details || null,
-        branch_code: linked && linked.branchCode != null ? String(linked.branchCode) : null,
-        branch_name: ev.branchName || null,
-        actor_id: ev.actorId || null,
-        actor_name: ev.actorName,
-        occurred_at: now
-      }));
+      enqueueWrite("تسجيل حركة الكود " + barcode, async () => {
+        const transferId = await confirmedLifecycleTransferId(linked, barcode);
+        ev.transferId = transferId;
+        // Some projects already record receipt in the database trigger. Keep that event, not a second copy.
+        const present = transferId != null && INITIAL_TRANSFER_EVENTS.has(type)
+          && await readExistingReceiptEvent(transferId, type, barcode);
+        if (!present) {
+          await dbInsert("transfer_lifecycle_events", {
+            id: ev.id,
+            barcode_full: barcode || null,
+            transfer_id: transferId,
+            event_type: type,
+            event_title_ar: title,
+            event_details: ev.details || null,
+            branch_code: linked && linked.branchCode != null ? String(linked.branchCode) : null,
+            branch_name: ev.branchName || null,
+            actor_id: ev.actorId || null,
+            actor_name: ev.actorName,
+            occurred_at: now
+          });
+        }
+        if (!present) {
+          state.lifecycle.push(ev);
+        } else if (!state.lifecycle.some(x => sameId(x.id, present.id) || (sameId(x.transferId, transferId) && x.type === type && x.barcode === barcode))) {
+          state.lifecycle.push({ ...ev, id: present.id, title: present.event_title_ar || title,
+            details: present.event_details || "", actorId: present.actor_id || "", actorName: present.actor_name || "-",
+            branchName: present.branch_name || branchName || "", createdAt: present.occurred_at,
+            at: formatTimestamp(present.occurred_at) });
+        }
+      });
     }
 
     function addAuditLog(screen, actionTitle, barcode, branchName) {
