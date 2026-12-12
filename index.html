@@ -522,6 +522,12 @@
     .db-error-banner.show { display: flex; }
     .db-error-banner strong { font-size: 12px; }
     .db-error-banner #dbErrorDetail { margin-top: 4px; word-break: break-word; line-height: 1.7; max-height: 120px; overflow: auto; }
+    /* v30 — رسالة نموذج إضافة المستخدم */
+    .form-msg { margin-top: 10px; font-size: 12px; border-radius: 8px; padding: 9px 12px; display: none; line-height: 1.9; }
+    .form-msg.show { display: block; }
+    .form-msg.ok { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+    .form-msg.err { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+    .form-msg.info { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e3a8a; }
     /* v29 — لوحة استخدام الخطة */
     .plan-row { padding: 10px 0; border-top: 1px solid var(--border); }
     .plan-row:first-of-type { border-top: none; }
@@ -621,6 +627,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     <div class="user-controls">
       <button type="button" id="themeToggleBtn" class="btn-outline">الوضع الليلي</button>
+      <button type="button" id="btnChangePassword" class="btn-outline" style="padding: 6px 10px; font-size: 12px;">تغيير كلمة المرور</button>
       <span class="pill" id="currentUserPill">مدير النظام | مدير النظام (Admin)</span>
       <button type="button" id="signOutBtn" class="btn-light" style="padding: 6px 10px; font-size: 12px;">تسجيل الخروج</button>
     </div>
@@ -1087,7 +1094,19 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           <div class="grid-3">
             <div class="field">
               <label for="newUserFullName">اسم الموظف</label>
-              <input type="text" id="newUserFullName" placeholder="مثال: أحمد محمود" />
+              <input type="text" id="newUserFullName" placeholder="مثال: أحمد محمود" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="newUserUsername">اسم المستخدم (للدخول)</label>
+              <input type="text" id="newUserUsername" placeholder="مثال: ahmed" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="newUserEmail">الإيميل</label>
+              <input type="email" id="newUserEmail" placeholder="name@example.com أو اكتب اسم المستخدم فقط" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="newUserPassword">كلمة المرور</label>
+              <input type="password" id="newUserPassword" placeholder="8 أحرف على الأقل" autocomplete="new-password" />
             </div>
             <div class="field">
               <label for="newUserRole">الدور الوظيفي</label>
@@ -1099,9 +1118,14 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
               </select>
             </div>
             <div class="field" style="justify-content: flex-end;">
-              <button type="button" id="btnCreateUser" class="btn-primary">إضافة ملف مستخدم</button>
+              <button type="button" id="btnCreateUser" class="btn-primary">إضافة المستخدم</button>
             </div>
           </div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">
+            المستخدم بيتعمل بحساب دخول حقيقي على Supabase (auth + profiles) من خلال دالة الإضافة المنشورة.
+            لو كتبت اسم المستخدم فقط بدون @، الإيميل بيتحول تلقائيًا إلى username@transfers.local، والدخول يتم باسم المستخدم.
+          </div>
+          <div id="newUserMessage" class="form-msg"></div>
 
           <div class="table-wrap">
             <table>
@@ -1112,6 +1136,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
                   <th>الحالة</th>
                   <th>عدد الصلاحيات</th>
                   <th>تعديل الصلاحيات</th>
+                  <th>كلمة المرور</th>
                   <th>تفعيل / تعطيل</th>
                 </tr>
               </thead>
@@ -1257,6 +1282,29 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         </div>
       </section>
     </main>
+  </div>
+
+  <!-- نافذة كلمة المرور -->
+  <div id="passwordModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:520px;">
+      <div class="card-title">
+        <span id="passwordModalTitle">تغيير كلمة المرور</span>
+        <span class="pill" style="background: var(--bg); color: var(--text);" id="passwordModalWho">-</span>
+      </div>
+      <div class="field">
+        <label for="passwordNew">كلمة المرور الجديدة</label>
+        <input type="password" id="passwordNew" placeholder="8 أحرف على الأقل" autocomplete="new-password" />
+      </div>
+      <div class="field">
+        <label for="passwordConfirm">تأكيد كلمة المرور</label>
+        <input type="password" id="passwordConfirm" placeholder="اكتبها مرة أخرى" autocomplete="new-password" />
+      </div>
+      <div id="passwordMessage" class="form-msg"></div>
+      <div class="action-bar" style="margin-top:14px;">
+        <button type="button" class="btn-primary" id="btnSavePassword">حفظ كلمة المرور</button>
+        <button type="button" class="btn-light" id="btnCancelPassword">إلغاء</button>
+      </div>
+    </div>
   </div>
 
   <!-- نافذة صلاحيات المستخدم -->
@@ -4345,6 +4393,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
                 <span class="badge ${u.dataScope === "own" ? "b-amber" : "b-gray"}" style="margin-right:4px;">${u.dataScope === "own" ? "بياناته فقط" : "كل البيانات"}</span>
               </td>
               <td><button type="button" class="btn-primary" style="padding:4px 10px; font-size:11px;" onclick="openUserPermsModal('${escapeHtml(u.id)}')">تعديل الصلاحيات</button></td>
+              <td><button type="button" class="btn-light" style="padding:4px 10px; font-size:11px;" onclick="openResetPasswordModal('${escapeHtml(u.id)}')">تصفير كلمة المرور</button></td>
               <td><button type="button" class="btn-light" style="padding:4px 10px; font-size:11px;" onclick="toggleUserActive('${escapeHtml(u.id)}')">${u.active ? "تعطيل" : "تفعيل"}</button></td>
             </tr>
           `;
@@ -4421,6 +4470,157 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         (u) => u.active && u.role === "admin" && (Array.isArray(u.permissions) && (u.permissions.includes("*") || u.permissions.includes("admin.users")))
       ).length;
     }
+
+    /* ============================================================
+       v30 — إضافة مستخدم من داخل البرنامج
+       الحساب والملف بيتعملوا سوا من دالة Edge اسمها admin-create-user،
+       والدالة نفسها تتأكد إن اللي بيطلبها أدمن نشط قبل أي خطوة.
+       ============================================================ */
+    function setNewUserMessage(kind, text) {
+      const el = document.getElementById("newUserMessage");
+      if (!el) return;
+      el.className = "form-msg show " + (kind === "ok" ? "ok" : kind === "err" ? "err" : "info");
+      el.textContent = text;
+    }
+
+    /* صلاحيات الدور كما هي في قاعدة البيانات، وإلا صلاحيات الدور المضمنة */
+    function permsForRoleId(roleId, roleKey) {
+      if (roleKey === "admin") return ["*"];
+      const keys = new Set();
+      (rolePermLinks || []).forEach(function (link) {
+        if (String(link.role_id) !== String(roleId)) return;
+        const perm = (permCatalog || []).find(function (p) { return String(p.id) === String(link.permission_id); });
+        if (perm && perm.perm_key) keys.add(perm.perm_key);
+      });
+      if (keys.size) return Array.from(keys);
+      return [...(DEFAULT_ROLE_PERMS[roleKey] || DEFAULT_ROLE_PERMS.reviewer)];
+    }
+
+    async function callAdminUserFunction(payload) {
+      if (!sb || !sb.functions || typeof sb.functions.invoke !== "function") {
+        throw new Error("مكتبة Supabase المحمّلة قديمة ومفيش فيها استدعاء الدوال. حدّث الصفحة، ولو المشكلة استمرت راجع نسخة المكتبة.");
+      }
+      let res = null;
+      try {
+        res = await sb.functions.invoke("admin-create-user", { body: payload });
+      } catch (e) {
+        throw new Error("تعذر الوصول لدالة إضافة المستخدمين (admin-create-user). اتأكد إنها اتنشرت على Supabase. " + ((e && e.message) || ""));
+      }
+      let data = res ? res.data : null;
+      const error = res ? res.error : null;
+      if (error) {
+        let parsed = null;
+        try {
+          if (error.context && typeof error.context.json === "function") parsed = await error.context.json();
+        } catch (e) {
+          parsed = null;
+        }
+        const message = (parsed && (parsed.message || parsed.error)) || error.message || "";
+        if (!message || /failed to send a request|404|not found/i.test(message)) {
+          throw new Error("دالة إضافة المستخدمين (admin-create-user) مش موجودة على Supabase. انشرها من لوحة Supabase ثم جرب تاني.");
+        }
+        throw new Error(message);
+      }
+      if (!data || data.ok !== true || !data.user || !data.user.id) {
+        throw new Error((data && data.message) || "استجابة غير متوقعة من دالة إضافة المستخدمين.");
+      }
+      return data;
+    }
+
+    /* ============================================================
+       v31 — كلمة المرور
+       كل مستخدم يغيّر كلمة مروره لنفسه عبر sb.auth.updateUser، وهي
+       عملية على جلسته هو فقط ولا تحتاج أي صلاحية إدارية. تصفير كلمة
+       مرور موظف آخر لا يتم إلا من دالة admin-create-user بعد أن
+       تتحقق بنفسها أن صاحب الطلب أدمن نشط.
+       ============================================================ */
+    let passwordModalTargetId = null;
+
+    function setPasswordMessage(kind, text) {
+      const el = document.getElementById("passwordMessage");
+      if (!el) return;
+      el.className = "form-msg show " + (kind === "ok" ? "ok" : kind === "err" ? "err" : "info");
+      el.textContent = text;
+    }
+
+    function passwordErrorText(error) {
+      const msg = String((error && (error.message || error.msg)) || "");
+      if (/session|jwt|not authenticated|missing/i.test(msg)) return "الجلسة انتهت. سجّل خروج ودخول تاني ثم أعد المحاولة.";
+      if (/different from the old/i.test(msg)) return "كلمة المرور الجديدة لازم تكون مختلفة عن القديمة.";
+      if (/password/i.test(msg) && /(short|least|weak|characters|strength)/i.test(msg)) return "كلمة المرور ضعيفة. لازم 8 أحرف على الأقل.";
+      if (/rate limit|too many/i.test(msg)) return "محاولات كثيرة في وقت قصير. استنى شوية وجرب تاني.";
+      return msg || "تعذر تغيير كلمة المرور.";
+    }
+
+    function resetPasswordModalFields() {
+      const p1 = document.getElementById("passwordNew");
+      const p2 = document.getElementById("passwordConfirm");
+      if (p1) p1.value = "";
+      if (p2) p2.value = "";
+      const msg = document.getElementById("passwordMessage");
+      if (msg) { msg.className = "form-msg"; msg.textContent = ""; }
+    }
+
+    window.openPasswordModal = function () {
+      const user = getCurrentUser();
+      if (!user || !user.active) { showToast("لازم تسجل دخول الأول"); return; }
+      passwordModalTargetId = null;
+      document.getElementById("passwordModalTitle").textContent = "تغيير كلمة المرور";
+      document.getElementById("passwordModalWho").textContent = user.fullName || "";
+      resetPasswordModalFields();
+      document.getElementById("passwordModal").classList.add("open");
+    };
+
+    window.openResetPasswordModal = function (userId) {
+      if (!isActiveAdmin()) { showToast("تصفير كلمات المرور متاح لمدير النظام فقط"); return; }
+      const target = (state.users || []).find(function (u) { return String(u.id) === String(userId); });
+      if (!target) { showToast("المستخدم غير موجود في القائمة، حدّث الصفحة"); return; }
+      passwordModalTargetId = target.id;
+      document.getElementById("passwordModalTitle").textContent = "تصفير كلمة مرور مستخدم";
+      document.getElementById("passwordModalWho").textContent = target.fullName;
+      resetPasswordModalFields();
+      document.getElementById("passwordModal").classList.add("open");
+    };
+
+    window.closePasswordModal = function () {
+      passwordModalTargetId = null;
+      const modal = document.getElementById("passwordModal");
+      if (modal) modal.classList.remove("open");
+      resetPasswordModalFields();
+    };
+
+    window.savePasswordModal = async function () {
+      const p1 = document.getElementById("passwordNew").value;
+      const p2 = document.getElementById("passwordConfirm").value;
+      if (p1.length < 8) { setPasswordMessage("err", "كلمة المرور لازم 8 أحرف على الأقل."); return; }
+      if (p1 !== p2) { setPasswordMessage("err", "كلمتا المرور غير متطابقتين."); return; }
+      const btn = document.getElementById("btnSavePassword");
+      if (btn) btn.disabled = true;
+      setPasswordMessage("info", "جارٍ الحفظ...");
+      try {
+        if (passwordModalTargetId) {
+          const target = (state.users || []).find(function (u) { return String(u.id) === String(passwordModalTargetId); });
+          await callAdminUserFunction({ action: "reset_password", user_id: passwordModalTargetId, password: p1 });
+          addAuditLog("الإدارة", "تصفير كلمة مرور مستخدم", "-", target ? target.fullName : passwordModalTargetId);
+          saveState();
+          setPasswordMessage("ok", "تم تغيير كلمة مرور " + (target ? target.fullName : "المستخدم") + ". سلّمها له بشكل آمن.");
+          showToast("تم تصفير كلمة المرور");
+        } else {
+          const res = await sb.auth.updateUser({ password: p1 });
+          if (res && res.error) throw res.error;
+          addAuditLog("الإدارة", "تغيير كلمة المرور الشخصية", "-", (getCurrentUser().fullName || "-"));
+          saveState();
+          setPasswordMessage("ok", "تم تغيير كلمة المرور. استخدمها في تسجيل الدخول القادم.");
+          showToast("تم تغيير كلمة المرور");
+        }
+        document.getElementById("passwordNew").value = "";
+        document.getElementById("passwordConfirm").value = "";
+      } catch (e) {
+        setPasswordMessage("err", passwordErrorText(e));
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    };
 
     window.openUserPermsModal = function (userId) {
       if (!canManagePermissions()) {
@@ -5750,51 +5950,71 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         }
       });
 
-      document.getElementById("btnCreateUser").addEventListener("click", () => {
-        if (!isActiveAdmin()) { showToast("إضافة المستخدمين متاحة لمدير النظام فقط"); return; }
-        const fullName = document.getElementById("newUserFullName").value.trim();
-        const role = document.getElementById("newUserRole").value;
-        if (!fullName) {
-          showToast("أدخل اسم الموظف");
+      document.getElementById("btnCreateUser").addEventListener("click", async () => {
+        if (!isActiveAdmin()) {
+          setNewUserMessage("err", "إضافة المستخدمين متاحة لمدير النظام النشط فقط.");
           return;
         }
-        const newId = uuid();
-        const username = "user_" + newId.slice(0, 8);
-        const roleRow = roleCatalog.find((r) => r.role_key === role) || null;
-        state.users.push({
-          id: newId,
-          username,
-          fullName,
-          role,
-          roleId: roleRow ? roleRow.id : null,
-          active: true,
-          dataScope: role === "admin" || role === "supervisor" ? "all" : "own",
-          permissions: [...(DEFAULT_ROLE_PERMS[role] || DEFAULT_ROLE_PERMS.reviewer)]
-        });
-        enqueueWrite("إضافة ملف المستخدم " + fullName, async () => {
-          try {
-            /* profiles.id هو uuid مطابق لحساب الدخول، لذلك لا تتولد هنا */
-            await dbInsert("profiles", {
-              id: newId,
-              username,
-              full_name: fullName,
-              role,
-              role_id: roleRow ? roleRow.id : null,
-              is_active: true
-            });
-            showToast("تم حفظ ملف المستخدم — لتفعيل الدخول يجب إنشاء حساب Auth بنفس المعرّف");
-          } catch (e) {
-            state.users = state.users.filter(function (u) { return u.id !== newId; });
-            renderAll();
-            throw new Error("تعذر إنشاء ملف المستخدم: جدول profiles يربط معرّف الملف بحساب دخول (Auth) بنفس الـ uuid، ولا يمكن أن تنشئه الواجهة. أنشئ حساب الدخول أولًا بنفس المعرّف ثم أعد المحاولة. تفاصيل قاعدة البيانات: " + pgErrorText(e));
-          }
-        });
-        addAuditLog("الإدارة", "إضافة ملف مستخدم", "-", `${fullName} (${role})`);
-        document.getElementById("newUserFullName").value = "";
-        saveState();
-        renderAll();
+        const fullName = document.getElementById("newUserFullName").value.trim();
+        const username = document.getElementById("newUserUsername").value.trim().toLowerCase();
+        const email = document.getElementById("newUserEmail").value.trim().toLowerCase();
+        const password = document.getElementById("newUserPassword").value;
+        const role = document.getElementById("newUserRole").value;
+
+        if (!fullName) { setNewUserMessage("err", "اكتب اسم الموظف."); return; }
+        if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
+          setNewUserMessage("err", "اسم المستخدم لازم من 3 إلى 32 حرف إنجليزي صغير أو رقم أو . _ - بدون مسافات.");
+          return;
+        }
+        if (!email) { setNewUserMessage("err", "اكتب الإيميل، أو اكتب اسم المستخدم في خانة الإيميل."); return; }
+        if (password.length < 8) { setNewUserMessage("err", "كلمة المرور لازم 8 أحرف على الأقل."); return; }
+
+        const btn = document.getElementById("btnCreateUser");
+        btn.disabled = true;
+        setNewUserMessage("info", "جارٍ إنشاء الحساب على Supabase...");
+        try {
+          const result = await callAdminUserFunction({
+            full_name: fullName,
+            username: username,
+            email: email,
+            password: password,
+            role: role
+          });
+          const created = result.user;
+          state.users.push({
+            id: created.id,
+            username: created.username,
+            fullName: created.full_name,
+            role: created.role,
+            roleId: created.role_id,
+            active: true,
+            dataScope: created.role === "admin" || created.role === "supervisor" ? "all" : "own",
+            permissions: permsForRoleId(created.role_id, created.role)
+          });
+          profileNames[created.id] = created.full_name;
+          addAuditLog("الإدارة", "إضافة مستخدم جديد", "-", `${created.full_name} (${created.role})`);
+          saveState();
+          renderAll();
+          document.getElementById("newUserFullName").value = "";
+          document.getElementById("newUserUsername").value = "";
+          document.getElementById("newUserEmail").value = "";
+          document.getElementById("newUserPassword").value = "";
+          setNewUserMessage("ok", "تم إنشاء المستخدم " + created.full_name + " بحساب دخول على Supabase. يدخل بالإيميل " +
+            created.email + " أو باسم المستخدم " + created.username + " مع كلمة المرور التي كتبتها.");
+          showToast("تمت إضافة المستخدم");
+        } catch (e) {
+          setNewUserMessage("err", (e && e.message) || "تعذر إنشاء المستخدم.");
+        } finally {
+          btn.disabled = false;
+        }
       });
 
+      const changePasswordBtn = document.getElementById("btnChangePassword");
+      if (changePasswordBtn) changePasswordBtn.addEventListener("click", () => { window.openPasswordModal(); });
+      const savePasswordBtn = document.getElementById("btnSavePassword");
+      if (savePasswordBtn) savePasswordBtn.addEventListener("click", () => { window.savePasswordModal(); });
+      const cancelPasswordBtn = document.getElementById("btnCancelPassword");
+      if (cancelPasswordBtn) cancelPasswordBtn.addEventListener("click", () => { window.closePasswordModal(); });
       document.getElementById("btnRefreshMonitor").addEventListener("click", renderAdminPanels);
       const refreshStorageBtn = document.getElementById("btnRefreshStorage");
       if (refreshStorageBtn) refreshStorageBtn.addEventListener("click", () => { loadStorageStats(); });
