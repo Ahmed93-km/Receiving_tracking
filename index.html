@@ -1,0 +1,3780 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f4c81" />
+  <title>نظام استلام ومتابعة التحويلات</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --primary: #0f4c81;
+      --accent: #16a34a;
+      --danger: #dc2626;
+      --warning: #d97706;
+      --info: #0284c7;
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+    }
+
+    body.dark-mode {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --border: #334155;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Cairo', sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.6;
+    }
+
+    .banner {
+      background: var(--warning);
+      color: #fff;
+      padding: 8px 16px;
+      text-align: center;
+      font-weight: 700;
+      font-size: 13px;
+      display: none;
+    }
+
+    .banner.active {
+      display: block;
+    }
+
+    .topbar {
+      background: var(--primary);
+      color: #fff;
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .brand-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.16);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 18px;
+    }
+
+    .user-controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .pill {
+      background: rgba(255, 255, 255, 0.14);
+      padding: 5px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    label.btn{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;}
+    button, .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    button:hover {
+      opacity: 0.92;
+      transform: translateY(-1px);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-accent { background: var(--accent); color: #fff; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-warning { background: var(--warning); color: #fff; }
+    .btn-info { background: var(--info); color: #fff; }
+    .btn-light { background: #e2e8f0; color: #0f172a; }
+    .btn-outline { background: transparent; border: 1px solid currentColor; color: inherit; }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      min-height: calc(100vh - 64px);
+    }
+
+    .sidebar {
+      background: var(--card);
+      border-left: 1px solid var(--border);
+      padding: 14px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .nav-btn {
+      width: 100%;
+      justify-content: flex-start;
+      background: transparent;
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+    }
+
+    .nav-btn.active {
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .content {
+      padding: 20px;
+      max-width: 1440px;
+      width: 100%;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 16px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
+    }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: 800;
+      margin-bottom: 12px;
+      color: var(--primary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    body.dark-mode .card-title {
+      color: #60a5fa;
+    }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-bottom: 10px;
+    }
+
+    label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+    }
+
+    input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+    }
+
+    textarea {
+      min-height: 70px;
+      resize: vertical;
+    }
+
+    .parsed-box {
+      background: var(--bg);
+      border: 1px dashed var(--primary);
+      border-radius: 10px;
+      padding: 12px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin: 10px 0 14px;
+      font-size: 13px;
+    }
+
+    .dispatch-preview-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-right: 4px solid var(--primary);
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 13px;
+    }
+
+    .filter-toolbar {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .filter-top-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .filter-dates {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: 10px;
+    }
+
+    .filter-dates .field {
+      margin-bottom: 0;
+      min-width: 155px;
+    }
+
+    .export-groups {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+
+    .export-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .export-group-label {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--muted);
+      margin-left: 4px;
+    }
+
+    .branch-actions-bar {
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .branch-actions-bar select {
+      flex: 1 1 auto;
+      min-width: 110px;
+      max-width: 240px;
+    }
+
+    .branch-actions-bar button {
+      flex: 0 0 auto;
+      white-space: nowrap;
+    }
+
+    .action-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .sub-panel {
+      border: 1px solid var(--border);
+      background: var(--bg);
+      border-radius: 10px;
+      padding: 14px;
+      margin-top: 12px;
+      display: none;
+    }
+
+    .sub-panel.open {
+      display: block;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.65);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 200;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-box {
+      width: 100%;
+      max-width: 560px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      margin-top: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    th, td {
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    th {
+      background: var(--bg);
+      font-weight: 800;
+    }
+
+    .badge {
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-block;
+    }
+
+    .b-green { background: #dcfce7; color: #166534; }
+    .b-red { background: #fee2e2; color: #991b1b; }
+    .b-amber { background: #fef3c7; color: #92400e; }
+    .b-blue { background: #dbeafe; color: #1e40af; }
+    .b-gray { background: #e2e8f0; color: #334155; }
+
+    .timeline {
+      border-right: 3px solid var(--primary);
+      padding-right: 16px;
+      margin-top: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .tl-item {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      position: relative;
+    }
+
+    .tl-item::before {
+      content: "";
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--primary);
+      position: absolute;
+      right: -23.5px;
+      top: 15px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      left: 18px;
+      background: #0f172a;
+      color: #fff;
+      padding: 11px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      z-index: 999;
+      display: none;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+    }
+
+    .toast.show {
+      display: block;
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .tab-btn {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .tab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { flex-direction: row; overflow-x: auto; border-left: none; border-bottom: 1px solid var(--border); }
+      .nav-btn { width: auto; }
+      .grid-2, .grid-3, .grid-4, .parsed-box { grid-template-columns: 1fr; }
+    }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+  <div id="banner" class="banner"></div>
+
+  <header class="topbar">
+    <div class="brand-box">
+      <div class="brand-logo" id="appLogo">ت</div>
+      <div>
+        <div id="appTitle" style="font-weight: 800; font-size: 16px;">نظام استلام ومتابعة التحويلات</div>
+        <div id="companyName" style="font-size: 11px; opacity: 0.85;">إدارة المراجعة والفرز</div>
+      </div>
+    </div>
+
+    <div class="user-controls">
+      <button type="button" id="themeToggleBtn" class="btn-outline">الوضع الليلي</button>
+      <span class="pill" id="currentUserPill">مدير النظام | مدير النظام (Admin)</span>
+      <button type="button" id="switchRoleBtn" class="btn-light" style="padding: 6px 10px; font-size: 12px;">تبديل الدور (أدمن / مراجع)</button>
+    </div>
+  </header>
+
+  <div id="appLayout" class="layout">
+    <aside class="sidebar" id="sidebarNav"></aside>
+
+    <main class="content">
+      <!-- 1. شاشة الاستلام وتفكيك الكود -->
+      <section id="screen-receiving" class="screen">
+        <div class="card">
+          <div class="card-title">
+            <span>استلام التحويلات وتفكيك الكود</span>
+            <span class="pill" style="background: var(--bg); color: var(--text);">لا ينزل الكود للسجل إلا بعد اختيار الحالة وتأكيدها</span>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label for="barcodeInput">كود التحويل / الباركود (مثال: 70-26-12-00125 أو 81261220884)</label>
+              <input type="text" id="barcodeInput" placeholder="امسح الباركود أو اكتب الكود..." autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="entryMethodSelect">طريقة الإدخال</label>
+              <select id="entryMethodSelect">
+                <option value="barcode">باركود (Scanner)</option>
+                <option value="manual">إدخال يدوي (Manual)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="parsed-box">
+            <div><strong>الفرع:</strong> <span id="parsedBranch">-</span></div>
+            <div><strong>السنة (رقمين):</strong> <span id="parsedYear">--</span></div>
+            <div><strong>الشهر (رقمين):</strong> <span id="parsedMonth">--</span></div>
+            <div><strong>رقم التسلسل:</strong> <span id="parsedSeq">-</span></div>
+          </div>
+
+          <div class="action-bar">
+            <button type="button" id="btnValidSorting" class="btn-accent">تحويل صحيح (تسليم للفرز)</button>
+            <button type="button" id="btnMarkError" class="btn-danger">معلق خطأ (نقل لشاشة الأخطاء)</button>
+            <button type="button" id="btnMarkRelations" class="btn-warning">معلق علاقات</button>
+            <button type="button" id="btnAcceptException" class="btn-primary">قبول كاستثناء</button>
+          </div>
+
+          <!-- لوحة تسجيل شروط معلق علاقات -->
+          <div id="panelRelations" class="sub-panel">
+            <div class="card-title">تسجيل شروط / بيانات معلق علاقات</div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="relRepSelect">اسم مسؤول العلاقات العامة</label>
+                <select id="relRepSelect"></select>
+              </div>
+              <div class="field">
+                <label for="relNotesInput">شروط / ملاحظات الإضافة</label>
+                <input type="text" id="relNotesInput" placeholder="سبب التعليق أو شروط المتابعة..." />
+              </div>
+            </div>
+            <div class="action-bar">
+              <button type="button" id="btnSaveRelations" class="btn-warning">تأكيد وإضافة للسجل (معلق علاقات)</button>
+              <button type="button" id="btnCancelRelationsPanel" class="btn-light">إلغاء</button>
+            </div>
+          </div>
+
+          <!-- لوحة تسجيل شروط قبول كاستثناء -->
+          <div id="panelException" class="sub-panel">
+            <div class="card-title">تسجيل شروط / بيانات قبول التحويل كاستثناء</div>
+            <div class="grid-3">
+              <div class="field">
+                <label for="excGrantedBy">من أعطى الاستثناء</label>
+                <input type="text" id="excGrantedBy" list="authoritiesList" placeholder="اسم مانح الاستثناء..." />
+              </div>
+              <div class="field">
+                <label for="excInternalResp">المسؤول عن الاستثناء داخل الشركة</label>
+                <input type="text" id="excInternalResp" list="authoritiesList" placeholder="اسم المسؤول داخل الشركة..." />
+              </div>
+              <div class="field">
+                <label for="excNotes">شروط / ملاحظات الاستثناء</label>
+                <input type="text" id="excNotes" placeholder="شروط الموافقة الاستثنائية..." />
+              </div>
+            </div>
+            <datalist id="authoritiesList"></datalist>
+            <div class="action-bar">
+              <button type="button" id="btnSaveException" class="btn-primary">تأكيد وإضافة للسجل (مقبول كاستثناء)</button>
+              <button type="button" id="btnCancelExceptionPanel" class="btn-light">إلغاء</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>سجل التحويلات المستلمة (النشطة)</span>
+            <input type="text" id="searchTransfersInput" placeholder="بحث برقم الكود أو الفرع..." style="max-width: 260px;" />
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>الكود</th>
+                  <th>الفرع</th>
+                  <th>السنة / الشهر</th>
+                  <th>الحالة</th>
+                  <th>المراجع</th>
+                  <th>التاريخ والوقت</th>
+                  <th>إجراءات</th>
+                </tr>
+              </thead>
+              <tbody id="transfersTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. صفحة الأخطاء وشيت الـ 6 خانات -->
+      <section id="screen-errors" class="screen" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span>تسجيل خطأ جديد (يدوي أو مرتبط بتحويل)</span>
+            <button type="button" id="btnExport6ColSheet" class="btn-accent">تصدير شيت أخطاء الفروع</button>
+          </div>
+
+          <div class="grid-3">
+            <div class="field">
+              <label for="errAccN">Acc.N (رقم الحساب / الكود)</label>
+              <input type="text" id="errAccN" placeholder="مثال: 70-26-12-00125 أو 81261220887" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="errBranchCodeQuick">كود أو اسم الفرع (مثال: 001، 021، 162، 090)</label>
+              <input type="text" id="errBranchCodeQuick" list="branchQuickDatalist" placeholder="اكتب كود الفرع مثل 001 أو 021 أو 162..." autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="errBranchSelect">كود الفرع واسم الفرع</label>
+              <select id="errBranchSelect"></select>
+            </div>
+            <div class="field">
+              <label for="errPatientName">Patient Name (اسم المريض)</label>
+              <input type="text" id="errPatientName" placeholder="اسم المريض" />
+            </div>
+            <div class="field">
+              <label for="errContract">Contract (جهة التعاقد / الشركة)</label>
+              <input type="text" id="errContract" list="contractsDatalist" placeholder="اسم الشركة أو جهة التعاقد" />
+            </div>
+            <div class="field">
+              <label for="errMistakeSelect">mistake (نوع الخطأ)</label>
+              <select id="errMistakeSelect"></select>
+            </div>
+            <div class="field" style="grid-column: span 3;">
+              <label for="errNotes">notes (المطلوب / ملاحظات)</label>
+              <input type="text" id="errNotes" placeholder="المطلوب استيفاؤه من الفرع..." />
+            </div>
+          </div>
+          <datalist id="contractsDatalist"></datalist>
+          <button type="button" id="btnAddErrorRow" class="btn-danger">إضافة للسجل وشيت الأخطاء</button>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>شيت أخطاء الفروع</span>
+            <div class="branch-actions-bar">
+              <select id="filterErrorBranch" style="max-width: 240px;"></select>
+              <button type="button" id="btnPrintBranchErrors" class="btn-info" style="padding:7px 12px;font-size:12px;">طباعة</button>
+              <button type="button" id="btnCopyErrorsForMail" class="btn-primary" style="padding:7px 12px;font-size:12px;">نسخ الجدول</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>كود الفرع</th><th>الكود الكامل ACC</th><th>اسم المريض</th><th>الشركة</th><th>الخطأ</th><th>المطلوب</th>
+                </tr>
+              </thead>
+              <tbody id="errorsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. صفحة العلاقات العامة -->
+      <section id="screen-relations" class="screen" style="display: none;">
+        <div class="card">
+          <div class="card-title">متابعة التحويلات المعلقة (علاقات عامة)</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>الكود</th>
+                  <th>الفرع</th>
+                  <th>مسؤول العلاقات</th>
+                  <th>شروط / ملاحظات</th>
+                  <th>حالة المتابعة</th>
+                  <th>وقت الفتح</th>
+                  <th>إجراء</th>
+                </tr>
+              </thead>
+              <tbody id="relationsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. صفحة إنزال التحويلات للفروع -->
+      <section id="screen-exceptions" class="screen" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span>سجل الاستثناءات</span>
+            <span class="pill" id="exceptionsCount">0</span>
+          </div>
+          <div class="field" style="max-width:360px;">
+            <label for="exceptionsSearchInput">بحث</label>
+            <input id="exceptionsSearchInput" type="text" placeholder="كود، فرع، مانح الاستثناء أو ملاحظات" oninput="renderExceptionsTable()" />
+          </div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>التاريخ</th>
+                  <th>الكود</th>
+                  <th>الفرع</th>
+                  <th>مانح الاستثناء</th>
+                  <th>المسؤول داخل الشركة</th>
+                  <th>الشروط / الملاحظات</th>
+                  <th>المراجع</th>
+                </tr>
+              </thead>
+              <tbody id="exceptionsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="screen-dispatch" class="screen" style="display: none;">
+        <div class="card">
+          <div class="card-title">إنزال التحويلات إلى الفروع</div>
+          <div class="grid-3">
+            <div class="field">
+              <label for="dispatchBarcodeInput">كود التحويل المراد إنزاله (اسكان أو كتابة)</label>
+              <input type="text" id="dispatchBarcodeInput" placeholder="امسح الباركود أو اكتب الكود هنا..." autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="dispatchBranchCodeQuick">الفرع الأصلي المستخرج من الكود</label>
+              <input type="text" id="dispatchBranchCodeQuick" placeholder="يظهر تلقائيًا بعد مسح الكود" readonly />
+            </div>
+            <div class="field">
+              <label for="dispatchTargetBranch">الفرع المستهدف للإنزال (نفس الفرع الأصلي افتراضيًا)</label>
+              <select id="dispatchTargetBranch"></select>
+            </div>
+            <div class="field">
+              <label for="dispatchPatientName">اسم المريض (Patient Name)</label>
+              <input type="text" id="dispatchPatientName" placeholder="اسم المريض..." />
+            </div>
+            <div class="field">
+              <label for="dispatchContractName">اسم الشركة (Contract)</label>
+              <input type="text" id="dispatchContractName" list="contractsDatalist" placeholder="اسم الشركة / جهة التعاقد..." />
+            </div>
+            <div class="field">
+              <label for="dispatchNotesInput">ملاحظات الإنزال</label>
+              <input type="text" id="dispatchNotesInput" placeholder="اختياري..." />
+            </div>
+          </div>
+          <datalist id="branchQuickDatalist"></datalist>
+
+          <div class="dispatch-preview-box">
+            <div><strong>فرع الكود عند المسح:</strong> <span id="dispatchScannedBranch">-</span></div>
+            <div><strong>فرع الإنزال المحدد:</strong> <span id="dispatchSelectedBranch">-</span></div>
+          </div>
+
+          <button type="button" id="btnExecuteDispatch" class="btn-primary">تأكيد إنزال الكود للفرع</button>
+        </div>
+
+        <div class="card">
+          <div class="card-title">سجل إنزال التحويلات للفروع</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>الكود</th>
+                  <th>اسم المريض</th>
+                  <th>اسم الشركة</th>
+                  <th>الفرع الأصلي للكود</th>
+                  <th>فرع الإنزال الحالي</th>
+                  <th>تعديل اسم الفرع صاحب الكود</th>
+                  <th>المراجع</th>
+                  <th>التوقيت</th>
+                  <th>أرشفة</th>
+                </tr>
+              </thead>
+              <tbody id="dispatchTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. التقارير وتاريخ حياة الكود -->
+      <section id="screen-reports" class="screen" style="display: none;">
+        <div class="card">
+          <div class="card-title">تاريخ حياة الكود (Timeline لأي باركود)</div>
+          <div class="grid-2">
+            <div class="field">
+              <label for="lifecycleSearchInput">ابحث برقم الكود لعرض كل خطواته منذ البداية</label>
+              <input type="text" id="lifecycleSearchInput" placeholder="مثال: 70-26-12-00125" />
+            </div>
+            <div class="field" style="justify-content: flex-end;">
+              <button type="button" id="btnShowLifecycle" class="btn-primary">عرض تاريخ حياة الكود</button>
+            </div>
+          </div>
+          <div id="lifecycleResultBox"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>التقارير الأربعة وتصدير الفترة الزمنية (CSV / Excel / PDF)</span>
+            <span class="pill" style="background: var(--bg); color: var(--text);" id="reportPeriodSummary">الفترة: كل الفترات</span>
+          </div>
+
+          <div class="filter-toolbar">
+            <div class="filter-top-row">
+              <div class="filter-dates">
+                <div class="field">
+                  <label for="reportDateFrom">من تاريخ</label>
+                  <input type="date" id="reportDateFrom" />
+                </div>
+                <div class="field">
+                  <label for="reportDateTo">إلى تاريخ</label>
+                  <input type="date" id="reportDateTo" />
+                </div>
+                <div class="action-bar" style="margin-top: 0;">
+                  <button type="button" class="btn-light" style="padding: 7px 10px; font-size: 12px;" data-period="today">اليوم</button>
+                  <button type="button" class="btn-light" style="padding: 7px 10px; font-size: 12px;" data-period="week">آخر 7 أيام</button>
+                  <button type="button" class="btn-light" style="padding: 7px 10px; font-size: 12px;" data-period="month">هذا الشهر</button>
+                  <button type="button" class="btn-light" style="padding: 7px 10px; font-size: 12px;" data-period="all">الكل</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="export-groups">
+              <div class="export-group">
+                <span class="export-group-label">التقرير الحالي بالفترة:</span>
+                <button type="button" id="btnExportCurrentCsv" class="btn-accent" style="padding: 7px 11px; font-size: 12px;">CSV</button>
+                <button type="button" id="btnExportCurrentExcel" class="btn-primary" style="padding: 7px 11px; font-size: 12px;">Excel (.xls)</button>
+                <button type="button" id="btnExportCurrentPdf" class="btn-info" style="padding: 7px 11px; font-size: 12px;">PDF / طباعة</button>
+              </div>
+
+              <div class="export-group">
+                <span class="export-group-label">كل التقارير الأربعة بالفترة:</span>
+                <button type="button" id="btnExportAllCsv" class="btn-accent" style="padding: 7px 11px; font-size: 12px;">الكل CSV</button>
+                <button type="button" id="btnExportAllExcel" class="btn-primary" style="padding: 7px 11px; font-size: 12px;">الكل Excel (.xls)</button>
+                <button type="button" id="btnExportAllPdf" class="btn-info" style="padding: 7px 11px; font-size: 12px;">الكل PDF / طباعة</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="tabs">
+            <button type="button" class="tab-btn active" data-report="r_barcode">1) تقرير حالة كل باركود</button>
+            <button type="button" class="tab-btn" data-report="r_errors">2) تقرير أخطاء الفروع وتحليل الأداء</button>
+            <button type="button" class="tab-btn" data-report="r_relations">3) تقرير تحويلات العلاقات العامة</button>
+            <button type="button" class="tab-btn" data-report="r_exceptions">4) تقرير الاستثناءات والمسؤولين</button>
+          </div>
+          <div id="reportOutputBox"></div>
+        </div>
+      </section>
+
+      <!-- 6. لوحة الأدمن -->
+      <section id="screen-admin" class="screen" style="display: none;">
+        <div class="tabs">
+          <button type="button" class="tab-btn active" data-admintab="adm_ui">التحكم في الواجهة والإعدادات</button>
+          <button type="button" class="tab-btn" data-admintab="adm_users">المستخدمون والصلاحيات</button>
+          <button type="button" class="tab-btn" data-admintab="adm_monitor">مراقبة نشاط المستخدمين</button>
+          <button type="button" class="tab-btn" data-admintab="adm_archive">الأرشيف</button>
+          <button type="button" class="tab-btn" data-admintab="adm_storage">المساحة والنسخ الاحتياطي</button>
+        </div>
+
+        <div id="adm_ui" class="card adm-panel">
+          <div class="card-title">التحكم الكامل في الواجهة والشكل والقوائم</div>
+          <div class="grid-3">
+            <div class="field">
+              <label for="cfgAppTitle">اسم النظام</label>
+              <input type="text" id="cfgAppTitle" />
+            </div>
+            <div class="field">
+              <label for="cfgCompanyName">اسم الشركة / الإدارة</label>
+              <input type="text" id="cfgCompanyName" />
+            </div>
+            <div class="field">
+              <label for="cfgPrimaryColor">اللون الأساسي</label>
+              <input type="color" id="cfgPrimaryColor" />
+            </div>
+            <div class="field">
+              <label for="cfgBannerActive">إظهار شريط التنبيه العام</label>
+              <select id="cfgBannerActive">
+                <option value="false">مخفي</option>
+                <option value="true">ظاهر</option>
+              </select>
+            </div>
+            <div class="field" style="grid-column: span 2;">
+              <label for="cfgBannerText">نص شريط التنبيه العام</label>
+              <input type="text" id="cfgBannerText" placeholder="رسالة تظهر أعلى الشاشة..." />
+            </div>
+          </div>
+
+          <button type="button" id="btnSaveUiConfig" class="btn-primary">حفظ إعدادات الواجهة</button>
+
+          <hr style="margin: 18px 0; border: none; border-top: 1px solid var(--border);" />
+          <div class="card-title">إظهار / إخفاء وإعادة تسمية صفحات القائمة</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>المفتاح</th>
+                  <th>اسم الصفحة في القائمة</th>
+                  <th>الحالة</th>
+                  <th>حفظ</th>
+                </tr>
+              </thead>
+              <tbody id="navConfigTableBody"></tbody>
+            </table>
+          </div>
+
+          <hr style="margin: 18px 0; border: none; border-top: 1px solid var(--border);" />
+          <div class="card-title">إضافة عنصر للقوائم المرجعية</div>
+          <div class="grid-3">
+            <div class="field">
+              <label for="lookupTypeSelect">نوع القائمة</label>
+              <select id="lookupTypeSelect">
+                <option value="branch">فرع</option>
+                <option value="mistake">نوع خطأ (mistake)</option>
+                <option value="relations_rep">مسؤول علاقات عامة</option>
+                <option value="contract">جهة تعاقد (Contract)</option>
+                <option value="authority">مسؤول / مانح استثناء</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="lookupValueInput">القيمة الجديدة</label>
+              <input type="text" id="lookupValueInput" placeholder="اكتب الاسم أو نوع الخطأ..." />
+            </div>
+            <div class="field" id="branchCodeField" style="display:none;">
+              <label for="lookupBranchCodeInput">كود الفرع</label>
+              <input type="text" id="lookupBranchCodeInput" inputmode="numeric" maxlength="3" placeholder="من رقم إلى 3 أرقام" />
+            </div>
+            <div class="field" style="justify-content: flex-end;">
+              <button type="button" id="btnAddLookupItem" class="btn-accent">إضافة للقائمة</button>
+            </div>
+          </div>
+          <div class="card" style="margin-top:14px;background:var(--surface-2);">
+            <div class="card-title">إضافة جماعية من Excel</div>
+            <div class="grid-3">
+              <div class="field"><label for="lookupImportType">نوع البيانات</label><select id="lookupImportType"><option value="branch">الفروع</option><option value="mistake">أنواع الأخطاء</option><option value="relations_rep">مسؤولو العلاقات العامة</option><option value="contract">الشركات / جهات التعاقد</option><option value="authority">مانحو الاستثناء</option></select></div>
+              <div class="field"><label for="lookupExcelFile">ملف Excel</label><input id="lookupExcelFile" type="file" accept=".xlsx,.xls" /></div>
+              <div class="field" style="justify-content:flex-end;"><button type="button" id="btnImportLookupExcel" class="btn-primary">رفع وقراءة الملف</button></div>
+            </div>
+            <div class="action-bar">
+              <a class="btn-light lookup-template-link" data-template-type="branch" href="./templates/template_branches.xlsx" download style="display:none;">تحميل النموذج المناسب</a>
+              <a class="btn-light lookup-template-link" data-template-type="mistake" href="./templates/template_mistakes.xlsx" download style="display:none;">تحميل النموذج المناسب</a>
+              <a class="btn-light lookup-template-link" data-template-type="relations_rep" href="./templates/template_relations_reps.xlsx" download style="display:none;">تحميل النموذج المناسب</a>
+              <a class="btn-light lookup-template-link" data-template-type="contract" href="./templates/template_contracts.xlsx" download style="display:none;">تحميل النموذج المناسب</a>
+              <a class="btn-light lookup-template-link" data-template-type="authority" href="./templates/template_exception_authorities.xlsx" download style="display:none;">تحميل النموذج المناسب</a>
+            </div>
+            <div style="font-size:12px;color:var(--muted);">استخدم النموذج الخاص بكل قائمة دون تغيير أسماء الأعمدة. يعرض النظام الصفوف المرفوضة ولا يضيف القيم المكررة.</div>
+          </div>
+        </div>
+
+        <div id="adm_users" class="card adm-panel" style="display: none;">
+          <div class="card-title">إدارة المستخدمين وتعديل كافة الصلاحيات لكل مستخدم</div>
+          <div class="grid-3">
+            <div class="field">
+              <label for="newUserFullName">اسم الموظف</label>
+              <input type="text" id="newUserFullName" placeholder="مثال: أحمد محمود" />
+            </div>
+            <div class="field">
+              <label for="newUserRole">الدور الوظيفي</label>
+              <select id="newUserRole">
+                <option value="reviewer">مراجع استقبال</option>
+                <option value="relations">مسؤول علاقات عامة</option>
+                <option value="supervisor">مشرف مراجعة</option>
+                <option value="admin">مدير النظام (Admin)</option>
+              </select>
+            </div>
+            <div class="field" style="justify-content: flex-end;">
+              <button type="button" id="btnCreateUser" class="btn-primary">إضافة ملف مستخدم</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>الاسم</th>
+                  <th>الدور</th>
+                  <th>الحالة</th>
+                  <th>عدد الصلاحيات</th>
+                  <th>تعديل الصلاحيات</th>
+                  <th>تفعيل / تعطيل</th>
+                </tr>
+              </thead>
+              <tbody id="usersTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="adm_monitor" class="card adm-panel" style="display: none;">
+          <div class="card-title">مراقبة كل حركة يقوم بها أي مستخدم</div>
+          <div class="grid-3">
+            <div class="field">
+              <label for="monitorUserFilter">تصفية حسب المستخدم</label>
+              <select id="monitorUserFilter"></select>
+            </div>
+            <div class="field">
+              <label for="monitorCodeFilter">بحث برقم الكود</label>
+              <input type="text" id="monitorCodeFilter" placeholder="اختياري..." />
+            </div>
+            <div class="field" style="justify-content: flex-end;">
+              <button type="button" id="btnRefreshMonitor" class="btn-primary">تحديث سجل المراقبة</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>التوقيت</th>
+                  <th>المستخدم</th>
+                  <th>الدور</th>
+                  <th>الشاشة</th>
+                  <th>الحركة</th>
+                  <th>الكود</th>
+                  <th>الفرع</th>
+                </tr>
+              </thead>
+              <tbody id="monitorTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="adm_archive" class="card adm-panel" style="display: none;">
+          <div class="card-title">الأرشيف</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>النوع</th>
+                  <th>الكود / المرجع</th>
+                  <th>سبب الأرشفة</th>
+                  <th>أرشف بواسطة</th>
+                  <th>وقت الأرشفة</th>
+                  <th>الإجراءات</th>
+                </tr>
+              </thead>
+              <tbody id="archiveTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div id="adm_storage" class="card adm-panel" style="display:none;">
+          <div class="card-title">متابعة مساحة التخزين والنسخ الاحتياطي</div>
+          <div class="grid-4" style="margin-bottom:14px;">
+            <div class="parsed-box"><strong>المستخدم</strong><span id="storageUsedText">0 KB</span></div>
+            <div class="parsed-box"><strong>المتبقي التقديري</strong><span id="storageRemainingText">-</span></div>
+            <div class="parsed-box"><strong>نسبة الاستخدام</strong><span id="storagePercentText">0%</span></div>
+            <div class="parsed-box"><strong>إجمالي السجلات</strong><span id="storageRecordsText">0</span></div>
+          </div>
+          <div style="height:16px;background:var(--surface-2);border-radius:999px;overflow:hidden;margin-bottom:18px;"><div id="storageProgressBar" style="height:100%;width:0%;background:#16a34a;"></div></div>
+
+          <div class="card" style="background:var(--surface-2);margin-bottom:14px;">
+            <div class="card-title">نسخة احتياطية كاملة</div>
+            <div class="action-bar">
+              <button type="button" id="btnDownloadFullBackup" class="btn-primary">تحميل نسخة احتياطية كاملة JSON</button>
+              <label class="btn btn-info" style="cursor:pointer;">اختيار نسخة للاسترداد<input type="file" id="restoreBackupFile" accept=".json" style="display:none;" /></label>
+              <button type="button" id="btnRestoreFullBackup" class="btn-accent">استرداد النسخة المختارة</button>
+            </div>
+            <div id="backupFileInfo" style="font-size:12px;color:var(--muted);">لم يتم اختيار ملف استرداد.</div>
+          </div>
+
+          <div class="card" style="background:var(--surface-2);">
+            <div class="card-title">تنظيف البيانات يدويًا</div>
+            <div class="grid-3">
+              <div class="field"><label for="cleanupFrom">من تاريخ</label><input id="cleanupFrom" type="date" /></div>
+              <div class="field"><label for="cleanupTo">إلى تاريخ</label><input id="cleanupTo" type="date" /></div>
+              <div class="field"><label for="cleanupStatus">الحالة</label><select id="cleanupStatus"><option value="">كل الحالات</option><option value="delivered_to_sorting">مستلم صحيح</option><option value="accepted_exception">مقبول باستثناء</option><option value="pending_error">معلق لوجود خطأ</option><option value="pending_relations">معلق علاقات عامة</option><option value="cancelled">ملغي</option></select></div>
+            </div>
+            <div class="action-bar">
+              <button type="button" id="btnPreviewCleanup" class="btn-info">معاينة البيانات</button>
+              <button type="button" id="btnExportCleanup" class="btn-primary">تحميل كشف الأكواد ودورة حياتها</button>
+              <button type="button" id="btnDeleteCleanup" class="btn-danger">حذف البيانات المحددة</button>
+            </div>
+            <div id="cleanupPreview" style="font-size:13px;color:var(--muted);margin-top:10px;">حدد الفترة والحالة، ثم نفّذ المعاينة. لا يمكن الحذف قبل تحميل الكشف.</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- نافذة صلاحيات المستخدم -->
+  <div id="permsModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:820px;">
+      <div class="card-title">
+        <span>صلاحيات المستخدم</span>
+        <span class="pill" style="background: var(--bg); color: var(--text);" id="permsModalUser">-</span>
+      </div>
+      <div id="permsModalBody" style="max-height:62vh; overflow:auto; padding-left:4px;"></div>
+      <div class="action-bar" style="margin-top:14px;">
+        <button type="button" class="btn-primary" id="btnSavePermsModal">حفظ الصلاحيات</button>
+        <button type="button" class="btn-light" id="btnCancelPermsModal">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة تعديل الحالة وتسجيل الشروط -->
+  <div id="statusEditModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="card-title">
+        <span>تعديل حالة التحويل وتسجيل الشروط</span>
+        <span class="pill" style="background: var(--bg); color: var(--text);" id="modalBarcodeLabel">-</span>
+      </div>
+
+      <div class="field">
+        <label for="modalNewStatus">الحالة الجديدة</label>
+        <select id="modalNewStatus">
+          <option value="delivered_to_sorting">تحويل صحيح (تسليم للفرز)</option>
+          <option value="pending_error">معلق خطأ (نقل لقائمة الأخطاء)</option>
+          <option value="pending_relations">معلق علاقات (تسجيل شروط الإضافة)</option>
+          <option value="accepted_exception">قبول كاستثناء (تسجيل شروط الاستثناء)</option>
+          <option value="cancelled">ملغي (مع تسجيل السبب)</option>
+        </select>
+      </div>
+
+      <div id="modalRelationsFields" class="sub-panel">
+        <div class="field">
+          <label for="modalRelRep">مسؤول العلاقات العامة</label>
+          <select id="modalRelRep"></select>
+        </div>
+        <div class="field">
+          <label for="modalRelNotes">شروط / ملاحظات معلق العلاقات</label>
+          <input type="text" id="modalRelNotes" placeholder="اكتب شروط أو تفاصيل المتابعة..." />
+        </div>
+      </div>
+
+      <div id="modalExceptionFields" class="sub-panel">
+        <div class="field">
+          <label for="modalExcGrantedBy">من أعطى الاستثناء</label>
+          <input type="text" id="modalExcGrantedBy" list="authoritiesList" placeholder="اسم مانح الاستثناء..." />
+        </div>
+        <div class="field">
+          <label for="modalExcInternalResp">المسؤول عن الاستثناء داخل الشركة</label>
+          <input type="text" id="modalExcInternalResp" list="authoritiesList" placeholder="اسم المسؤول داخل الشركة..." />
+        </div>
+        <div class="field">
+          <label for="modalExcNotes">شروط / ملاحظات الاستثناء</label>
+          <input type="text" id="modalExcNotes" placeholder="اكتب شروط الاستثناء..." />
+        </div>
+      </div>
+
+      <div class="action-bar" style="justify-content: flex-end; margin-top: 14px;">
+        <button type="button" id="btnConfirmStatusModal" class="btn-primary">اعتماد الحالة</button>
+        <button type="button" id="btnCloseStatusModal" class="btn-light">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    let BRANCHES = [
+      { code: 70, name: "التجمع الخامس كونكورد بلازا" },
+      { code: 4, name: "الميرغنى" },
+      { code: 1, name: "برج الصفا" },
+      { code: 21, name: "فرع 021" },
+      { code: 81, name: "فرع 081" },
+      { code: 90, name: "فرع 090" },
+      { code: 162, name: "فرع 162" },
+      { code: 198, name: "الشيخ زايد -إسبانيا مول" },
+      { code: 203, name: "فونتانا المعادي" },
+      { code: 72, name: "أكتوبر - كـــــــايرو ميديكال سنتر" },
+      { code: 48, name: "الشيخ زايد - أركــــــان بلازا" },
+      { code: 197, name: "الشروق - تيراس مول" },
+      { code: 140, name: "التجمع الخامس - سبوت مول" },
+      { code: 139, name: "التجمع الاول -نيو كايرو كلينك مول" },
+      { code: 39, name: "مكرم عبيد" },
+      { code: 58, name: "الفيوم - ميدان المسلة" },
+      { code: 239, name: "الصحفيين" },
+      { code: 57, name: "بني سويف احمد عرابي" },
+      { code: 238, name: "فيصل 10" },
+      { code: 107, name: "كفر الشيخ" },
+      { code: 17, name: "المعادى - الكورنيش" },
+      { code: 200, name: "الدقي- المغربي" },
+      { code: 49, name: "حلوان" },
+      { code: 199, name: "التجمع الثالث - أرابيــــــلا التجاري" }
+    ];
+
+    const PERM_GROUPS = [
+      { group: "الشاشات", perms: [
+        { key: "screen.receiving", label: "فتح شاشة الاستلام" },
+        { key: "screen.errors", label: "فتح شاشة أخطاء الفروع" },
+        { key: "screen.relations", label: "فتح شاشة العلاقات" },
+        { key: "screen.exceptions", label: "فتح سجل الاستثناءات" },
+        { key: "screen.dispatch", label: "فتح شاشة الإنزال" },
+        { key: "screen.reports", label: "فتح التقارير" },
+        { key: "screen.admin_panel", label: "فتح لوحة الأدمن" }
+      ]},
+      { group: "الاستلام", perms: [
+        { key: "receiving.create", label: "تسجيل استلام تحويل" },
+        { key: "receiving.edit_status", label: "تعديل حالة تحويل" },
+        { key: "receiving.cancel", label: "إلغاء تحويل" },
+        { key: "receiving.edit_notes", label: "تعديل ملاحظات السجل" }
+      ]},
+      { group: "الأخطاء", perms: [
+        { key: "errors.create", label: "تسجيل خطأ" },
+        { key: "errors.print", label: "طباعة شيت الأخطاء" },
+        { key: "errors.copy", label: "نسخ الجدول للشيت" },
+        { key: "errors.export", label: "تصدير شيت أخطاء الفروع" }
+      ]},
+      { group: "العلاقات", perms: [
+        { key: "relations.open", label: "فتح ومتابعة معلق علاقات" },
+        { key: "relations.resolve", label: "تحويل معلق العلاقات إلى صحيح" }
+      ]},
+      { group: "الاستثناءات", perms: [
+        { key: "exceptions.view_notes", label: "عرض ملاحظات الاستثناء" },
+        { key: "exceptions.export", label: "تصدير سجل الاستثناءات" }
+      ]},
+      { group: "الإنزال", perms: [
+        { key: "dispatch.create", label: "إنزال تحويل للفرع" },
+        { key: "dispatch.change_branch", label: "تغيير الفرع المستهدف" }
+      ]},
+      { group: "التقارير", perms: [
+        { key: "reports.export_excel", label: "تصدير Excel" },
+        { key: "reports.export_pdf", label: "طباعة / PDF" },
+        { key: "reports.export_csv", label: "تصدير CSV" },
+        { key: "reports.lifecycle", label: "عرض تاريخ الكود الكامل" }
+      ]},
+      { group: "الأرشيف", perms: [
+        { key: "records.archive", label: "أرشفة سجل" },
+        { key: "archive.view", label: "عرض الأرشيف" },
+        { key: "archive.restore", label: "إخراج من الأرشيف" },
+        { key: "archive.delete", label: "حذف نهائي من الأرشيف" }
+      ]},
+      { group: "الإدارة", perms: [
+        { key: "admin.users", label: "إضافة وتعطيل المستخدمين" },
+        { key: "admin.permissions", label: "تعديل صلاحيات المستخدمين" },
+        { key: "admin.settings", label: "إعدادات الواجهة والقوائم" },
+        { key: "admin.backup", label: "نسخ احتياطي واسترداد" },
+        { key: "admin.cleanup", label: "حذف بيانات بفترة" },
+        { key: "admin.monitor", label: "مراقبة نشاط المستخدمين" },
+        { key: "audit.view", label: "عرض سجل المراجعة" }
+      ]}
+    ];
+
+    const ALL_PERMS = PERM_GROUPS.reduce((acc, g) => acc.concat(g.perms), []);
+
+    const DEFAULT_ROLE_PERMS = {
+      admin: ["*"],
+      supervisor: [
+        "screen.receiving", "screen.errors", "screen.relations", "screen.exceptions", "screen.dispatch", "screen.reports",
+        "receiving.create", "receiving.edit_status", "receiving.cancel", "receiving.edit_notes",
+        "errors.create", "errors.print", "errors.copy", "errors.export",
+        "relations.open", "relations.resolve",
+        "exceptions.view_notes", "exceptions.export",
+        "dispatch.create", "dispatch.change_branch",
+        "reports.export_excel", "reports.export_pdf", "reports.export_csv", "reports.lifecycle",
+        "records.archive", "archive.view", "archive.restore", "audit.view"
+      ],
+      reviewer: [
+        "screen.receiving", "screen.errors", "screen.relations", "screen.exceptions", "screen.dispatch", "screen.reports",
+        "receiving.create", "receiving.edit_status",
+        "errors.create", "errors.print", "errors.copy",
+        "exceptions.view_notes",
+        "dispatch.create",
+        "reports.export_excel", "reports.export_csv",
+        "archive.view"
+      ],
+      relations: [
+        "screen.relations", "screen.exceptions", "screen.reports",
+        "relations.open", "relations.resolve",
+        "exceptions.view_notes", "exceptions.export",
+        "reports.export_excel"
+      ]
+    };
+
+    const ROLE_LABELS = {
+      admin: "مدير النظام (Admin)",
+      supervisor: "مشرف مراجعة",
+      reviewer: "مراجع استقبال",
+      relations: "مسؤول علاقات عامة"
+    };
+
+    const STATUS_LABELS = {
+      delivered_to_sorting: { text: "تم تسليمه للفرز", cls: "b-green" },
+      pending_error: { text: "معلق خطأ", cls: "b-red" },
+      pending_relations: { text: "معلق علاقات", cls: "b-amber" },
+      accepted_exception: { text: "مقبول كاستثناء", cls: "b-blue" },
+      cancelled: { text: "ملغي", cls: "b-gray" }
+    };
+
+    const STORAGE_KEY = "transfers_pwa_direct_v20";
+
+    function escapeHtml(val) {
+      return String(val ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function padTwoDigits(val) {
+      const digits = String(val ?? "").replace(/\D/g, "");
+      if (!digits) return "--";
+      return digits.slice(-2).padStart(2, "0");
+    }
+
+    function formatBranch3(code) {
+      return String(code ?? "").replace(/\D/g, "").padStart(3, "0");
+    }
+
+    function findBranchByQuery(query) {
+      const raw = String(query ?? "").trim();
+      if (!raw) return null;
+
+      const exactCodeMatch = raw.match(/\b0*(\d{1,3})\b/) || raw.match(/^0*(\d+)$/);
+      if (exactCodeMatch) {
+        const num = parseInt(exactCodeMatch[1], 10);
+        const byNum = BRANCHES.find((b) => Number(b.code) === num);
+        if (byNum) return byNum;
+      }
+
+      const lower = raw.toLowerCase();
+      return (
+        BRANCHES.find(
+          (b) =>
+            b.name.toLowerCase().includes(lower) ||
+            formatBranch3(b.code) === raw ||
+            String(b.code) === raw
+        ) || null
+      );
+    }
+
+    function defaultState() {
+      return {
+        currentUser: {
+          id: "u-admin",
+          fullName: "مدير النظام",
+          role: "admin",
+          active: true,
+          permissions: [...DEFAULT_ROLE_PERMS.admin]
+        },
+        ui: {
+          appTitle: "نظام استلام ومتابعة التحويلات",
+          companyName: "إدارة المراجعة والفرز",
+          primaryColor: "#0f4c81",
+          darkMode: false,
+          bannerActive: false,
+          bannerText: "",
+          nav: [
+            { key: "receiving", label: "استلام التحويلات", perm: "screen.receiving", visible: true },
+            { key: "errors", label: "أخطاء الفروع", perm: "screen.errors", visible: true },
+            { key: "relations", label: "معلقات العلاقات", perm: "screen.relations", visible: true },
+            { key: "exceptions", label: "سجل الاستثناءات", perm: "screen.exceptions", visible: true },
+            { key: "dispatch", label: "إنزال التحويلات للفروع", perm: "screen.dispatch", visible: true },
+            { key: "reports", label: "التقارير وتاريخ الكود", perm: "screen.reports", visible: true },
+            { key: "admin", label: "لوحة الأدمن والواجهة", perm: "screen.admin_panel", visible: true }
+          ]
+        },
+        users: [
+          { id: "u-admin", fullName: "مدير النظام", role: "admin", active: true, dataScope: "all", permissions: [...DEFAULT_ROLE_PERMS.admin] },
+          { id: "u-rev1", fullName: "مراجع أول", role: "reviewer", active: true, dataScope: "own", permissions: [...DEFAULT_ROLE_PERMS.reviewer] },
+          { id: "u-rel1", fullName: "مسؤول العلاقات", role: "relations", active: true, dataScope: "own", permissions: [...DEFAULT_ROLE_PERMS.relations] }
+        ],
+        branches: BRANCHES.map(b => ({...b})),
+        lookups: {
+          mistakes: ["نقص مستندات / مرفقات", "خطأ في اسم المريض", "خطأ في جهة التعاقد (Contract)", "عدم وضوح الباركود", "انتهاء صلاحية الموافقة"],
+          relationsReps: ["أستاذ / كريم حسن", "أستاذة / منى عادل", "أستاذ / محمود سمير"],
+          contracts: ["شركة التأمين الصحي", "نقابة المهندسين", "بنك مصر", "مجموعة العربي"],
+          authorities: ["مدير الفرع", "مدير التعاقدات", "رئيس قطاع الفروع"]
+        },
+        transfers: [],
+        errors: [],
+        relationsCases: [],
+        exceptions: [],
+        dispatches: [],
+        lifecycle: [],
+        auditLogs: [],
+        archivedItems: []
+      };
+    }
+
+    let state = loadState();
+    let activeScreen = "receiving";
+    let activeReportTab = "r_barcode";
+    let editingTransferId = null;
+
+    /* ترقية: إضافة شاشة سجل الاستثناءات للقائمة والصلاحيات في النسخ المحفوظة سابقًا */
+    (function ensureExceptionsNav() {
+      if (!state.ui) state.ui = {};
+      if (!Array.isArray(state.ui.nav)) state.ui.nav = [];
+      if (!state.ui.nav.some((n) => n.key === "exceptions")) {
+        const item = { key: "exceptions", label: "سجل الاستثناءات", perm: "screen.exceptions", visible: true };
+        const idx = state.ui.nav.findIndex((n) => n.key === "relations");
+        if (idx >= 0) state.ui.nav.splice(idx + 1, 0, item);
+        else state.ui.nav.push(item);
+      }
+      const EXPAND = {
+        "screen.receiving": ["receiving.create", "receiving.edit_status", "receiving.cancel", "receiving.edit_notes"],
+        "screen.errors": ["errors.create", "errors.print", "errors.copy", "errors.export"],
+        "screen.relations": ["relations.open", "relations.resolve"],
+        "screen.exceptions": ["exceptions.view_notes", "exceptions.export"],
+        "screen.dispatch": ["dispatch.create", "dispatch.change_branch"],
+        "screen.reports": ["reports.export_excel", "reports.export_pdf", "reports.export_csv", "reports.lifecycle"],
+        "records.archive": ["archive.view", "archive.restore"],
+        "screen.admin_panel": ["admin.users", "admin.permissions", "admin.settings", "admin.backup", "admin.cleanup", "admin.monitor", "audit.view", "archive.delete"]
+      };
+      const expand = (u) => {
+        if (!u) return;
+        if (!Array.isArray(u.permissions)) u.permissions = [];
+        if (u.permissions.includes("*")) return;
+        const base = u.permissions.slice();
+        base.forEach((k) => {
+          (EXPAND[k] || []).forEach((n) => { if (!u.permissions.includes(n)) u.permissions.push(n); });
+        });
+      };
+      (state.users || []).forEach(expand);
+      expand(state.currentUser);
+      const applyScope = (u) => {
+        if (!u) return;
+        if (u.dataScope !== "all" && u.dataScope !== "own") {
+          u.dataScope = u.role === "admin" || u.role === "supervisor" ? "all" : "own";
+        }
+      };
+      (state.users || []).forEach(applyScope);
+      applyScope(state.currentUser);
+      saveState();
+    })();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return defaultState();
+        const parsed = JSON.parse(raw);
+        const base = defaultState();
+        const users = (parsed.users || base.users).map((u) => ({
+          ...u,
+          permissions: Array.isArray(u.permissions) ? u.permissions : [...(DEFAULT_ROLE_PERMS[u.role] || DEFAULT_ROLE_PERMS.reviewer)]
+        }));
+        const currentUser = {
+          ...(parsed.currentUser || base.currentUser),
+          permissions: Array.isArray(parsed.currentUser?.permissions)
+            ? parsed.currentUser.permissions
+            : [...(DEFAULT_ROLE_PERMS[parsed.currentUser?.role || "admin"] || DEFAULT_ROLE_PERMS.admin)]
+        };
+        return {
+          ...base,
+          ...parsed,
+          currentUser,
+          users,
+          ui: { ...base.ui, ...(parsed.ui || {}) },
+          lookups: { ...base.lookups, ...(parsed.lookups || {}) },
+          branches: Array.isArray(parsed.branches) && parsed.branches.length ? parsed.branches : base.branches
+        };
+        BRANCHES = state.branches;
+      } catch {
+        return defaultState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch {}
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.remove("show"), 3200);
+    }
+
+    function getCurrentUser() {
+      return state.currentUser || defaultState().currentUser;
+    }
+
+    function hasPerm(perm) {
+      const user = getCurrentUser();
+      if (!user || !user.active) return false;
+      const perms = Array.isArray(user.permissions) ? user.permissions : (DEFAULT_ROLE_PERMS[user.role] || []);
+      return perms.includes("*") || perms.includes(perm);
+    }
+
+    function requirePerm(perm, message) {
+      if (hasPerm(perm)) return true;
+      showToast(message || "ليس لديك صلاحية لهذا الإجراء");
+      return false;
+    }
+
+    function myDataScope() {
+      const u = getCurrentUser();
+      return u && u.dataScope === "own" ? "own" : "all";
+    }
+
+    function scopeRows(list, ownerField) {
+      const arr = Array.isArray(list) ? list : [];
+      if (myDataScope() === "all") return arr;
+      const uid = String(getCurrentUser().id);
+      return arr.filter((x) => String(x[ownerField] || "") === uid);
+    }
+
+    function toCairoDateStr(input) {
+      if (!input) return "";
+      const d = new Date(input);
+      if (Number.isNaN(d.getTime())) return "";
+      return new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo" }).format(d);
+    }
+
+    function todayCairoStr() {
+      return toCairoDateStr(new Date());
+    }
+
+    function shiftCairoDateStr(daysOffset) {
+      const now = new Date();
+      now.setDate(now.getDate() + daysOffset);
+      return toCairoDateStr(now);
+    }
+
+    function firstDayOfCairoMonthStr() {
+      const today = todayCairoStr();
+      return today ? today.slice(0, 8) + "01" : "";
+    }
+
+    function getReportDateRange() {
+      const fromVal = (document.getElementById("reportDateFrom")?.value || "").trim();
+      const toVal = (document.getElementById("reportDateTo")?.value || "").trim();
+      return { fromVal, toVal };
+    }
+
+    function isWithinReportPeriod(isoOrDate) {
+      const { fromVal, toVal } = getReportDateRange();
+      if (!fromVal && !toVal) return true;
+      const recDay = toCairoDateStr(isoOrDate);
+      if (!recDay) return false;
+      if (fromVal && recDay < fromVal) return false;
+      if (toVal && recDay > toVal) return false;
+      return true;
+    }
+
+    function getPeriodLabelText() {
+      const { fromVal, toVal } = getReportDateRange();
+      if (!fromVal && !toVal) return "الفترة: كل الفترات";
+      if (fromVal && toVal) return `الفترة: من ${fromVal} إلى ${toVal}`;
+      if (fromVal) return `الفترة: من ${fromVal} حتى الآن`;
+      return `الفترة: حتى ${toVal}`;
+    }
+
+    function nowFormatted() {
+      return new Date().toLocaleString("ar-EG", { timeZone: "Africa/Cairo" });
+    }
+
+    function canEditSameDay(createdIso, ownerId) {
+      const user = getCurrentUser();
+      if (!user || !user.active) return false;
+      if (user.role === "admin" || hasPerm("screen.admin_panel")) return true;
+      return toCairoDateStr(createdIso) === todayCairoStr() && ownerId === user.id;
+    }
+
+    function addLifecycleEvent(barcode, type, title, details, branchName) {
+      const user = getCurrentUser();
+      state.lifecycle.push({
+        id: "lc-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+        barcode,
+        type,
+        title,
+        details: details || "",
+        branchName: branchName || "",
+        actorName: user ? user.fullName : "النظام",
+        createdAt: new Date().toISOString(),
+        at: nowFormatted()
+      });
+    }
+
+    function addAuditLog(screen, actionTitle, barcode, branchName) {
+      const user = getCurrentUser();
+      state.auditLogs.unshift({
+        id: "aud-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
+        at: nowFormatted(),
+        actorId: user ? user.id : "",
+        actorName: user ? user.fullName : "غير معروف",
+        actorRole: user ? (ROLE_LABELS[user.role] || user.role) : "",
+        screen,
+        actionTitle,
+        barcode: barcode || "-",
+        branchName: branchName || "-"
+      });
+    }
+
+    function matchBranchPrefixFromDigits(digits) {
+      if (!digits) return null;
+      const sorted = [...BRANCHES].sort((a, b) => String(b.code).length - String(a.code).length);
+      for (const b of sorted) {
+        const strCode = String(b.code);
+        const pad3 = formatBranch3(b.code);
+        if (digits.startsWith(pad3)) {
+          return { branch: b, matchedLen: pad3.length };
+        }
+        if (digits.startsWith(strCode)) {
+          return { branch: b, matchedLen: strCode.length };
+        }
+      }
+      return null;
+    }
+
+    function getAllowedBarcodePeriods() {
+      const now = new Date();
+      const cairoNow = new Date(now.toLocaleString("en-US", { timeZone: "Africa/Cairo" }));
+      const previousMonth = new Date(cairoNow.getFullYear(), cairoNow.getMonth() - 1, 1);
+      const formatPeriod = (d) => String(d.getFullYear()).slice(-2) + String(d.getMonth() + 1).padStart(2, "0");
+      return [formatPeriod(cairoNow), formatPeriod(previousMonth)];
+    }
+
+    function parseCode(raw) {
+      const clean = String(raw || "").trim();
+      const empty = (error) => ({ valid:false, error, branchCode:null, branchName:"غير معروف", rawBranchName:"غير محدد", year:"--", month:"--", seq:"-" });
+      if (!clean) return empty("لم يتم إدخال كود");
+      if (!/^\d+$/.test(clean)) return empty("الباركود يجب أن يحتوي على أرقام فقط");
+      if (clean.startsWith("0")) return empty("الباركود غير صحيح لأنه يبدأ بصفر");
+
+      const periods = getAllowedBarcodePeriods();
+      const candidates = [];
+      for (let branchLength = 1; branchLength <= 3; branchLength++) {
+        if (clean.length <= branchLength + 4) continue;
+        const branchText = clean.slice(0, branchLength);
+        const period = clean.slice(branchLength, branchLength + 4);
+        const sequence = clean.slice(branchLength + 4);
+        if (!periods.includes(period) || !sequence) continue;
+        const branch = BRANCHES.find((b) => String(b.code) === branchText);
+        if (branch) candidates.push({ branch, branchText, period, sequence });
+      }
+
+      if (!candidates.length) {
+        return empty(`تعذر قراءة الكود. يجب أن يبدأ بكود فرع مسجل، ثم الفترة ${periods.join(" أو ")}، ثم الرقم التسلسلي`);
+      }
+      if (candidates.length > 1) {
+        return empty("تم العثور على أكثر من قراءة محتملة للكود. راجع أكواد الفروع");
+      }
+      const match = candidates[0];
+      return {
+        valid:true,
+        error:"",
+        branchCode:match.branch.code,
+        branchName:`${match.branch.name} (${formatBranch3(match.branch.code)})`,
+        rawBranchName:match.branch.name,
+        year:match.period.slice(0,2),
+        month:match.period.slice(2,4),
+        seq:match.sequence
+      };
+    }
+
+    function applyUiTheme() {
+      document.documentElement.style.setProperty("--primary", state.ui.primaryColor || "#0f4c81");
+      document.getElementById("appTitle").textContent = state.ui.appTitle;
+      document.getElementById("companyName").textContent = state.ui.companyName;
+      document.getElementById("appLogo").textContent = (state.ui.appTitle || "ت").trim().charAt(0);
+      document.body.classList.toggle("dark-mode", Boolean(state.ui.darkMode));
+      document.getElementById("themeToggleBtn").textContent = state.ui.darkMode ? "الوضع النهاري" : "الوضع الليلي";
+
+      const user = getCurrentUser();
+      document.getElementById("currentUserPill").textContent = `${user.fullName} | ${ROLE_LABELS[user.role] || user.role}`;
+
+      const banner = document.getElementById("banner");
+      if (state.ui.bannerActive && state.ui.bannerText) {
+        banner.textContent = state.ui.bannerText;
+        banner.classList.add("active");
+      } else {
+        banner.classList.remove("active");
+      }
+    }
+
+    function renderHeaderAndNav() {
+      const sidebar = document.getElementById("sidebarNav");
+      const visibleNavs = state.ui.nav.filter((n) => n.visible && hasPerm(n.perm));
+      if (!visibleNavs.some((n) => n.key === activeScreen)) {
+        activeScreen = visibleNavs[0] ? visibleNavs[0].key : "receiving";
+      }
+
+      sidebar.innerHTML = visibleNavs
+        .map(
+          (n) =>
+            `<button type="button" class="nav-btn ${n.key === activeScreen ? "active" : ""}" data-nav="${escapeHtml(n.key)}">${escapeHtml(n.label)}</button>`
+        )
+        .join("");
+
+      sidebar.querySelectorAll(".nav-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeScreen = btn.dataset.nav;
+          renderAll();
+        });
+      });
+
+      document.querySelectorAll(".screen").forEach((sec) => {
+        sec.style.display = sec.id === `screen-${activeScreen}` ? "block" : "none";
+      });
+    }
+
+    function populateSelects() {
+      const branchOptions = BRANCHES.map((b) => `<option value="${b.code}">${formatBranch3(b.code)} - ${escapeHtml(b.name)}</option>`).join("");
+      document.getElementById("errBranchSelect").innerHTML = branchOptions;
+      document.getElementById("dispatchTargetBranch").innerHTML = branchOptions;
+
+      const filterErrSel = document.getElementById("filterErrorBranch");
+      const prevErrFilter = filterErrSel.value;
+      const errorBranchCodes = [...new Set(scopeRows(state.errors, "createdBy").filter(e => !e.archived).map(e => String(e.branchCode)))];
+      const errorBranchOptions = BRANCHES.filter(b => errorBranchCodes.includes(String(b.code))).map(b => `<option value="${b.code}">${formatBranch3(b.code)} - ${escapeHtml(b.name)}</option>`).join("");
+      filterErrSel.innerHTML = `<option value="">كل الفروع التي لديها أخطاء</option>` + errorBranchOptions;
+      if (errorBranchCodes.includes(prevErrFilter)) filterErrSel.value = prevErrFilter;
+
+      document.getElementById("branchQuickDatalist").innerHTML = BRANCHES.map(
+        (b) => `<option value="${formatBranch3(b.code)} - ${escapeHtml(b.name)}">`
+      ).join("");
+
+      const repOptions = state.lookups.relationsReps
+        .map((r) => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`)
+        .join("");
+      document.getElementById("relRepSelect").innerHTML = repOptions;
+      document.getElementById("modalRelRep").innerHTML = repOptions;
+
+      document.getElementById("errMistakeSelect").innerHTML = state.lookups.mistakes
+        .map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`)
+        .join("");
+
+      document.getElementById("contractsDatalist").innerHTML = state.lookups.contracts
+        .map((c) => `<option value="${escapeHtml(c)}">`)
+        .join("");
+
+      document.getElementById("authoritiesList").innerHTML = state.lookups.authorities
+        .map((a) => `<option value="${escapeHtml(a)}">`)
+        .join("");
+
+      syncDispatchBranchPreview();
+    }
+
+    function syncDispatchBranchPreview() {
+      const codeVal = document.getElementById("dispatchBarcodeInput")?.value || "";
+      const parsed = parseCode(codeVal);
+      const scannedEl = document.getElementById("dispatchScannedBranch");
+      const selectedEl = document.getElementById("dispatchSelectedBranch");
+
+      if (scannedEl) {
+        scannedEl.textContent = codeVal.trim() ? parsed.branchName : "-";
+      }
+
+      const targetSelect = document.getElementById("dispatchTargetBranch");
+      const chosenObj = BRANCHES.find((b) => Number(b.code) === Number(targetSelect?.value));
+      if (selectedEl) {
+        selectedEl.textContent = chosenObj ? `${chosenObj.name} (${formatBranch3(chosenObj.code)})` : "-";
+      }
+    }
+
+    function handleErrorQuickBranchInput() {
+      const quickInput = document.getElementById("errBranchCodeQuick");
+      const branchSelect = document.getElementById("errBranchSelect");
+      if (!quickInput || !branchSelect) return;
+
+      const matched = findBranchByQuery(quickInput.value);
+      if (matched) {
+        branchSelect.value = String(matched.code);
+      }
+    }
+
+    function handleErrorCodeDetection() {
+      const codeVal = document.getElementById("errAccN")?.value || "";
+      const parsed = parseCode(codeVal);
+      const errSelect = document.getElementById("errBranchSelect");
+      const quickInput = document.getElementById("errBranchCodeQuick");
+      if (parsed.branchCode && errSelect) {
+        const matched = BRANCHES.find((b) => Number(b.code) === Number(parsed.branchCode));
+        if (matched) {
+          errSelect.value = String(matched.code);
+          if (quickInput) {
+            quickInput.value = `${formatBranch3(matched.code)} - ${matched.name}`;
+          }
+        }
+      }
+    }
+
+    function handleDispatchCodeDetection() {
+      const codeInput = document.getElementById("dispatchBarcodeInput");
+      const cleanCode = String(codeInput?.value || "").trim();
+      const parsed = parseCode(cleanCode);
+      const originalDisplay = document.getElementById("dispatchBranchCodeQuick");
+      const targetSelect = document.getElementById("dispatchTargetBranch");
+      const scannedEl = document.getElementById("dispatchScannedBranch");
+      const selectedEl = document.getElementById("dispatchSelectedBranch");
+      if (!cleanCode) {
+        if (originalDisplay) { originalDisplay.value=""; originalDisplay.dataset.code=""; originalDisplay.dataset.name=""; }
+        if (scannedEl) scannedEl.textContent="-";
+        if (selectedEl) selectedEl.textContent="-";
+        if (targetSelect) targetSelect.value="";
+        return;
+      }
+      if (!parsed.valid) {
+        if (originalDisplay) { originalDisplay.value=parsed.error || "تعذر تحديد الفرع"; originalDisplay.dataset.code=""; originalDisplay.dataset.name=""; }
+        if (scannedEl) scannedEl.textContent="غير معروف";
+        if (targetSelect) targetSelect.value="";
+        if (selectedEl) selectedEl.textContent="-";
+        return;
+      }
+      const branch=BRANCHES.find(b=>String(b.code)===String(parsed.branchCode));
+      if(!branch)return;
+      const label=`${formatBranch3(branch.code)} - ${branch.name}`;
+      // Store original independently. Target changes never touch these values.
+      originalDisplay.value=label;
+      originalDisplay.dataset.code=String(branch.code);
+      originalDisplay.dataset.name=branch.name;
+      if(scannedEl)scannedEl.textContent=label;
+      targetSelect.value=String(branch.code);
+      if(selectedEl)selectedEl.textContent=label;
+    }
+
+    function updateParsedPreview() {
+      const p = parseCode(document.getElementById("barcodeInput").value);
+      document.getElementById("parsedBranch").textContent = p.branchName;
+      document.getElementById("parsedYear").textContent = p.year;
+      document.getElementById("parsedMonth").textContent = p.month;
+      document.getElementById("parsedSeq").textContent = p.seq;
+      return p;
+    }
+
+    function confirmAndAddTransfer(status, extra = {}) {
+      if (!hasPerm("screen.receiving")) {
+        showToast("ليس لديك صلاحية استلام التحويلات");
+        return null;
+      }
+
+      if (!requirePerm("receiving.create", "ليس لديك صلاحية تسجيل استلام تحويل")) {
+        return null;
+      }
+
+      const code = document.getElementById("barcodeInput").value.trim();
+      if (!code) {
+        showToast("من فضلك أدخل كود التحويل أولاً");
+        return null;
+      }
+
+      if (!STATUS_LABELS[status]) {
+        showToast("يجب اختيار حالة صحيحة أولاً");
+        return null;
+      }
+
+      const duplicate = state.transfers.find((t) => t.barcode === code && !t.archived);
+      if (duplicate) {
+        showToast("هذا الكود موجود بالفعل في سجل التحويلات المستلمة");
+        return duplicate;
+      }
+
+      const parsed = parseCode(code);
+      const user = getCurrentUser();
+      const method = document.getElementById("entryMethodSelect").value;
+
+      if (status === "pending_error") {
+        addLifecycleEvent(code, "RECEIVED_PENDING_ERROR", "تعليق التحويل كخطأ ونقله لشاشة الأخطاء", "بانتظار إكمال بيانات شيت الأخطاء", parsed.rawBranchName);
+        addAuditLog("الاستلام", "تعليق تحويل كخطأ ونقله لقائمة الأخطاء", code, parsed.rawBranchName);
+        document.getElementById("errAccN").value = code;
+        document.getElementById("errBranchSelect").value = String(parsed.branchCode);
+        document.getElementById("errBranchCodeQuick").value = `${formatBranch3(parsed.branchCode)} - ${parsed.rawBranchName}`;
+        activeScreen = "errors";
+        document.getElementById("barcodeInput").value = "";
+        updateParsedPreview();
+        saveState();
+        renderAll();
+        document.getElementById("errBranchSelect").value = String(parsed.branchCode);
+        document.getElementById("errBranchCodeQuick").value = `${formatBranch3(parsed.branchCode)} - ${parsed.rawBranchName}`;
+        showToast("تم نقل الكود إلى قائمة الأخطاء لإكمال البيانات");
+        return null;
+      }
+
+      const transfer = {
+        id: "tr-" + Date.now(),
+        barcode: code,
+        method,
+        branchCode: parsed.branchCode,
+        branchName: parsed.rawBranchName,
+        year: parsed.year,
+        month: parsed.month,
+        seq: parsed.seq,
+        status,
+        receivedBy: user.id,
+        receivedByName: user.fullName,
+        createdAt: new Date().toISOString(),
+        createdAtText: nowFormatted(),
+        archived: false
+      };
+
+      state.transfers.unshift(transfer);
+
+      if (status === "delivered_to_sorting") {
+        addLifecycleEvent(code, "RECEIVED_VALID", "استلام تحويل صحيح وتسليمه للفرز", `طريقة الإدخال: ${method}`, transfer.branchName);
+        addAuditLog("الاستلام", "استلام تحويل وتسليمه للفرز", code, transfer.branchName);
+        showToast("تم اعتماد الحالة وإضافة الكود للسجل");
+      } else if (status === "pending_relations") {
+        state.relationsCases.unshift({
+          id: "rc-" + Date.now(),
+          transferId: transfer.id,
+          barcode: code,
+          branchName: transfer.branchName,
+          repName: extra.relationsRep,
+          notes: extra.relationsNotes || "",
+          status: "pending",
+          openedBy: user.id,
+          openedByName: user.fullName,
+          createdAt: new Date().toISOString(),
+          openedAtText: nowFormatted(),
+          archived: false
+        });
+        addLifecycleEvent(
+          code,
+          "RECEIVED_PENDING_RELATIONS",
+          "تعليق التحويل للعلاقات العامة",
+          `المسؤول: ${extra.relationsRep}${extra.relationsNotes ? " | شروط/ملاحظات: " + extra.relationsNotes : ""}`,
+          transfer.branchName
+        );
+        addAuditLog("الاستلام", "تعليق تحويل للعلاقات العامة", code, transfer.branchName);
+        document.getElementById("panelRelations").classList.remove("open");
+        showToast("تم تسجيل شروط العلاقات وإضافة الكود للسجل");
+      } else if (status === "accepted_exception") {
+        state.exceptions.unshift({
+          id: "ex-" + Date.now(),
+          transferId: transfer.id,
+          barcode: code,
+          branchName: transfer.branchName,
+          grantedBy: extra.exceptionGrantedBy,
+          internalResp: extra.exceptionInternalResp,
+          notes: extra.exceptionNotes || "",
+          approvedBy: user.id,
+          approvedByName: user.fullName,
+          createdAt: new Date().toISOString(),
+          approvedAtText: nowFormatted(),
+          archived: false
+        });
+        addLifecycleEvent(
+          code,
+          "RECEIVED_EXCEPTION",
+          "قبول التحويل كاستثناء وتسليمه للفرز",
+          `مانح الاستثناء: ${extra.exceptionGrantedBy} | مسؤول الشركة: ${extra.exceptionInternalResp}${extra.exceptionNotes ? " | شروط: " + extra.exceptionNotes : ""}`,
+          transfer.branchName
+        );
+        addAuditLog("الاستلام", "قبول تحويل كاستثناء", code, transfer.branchName);
+        document.getElementById("panelException").classList.remove("open");
+        showToast("تم تسجيل شروط الاستثناء وإضافة الكود للسجل");
+      }
+
+      document.getElementById("barcodeInput").value = "";
+      updateParsedPreview();
+      saveState();
+      renderAll();
+      return transfer;
+    }
+
+    function syncModalConditionalFields() {
+      const val = document.getElementById("modalNewStatus").value;
+      document.getElementById("modalRelationsFields").classList.toggle("open", val === "pending_relations");
+      document.getElementById("modalExceptionFields").classList.toggle("open", val === "accepted_exception");
+    }
+
+    window.openStatusEditModal = function (id) {
+      const item = state.transfers.find((t) => t.id === id);
+      if (!item || !canEditSameDay(item.createdAt, item.receivedBy)) {
+        showToast("غير مسموح بالتعديل بعد انتهاء نفس اليوم أو لغير منشئ السجل");
+        return;
+      }
+      editingTransferId = id;
+      document.getElementById("modalBarcodeLabel").textContent = item.barcode;
+      document.getElementById("modalNewStatus").value = item.status;
+      document.getElementById("modalRelNotes").value = "";
+      document.getElementById("modalExcGrantedBy").value = "";
+      document.getElementById("modalExcInternalResp").value = "";
+      document.getElementById("modalExcNotes").value = "";
+      syncModalConditionalFields();
+      document.getElementById("statusEditModal").classList.add("open");
+    };
+
+    function closeStatusEditModal() {
+      editingTransferId = null;
+      document.getElementById("statusEditModal").classList.remove("open");
+    }
+
+    function confirmStatusModal() {
+      if (!editingTransferId) return;
+      const item = state.transfers.find((t) => t.id === editingTransferId);
+      if (!item || !canEditSameDay(item.createdAt, item.receivedBy)) {
+        closeStatusEditModal();
+        showToast("غير مسموح بالتعديل بعد انتهاء نفس اليوم");
+        return;
+      }
+
+      if (!requirePerm("receiving.edit_status", "ليس لديك صلاحية تعديل حالة التحويل")) {
+        closeStatusEditModal();
+        return;
+      }
+
+      const nextStatus = document.getElementById("modalNewStatus").value;
+      const user = getCurrentUser();
+      const oldStatus = item.status;
+
+      if (nextStatus === "pending_relations") {
+        const repName = document.getElementById("modalRelRep").value;
+        const notes = document.getElementById("modalRelNotes").value.trim();
+        if (!repName) {
+          showToast("اختر مسؤول العلاقات العامة");
+          return;
+        }
+        item.status = nextStatus;
+        state.relationsCases.unshift({
+          id: "rc-" + Date.now(),
+          transferId: item.id,
+          barcode: item.barcode,
+          branchName: item.branchName,
+          repName,
+          notes,
+          status: "pending",
+          openedBy: user.id,
+          openedByName: user.fullName,
+          createdAt: new Date().toISOString(),
+          openedAtText: nowFormatted(),
+          archived: false
+        });
+        addLifecycleEvent(item.barcode, "STATUS_CHANGED", "تعديل الحالة إلى معلق علاقات", `من ${oldStatus} إلى معلق علاقات | المسؤول: ${repName}${notes ? " | شروط: " + notes : ""}`, item.branchName);
+        addAuditLog("الاستلام", "تعديل حالة تحويل إلى معلق علاقات", item.barcode, item.branchName);
+        closeStatusEditModal();
+        saveState();
+        renderAll();
+        showToast("تم تسجيل شروط معلق العلاقات وتحديث الحالة");
+        return;
+      }
+
+      if (nextStatus === "accepted_exception") {
+        const grantedBy = document.getElementById("modalExcGrantedBy").value.trim();
+        const internalResp = document.getElementById("modalExcInternalResp").value.trim();
+        const notes = document.getElementById("modalExcNotes").value.trim();
+        if (!grantedBy || !internalResp) {
+          showToast("أدخل مانح الاستثناء والمسؤول داخل الشركة");
+          return;
+        }
+        item.status = nextStatus;
+        state.exceptions.unshift({
+          id: "ex-" + Date.now(),
+          transferId: item.id,
+          barcode: item.barcode,
+          branchName: item.branchName,
+          grantedBy,
+          internalResp,
+          notes,
+          approvedBy: user.id,
+          approvedByName: user.fullName,
+          createdAt: new Date().toISOString(),
+          approvedAtText: nowFormatted(),
+          archived: false
+        });
+        addLifecycleEvent(item.barcode, "STATUS_CHANGED", "تعديل الحالة إلى مقبول كاستثناء", `مانح الاستثناء: ${grantedBy} | المسؤول: ${internalResp}${notes ? " | شروط: " + notes : ""}`, item.branchName);
+        addAuditLog("الاستلام", "تعديل حالة تحويل إلى مقبول كاستثناء", item.barcode, item.branchName);
+        closeStatusEditModal();
+        saveState();
+        renderAll();
+        showToast("تم تسجيل شروط الاستثناء وتحديث الحالة");
+        return;
+      }
+
+      if (nextStatus === "pending_error") {
+        item.status = nextStatus;
+        addLifecycleEvent(item.barcode, "STATUS_CHANGED", "تعديل الحالة إلى معلق خطأ ونقله لقائمة الأخطاء", `من ${oldStatus} إلى معلق خطأ`, item.branchName);
+        addAuditLog("الاستلام", "تعديل حالة تحويل إلى معلق خطأ", item.barcode, item.branchName);
+        activeScreen = "errors";
+        document.getElementById("errAccN").value = item.barcode;
+        handleErrorCodeDetection();
+        closeStatusEditModal();
+        saveState();
+        renderAll();
+        showToast("تم تحديث الحالة إلى معلق خطأ والانتقال لقائمة الأخطاء");
+        return;
+      }
+
+      if (nextStatus === "cancelled") {
+        if (!requirePerm("receiving.cancel", "ليس لديك صلاحية إلغاء التحويل")) {
+          closeStatusEditModal();
+          return;
+        }
+        const reason = window.prompt("سبب الإلغاء (مطلوب):", "");
+        if (reason === null) return;
+        if (!reason.trim()) {
+          showToast("سبب الإلغاء مطلوب");
+          return;
+        }
+        item.status = nextStatus;
+        item.cancelReason = reason.trim();
+        item.cancelledAtText = nowFormatted();
+        item.cancelledByName = user.fullName;
+        addLifecycleEvent(item.barcode, "CANCELLED", "إلغاء التحويل", `السبب: ${reason.trim()}`, item.branchName);
+        addAuditLog("الاستلام", "إلغاء تحويل", item.barcode, item.branchName);
+        closeStatusEditModal();
+        saveState();
+        renderAll();
+        showToast("تم إلغاء التحويل وتسجيل السبب");
+        return;
+      }
+
+      item.status = nextStatus;
+      addLifecycleEvent(item.barcode, "STATUS_CHANGED", "تعديل حالة التحويل في نفس اليوم", `من ${oldStatus} إلى ${nextStatus}`, item.branchName);
+      addAuditLog("الاستلام", "تعديل حالة تحويل في نفس اليوم", item.barcode, item.branchName);
+      closeStatusEditModal();
+      saveState();
+      renderAll();
+      showToast("تم تحديث حالة التحويل");
+    }
+
+    function archiveRecord(kind, id) {
+      if (!hasPerm("records.archive")) {
+        showToast("ليس لديك صلاحية أرشفة السجلات");
+        return;
+      }
+      const reason = prompt("اكتب سبب الأرشفة (بديل الحذف):");
+      if (reason === null) return;
+      const user = getCurrentUser();
+
+      if (kind === "transfer") {
+        const item = state.transfers.find((x) => x.id === id);
+        if (!item || !canEditSameDay(item.createdAt, item.receivedBy)) {
+          showToast("غير مسموح بالأرشفة بعد انتهاء نفس اليوم أو لغير منشئ السجل");
+          return;
+        }
+        item.archived = true;
+        state.archivedItems.unshift({ kind: "تحويل", ref: item.barcode, statusLabel: STATUS_LABELS[item.status]?.text || item.status, reason: reason || "بدون سبب", by: user.fullName, at: nowFormatted(), rawId: id });
+        addLifecycleEvent(item.barcode, "ARCHIVED", "أرشفة التحويل", reason, item.branchName);
+        addAuditLog("الأرشفة", "أرشفة تحويل", item.barcode, item.branchName);
+      } else if (kind === "error") {
+        const item = state.errors.find((x) => x.id === id);
+        if (!item || !canEditSameDay(item.createdAt, item.createdBy)) {
+          showToast("غير مسموح بالأرشفة بعد انتهاء نفس اليوم أو لغير منشئ السجل");
+          return;
+        }
+        item.archived = true;
+        state.archivedItems.unshift({ kind: "خطأ", ref: `${item.accN} - ${item.branch}`, statusLabel: item.resolved ? "تم التسليم" : "معلق", reason: reason || "بدون سبب", by: user.fullName, at: nowFormatted(), rawId: id });
+        addLifecycleEvent(item.accN, "ARCHIVED", "أرشفة سجل خطأ", reason, item.branch);
+        addAuditLog("الأرشفة", "أرشفة سجل خطأ", item.accN, item.branch);
+      } else if (kind === "dispatch") {
+        const item = state.dispatches.find((x) => x.id === id);
+        if (!item || !canEditSameDay(item.createdAt, item.dispatchedBy)) {
+          showToast("غير مسموح بالأرشفة بعد انتهاء نفس اليوم أو لغير منشئ السجل");
+          return;
+        }
+        item.archived = true;
+        state.archivedItems.unshift({ kind: "إنزال فرع", ref: `${item.barcode} -> ${item.targetBranchName}`, statusLabel: "تم الإنزال", reason: reason || "بدون سبب", by: user.fullName, at: nowFormatted(), rawId: id });
+        addLifecycleEvent(item.barcode, "ARCHIVED", "أرشفة حركة إنزال", reason, item.targetBranchName);
+        addAuditLog("الأرشفة", "أرشفة حركة إنزال", item.barcode, item.targetBranchName);
+      }
+
+      saveState();
+      renderAll();
+      showToast("تم نقل السجل إلى الأرشيف");
+    }
+
+    function renderTransfersTable() {
+      const q = (document.getElementById("searchTransfersInput").value || "").trim().toLowerCase();
+      const rows = scopeRows(state.transfers, "receivedBy").filter(
+        (t) => !t.archived && (!q || t.barcode.toLowerCase().includes(q) || (t.branchName || "").toLowerCase().includes(q))
+      );
+
+      document.getElementById("transfersTableBody").innerHTML =
+        rows
+          .map((t) => {
+            const st = STATUS_LABELS[t.status] || { text: t.status, cls: "b-gray" };
+            const editable = canEditSameDay(t.createdAt, t.receivedBy);
+            return `
+              <tr>
+                <td><strong>${escapeHtml(t.barcode)}</strong></td>
+                <td>${escapeHtml(t.branchName || "-")}</td>
+                <td>${escapeHtml(t.year)} / ${escapeHtml(t.month)}</td>
+                <td><span class="badge ${st.cls}">${escapeHtml(st.text)}</span></td>
+                <td>${escapeHtml(t.receivedByName)}</td>
+                <td>${escapeHtml(t.createdAtText)}</td>
+                <td>
+                  <button type="button" class="btn-light" style="padding: 4px 8px; font-size: 11px;" onclick="openStatusEditModal('${escapeHtml(t.id)}')" ${editable ? "" : "disabled"}>تعديل</button>
+                  <button type="button" class="btn-warning" style="padding: 4px 8px; font-size: 11px;" onclick="archiveRecord('transfer', '${escapeHtml(t.id)}')" ${editable ? "" : "disabled"}>أرشفة</button>
+                </td>
+              </tr>
+            `;
+          })
+          .join("") || `<tr><td colspan="7" style="text-align:center; color: var(--muted);">لا توجد تحويلات مؤكدة في السجل بعد</td></tr>`;
+    }
+
+    function getFilteredErrorsForSelectedBranch() {
+      const branchFilter = document.getElementById("filterErrorBranch").value;
+      const rows = scopeRows(state.errors, "createdBy").filter((e) => !e.archived && (!branchFilter || String(e.branchCode) === String(branchFilter)));
+      const bObj = BRANCHES.find((b) => Number(b.code) === Number(branchFilter));
+      const branchLabel = branchFilter
+        ? (bObj ? `${bObj.name} (${formatBranch3(bObj.code)})` : `فرع ${branchFilter}`)
+        : "كل الفروع";
+      return { rows, branchFilter, branchLabel };
+    }
+
+    function renderErrorsTable() {
+      const { rows } = getFilteredErrorsForSelectedBranch();
+      document.getElementById("errorsTableBody").innerHTML = rows.map(e => `
+        <tr><td>${escapeHtml(String(e.branchCode))}</td><td><strong>${escapeHtml(e.accN)}</strong></td>
+        <td>${escapeHtml(e.patientName)}</td><td>${escapeHtml(e.contract)}</td><td>${escapeHtml(e.mistake)}</td><td>${escapeHtml(e.notes || "-")}</td></tr>
+      `).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--muted);">لا توجد أخطاء مسجلة</td></tr>`;
+    }
+
+    function printSelectedBranchErrors() {
+      const { rows, branchLabel } = getFilteredErrorsForSelectedBranch();
+      const headers = ["Branch", "Acc.N", "Patient Name", "Contract", "mistake", "notes", "الحالة"];
+      const trs = rows.length
+        ? rows
+            .map(
+              (e) =>
+                `<tr>${[e.branch, e.accN, e.patientName, e.contract, e.mistake, e.notes || "-", e.resolved ? "تم التسليم" : "معلق"]
+                  .map((cell) => `<td>${escapeHtml(cell)}</td>`)
+                  .join("")}</tr>`
+            )
+            .join("")
+        : `<tr><td colspan="${headers.length}" style="text-align:center;color:#64748b;">لا توجد أخطاء مسجلة لهذا الفرع</td></tr>`;
+
+      const printWindow = window.open("", "_blank", "width=980,height=720");
+      if (!printWindow) {
+        showToast("يرجى السماح بالنوافذ المنبثقة (Pop-ups) للطباعة");
+        return;
+      }
+
+      printWindow.document.open();
+      printWindow.document.write(`
+        <!DOCTYPE html>
+        <html lang="ar" dir="rtl">
+        <head>
+          <meta charset="UTF-8" />
+          <title>أخطاء ${escapeHtml(branchLabel)}</title>
+          <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+          <style>
+            * { box-sizing: border-box; font-family: 'Cairo', sans-serif; }
+            body { margin: 24px; color: #0f172a; background: #fff; direction: rtl; }
+            .header { border-bottom: 3px solid #dc2626; padding-bottom: 12px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+            .header h1 { font-size: 19px; color: #991b1b; margin: 0; }
+            .meta { font-size: 12px; color: #334155; font-weight: 700; }
+            table { width: 100%; border-collapse: collapse; font-size: 12px; }
+            th, td { border: 1px solid #cbd5e1; padding: 7px 9px; text-align: right; }
+            th { background: #f1f5f9; font-weight: 800; color: #0f172a; }
+            .print-actions { margin-bottom: 14px; }
+            .print-btn { background: #0f4c81; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; font-weight: 700; cursor: pointer; }
+            @media print { .print-actions { display: none; } body { margin: 10px; } }
+          </style>
+        </head>
+        <body>
+          <div class="print-actions"><button class="print-btn" onclick="window.print()">طباعة / حفظ PDF</button></div>
+          <div class="header">
+            <div>
+              <h1>كشف أخطاء التحويلات — ${escapeHtml(branchLabel)}</h1>
+              <div class="meta">${escapeHtml(state.ui.appTitle)}</div>
+            </div>
+            <div class="meta">
+              <div>عدد الأخطاء: ${rows.length}</div>
+              <div>التاريخ: ${escapeHtml(nowFormatted())}</div>
+            </div>
+          </div>
+          <table>
+            <thead><tr>${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join("")}</tr></thead>
+            <tbody>${trs}</tbody>
+          </table>
+        </body>
+        </html>
+      `);
+      printWindow.document.close();
+      setTimeout(() => {
+        try {
+          printWindow.focus();
+          printWindow.print();
+        } catch {}
+      }, 250);
+
+      addAuditLog("الأخطاء", `طباعة أخطاء (${branchLabel})`, "-", String(rows.length));
+      saveState();
+    }
+
+    async function copySelectedBranchErrorsForMail() {
+      const { rows, branchLabel } = getFilteredErrorsForSelectedBranch();
+      if (!rows.length) {
+        showToast(`لا توجد أخطاء لنسخها (${branchLabel})`);
+        return;
+      }
+
+      const headers = ["Branch", "Acc.N", "Patient Name", "Contract", "mistake", "notes"];
+      const dataRows = rows.map((e) => [
+        e.branch || "",
+        e.accN || "",
+        e.patientName || "",
+        e.contract || "",
+        e.mistake || "",
+        e.notes || "-"
+      ]);
+
+      const plainLines = [
+        headers.join("\t"),
+        ...dataRows.map((r) => r.map((v) => String(v).replace(/\t|\r?\n/g, " ")).join("\t"))
+      ];
+      const plainText = plainLines.join("\n");
+
+      const htmlTable = `
+        <table dir="rtl" border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-family:Cairo,Tahoma,sans-serif;font-size:12px;text-align:right;">
+          <thead>
+            <tr style="background:#0f4c81;color:#ffffff;">
+              ${headers.map((h) => `<th style="border:1px solid #cbd5e1;padding:6px 8px;">${escapeHtml(h)}</th>`).join("")}
+            </tr>
+          </thead>
+          <tbody>
+            ${dataRows
+              .map(
+                (r) =>
+                  `<tr>${r.map((cell) => `<td style="border:1px solid #cbd5e1;padding:6px 8px;">${escapeHtml(cell)}</td>`).join("")}</tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+      `;
+
+      let copied = false;
+      if (navigator.clipboard && window.ClipboardItem) {
+        try {
+          const item = new ClipboardItem({
+            "text/plain": new Blob([plainText], { type: "text/plain;charset=utf-8" }),
+            "text/html": new Blob([htmlTable], { type: "text/html;charset=utf-8" })
+          });
+          await navigator.clipboard.write([item]);
+          copied = true;
+        } catch {}
+      }
+
+      if (!copied) {
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(plainText);
+            copied = true;
+          }
+        } catch {}
+      }
+
+      if (!copied) {
+        const ta = document.createElement("textarea");
+        ta.value = plainText;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          copied = document.execCommand("copy");
+        } catch {}
+        document.body.removeChild(ta);
+      }
+
+      if (copied) {
+        addAuditLog("الأخطاء", `نسخ جدول الأخطاء والعناوين للميل (${branchLabel})`, "-", String(rows.length));
+        saveState();
+        showToast(`تم نسخ العناوين وبيانات ${rows.length} خطأ (${branchLabel}) للصق في الميل`);
+      } else {
+        showToast("تعذر النسخ التلقائي من المتصفح");
+      }
+    }
+
+    window.markErrorDeliveredAndArchive = function (id) {
+      const err = state.errors.find((x) => x.id === id);
+      if (!err) return;
+      const user = getCurrentUser();
+      err.resolved = true;
+      err.deliveredStatus = "تم التسليم";
+      err.archived = true;
+
+      const linkedTransfer = state.transfers.find((t) => t.barcode === err.accN && !t.archived);
+      if (linkedTransfer) {
+        linkedTransfer.status = "delivered_to_sorting";
+      }
+
+      state.archivedItems.unshift({
+        kind: "خطأ (تم التسليم)",
+        ref: `${err.accN} - ${err.branch}`,
+        statusLabel: "تم التسليم",
+        reason: `تم الحل وتحويله إلى تم التسليم (${err.mistake})`,
+        by: user.fullName,
+        at: nowFormatted(),
+        rawId: err.id
+      });
+
+      addLifecycleEvent(err.accN, "ERROR_RESOLVED_DELIVERED", "تم الحل وتحويل الحالة إلى تم التسليم ونقله للأرشيف", `${err.mistake}${err.notes ? " | " + err.notes : ""}`, err.branch);
+      addAuditLog("الأخطاء", "تسجيل تم الحل وتحويله إلى تم التسليم والأرشيف", err.accN, err.branch);
+
+      saveState();
+      renderAll();
+      showToast("تم تسجيل تم الحل وتحويله إلى تم التسليم ونقله للأرشيف");
+    };
+
+    window.editErrorPrompt = function (id) {
+      const err = state.errors.find((x) => x.id === id);
+      if (!err || !canEditSameDay(err.createdAt, err.createdBy)) {
+        showToast("غير مسموح بتعديل الخطأ بعد انتهاء نفس اليوم أو لغير منشئ السجل");
+        return;
+      }
+      const notes = prompt("تعديل المطلوب / ملاحظات (notes):", err.notes || "");
+      if (notes === null) return;
+      err.notes = notes;
+      addLifecycleEvent(err.accN, "ERROR_UPDATED", "تعديل بيانات خطأ في نفس اليوم", notes, err.branch);
+      addAuditLog("الأخطاء", "تعديل بيانات خطأ في نفس اليوم", err.accN, err.branch);
+      saveState();
+      renderAll();
+      showToast("تم تعديل بيانات الخطأ");
+    };
+
+    function export6ColSheetCsv() {
+      const { rows, branchFilter } = getFilteredErrorsForSelectedBranch();
+      const headers = ["Branch", "Acc.N", "Patient Name", "Contract", "mistake", "notes"];
+      const csvLines = [
+        headers.join(","),
+        ...rows.map((r) =>
+          [r.branch, r.accN, r.patientName, r.contract, r.mistake, r.notes || ""]
+            .map((v) => `"${String(v || "").replace(/"/g, '""')}"`)
+            .join(",")
+        )
+      ];
+      const blob = new Blob(["\uFEFF" + csvLines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const suffix = branchFilter ? `branch_${formatBranch3(branchFilter)}` : "all_branches";
+      a.download = `branch_errors_6cols_${suffix}_${todayCairoStr()}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      addAuditLog("الأخطاء", "تصدير شيت أخطاء الفروع", "-", suffix);
+      saveState();
+      showToast("تم تصدير شيت الأخطاء");
+    }
+
+    function renderRelationsTable() {
+      const rows = state.relationsCases.filter((r) => !r.archived);
+      document.getElementById("relationsTableBody").innerHTML =
+        rows
+          .map((r) => `
+            <tr>
+              <td><strong>${escapeHtml(r.barcode)}</strong></td>
+              <td>${escapeHtml(r.branchName || "-")}</td>
+              <td>${escapeHtml(r.repName)}</td>
+              <td>${escapeHtml(r.notes || "-")}</td>
+              <td><span class="badge ${r.status === "received_for_sorting" ? "b-green" : "b-amber"}">${r.status === "received_for_sorting" ? "تم الاستلام / الفرز" : "معلق علاقات"}</span></td>
+              <td>${escapeHtml(r.openedAtText)}</td>
+              <td>
+                ${
+                  r.status !== "received_for_sorting"
+                    ? `<button type="button" class="btn-accent" style="padding: 4px 10px; font-size: 11px;" onclick="receiveRelationCase('${escapeHtml(r.id)}')">استلام وتسليم للفرز</button>`
+                    : `<span style="font-size: 11px; color: var(--muted);">تم التسليم</span>`
+                }
+              </td>
+            </tr>
+          `)
+          .join("") || `<tr><td colspan="7" style="text-align:center; color: var(--muted);">لا توجد تحويلات معلقة علاقات</td></tr>`;
+    }
+
+    window.receiveRelationCase = function (id) {
+      const rel = state.relationsCases.find((r) => r.id === id);
+      if (!rel) return;
+      const user = getCurrentUser();
+      rel.status = "received_for_sorting";
+      rel.receivedAtText = nowFormatted();
+      rel.receivedByName = user.fullName;
+
+      const linkedTransfer = state.transfers.find((t) => t.id === rel.transferId || t.barcode === rel.barcode);
+      if (linkedTransfer) {
+        linkedTransfer.status = "delivered_to_sorting";
+      }
+
+      addLifecycleEvent(rel.barcode, "DELIVERED_TO_SORTING", "استلام معلق العلاقات وتسليمه للفرز", `مسؤول العلاقات: ${rel.repName}`, rel.branchName);
+      addAuditLog("العلاقات", "استلام معلق علاقات وتسليمه للفرز", rel.barcode, rel.branchName);
+      saveState();
+      renderAll();
+      showToast("تم استلام التحويل وتحويله إلى الفرز");
+    };
+
+    function renderDispatchTable() {
+      const rows = scopeRows(state.dispatches, "dispatchedBy").filter((d) => !d.archived);
+      const branchSelectHtml = (currentCode, id) =>
+        `<select onchange="updateDispatchBranch('${escapeHtml(id)}', this.value)" style="padding: 4px 6px; font-size: 11px;">` +
+        BRANCHES.map((b) => `<option value="${b.code}" ${Number(b.code) === Number(currentCode) ? "selected" : ""}>${formatBranch3(b.code)} - ${escapeHtml(b.name)}</option>`).join("") +
+        `</select>`;
+
+      document.getElementById("dispatchTableBody").innerHTML =
+        rows
+          .map((d) => {
+            const editable = canEditSameDay(d.createdAt, d.dispatchedBy);
+            return `
+              <tr>
+                <td><strong>${escapeHtml(d.barcode)}</strong></td>
+                <td>${escapeHtml(d.patientName || "-")}</td>
+                <td>${escapeHtml(d.contractName || "-")}</td>
+                <td>${escapeHtml(d.originalBranchName || "-")}</td>
+                <td><strong>${escapeHtml(d.targetBranchName)}</strong></td>
+                <td>${editable ? branchSelectHtml(d.targetBranchCode, d.id) : `<span style="font-size:11px; color:var(--muted);">مغلق بعد اليوم</span>`}</td>
+                <td>${escapeHtml(d.dispatchedByName)}</td>
+                <td>${escapeHtml(d.dispatchedAtText)}</td>
+                <td><button type="button" class="btn-warning" style="padding: 4px 8px; font-size: 11px;" onclick="archiveRecord('dispatch', '${escapeHtml(d.id)}')" ${editable ? "" : "disabled"}>أرشفة</button></td>
+              </tr>
+            `;
+          })
+          .join("") || `<tr><td colspan="9" style="text-align:center; color: var(--muted);">لا توجد حركات إنزال مسجلة</td></tr>`;
+    }
+
+    window.updateDispatchBranch = function (dispatchId, newBranchCode) {
+      const d = state.dispatches.find((x) => x.id === dispatchId);
+      if (!d || !canEditSameDay(d.createdAt, d.dispatchedBy)) {
+        showToast("غير مسموح بالتعديل بعد انتهاء نفس اليوم");
+        return;
+      }
+      const b = BRANCHES.find((x) => Number(x.code) === Number(newBranchCode));
+      if (!b) return;
+      d.targetBranchCode = b.code;
+      d.targetBranchName = `${b.name} (${formatBranch3(b.code)})`;
+      addLifecycleEvent(d.barcode, "DISPATCH_UPDATED", "تعديل فرع الإنزال", `الفرع الجديد: ${d.targetBranchName}`, d.targetBranchName);
+      addAuditLog("الإنزال", "تعديل فرع إنزال التحويل", d.barcode, d.targetBranchName);
+      saveState();
+      renderAll();
+      showToast("تم تحديث فرع الإنزال");
+    };
+
+    function renderLifecycle(codeQuery) {
+      const code = (codeQuery || "").trim();
+      const box = document.getElementById("lifecycleResultBox");
+      if (!code) {
+        box.innerHTML = `<p style="font-size: 12px; color: var(--muted); margin-top: 8px;">أدخل رقم كود لعرض تسلسل تاريخ حياته.</p>`;
+        return;
+      }
+
+      const tr = state.transfers.find((t) => t.barcode === code && !t.archived);
+      const events = state.lifecycle.filter((ev) => ev.barcode === code);
+
+      const summaryHtml = tr
+        ? `<div class="parsed-box">
+             <div><strong>الكود:</strong> ${escapeHtml(tr.barcode)}</div>
+             <div><strong>الفرع:</strong> ${escapeHtml(tr.branchName)}</div>
+             <div><strong>الحالة الحالية:</strong> ${escapeHtml((STATUS_LABELS[tr.status] || { text: tr.status }).text)}</div>
+             <div><strong>السنة / الشهر:</strong> ${escapeHtml(tr.year)} / ${escapeHtml(tr.month)}</div>
+           </div>`
+        : `<p style="font-size: 12px; color: var(--warning); margin-top: 8px;">لا يوجد سجل استلام نشط لهذا الكود أو أنه سُجل كخطأ/إنزال/مؤرشف.</p>`;
+
+      const timelineHtml = events.length
+        ? `<div class="timeline">` +
+          events
+            .map(
+              (ev) => `
+                <div class="tl-item">
+                  <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                    <strong>${escapeHtml(ev.title)}</strong>
+                    <span style="font-size:11px; color:var(--muted);">${escapeHtml(ev.at)} | بواسطة: ${escapeHtml(ev.actorName)}</span>
+                  </div>
+                  ${ev.details ? `<div style="font-size:12px; margin-top:4px;">${escapeHtml(ev.details)}</div>` : ""}
+                </div>
+              `
+            )
+            .join("") +
+          `</div>`
+        : `<p style="font-size: 12px; color: var(--muted); margin-top: 8px;">لا توجد أحداث مسجلة لهذا الكود.</p>`;
+
+      box.innerHTML = summaryHtml + timelineHtml;
+    }
+
+    function getFilteredReportData(reportKey) {
+      if (reportKey === "r_barcode") {
+        const rows = scopeRows(state.transfers, "receivedBy").filter((t) => !t.archived && isWithinReportPeriod(t.createdAt));
+        return {
+          title: "1) تقرير حالة كل باركود",
+          headers: ["الكود", "الفرع", "السنة", "الشهر", "الحالة", "المراجع", "التاريخ والوقت"],
+          rows: rows.map((t) => [
+            t.barcode,
+            t.branchName || "-",
+            t.year,
+            t.month,
+            (STATUS_LABELS[t.status] || { text: t.status }).text,
+            t.receivedByName,
+            t.createdAtText
+          ]),
+          rawItems: rows
+        };
+      }
+
+      if (reportKey === "r_errors") {
+        const activeErrs = scopeRows(state.errors, "createdBy").filter((e) => !e.archived && isWithinReportPeriod(e.createdAt));
+        const counts = {};
+        activeErrs.forEach((e) => {
+          counts[e.branch] = (counts[e.branch] || 0) + 1;
+        });
+        const ranked = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+        return {
+          title: "2) تقرير أخطاء الفروع وتحليل الأداء",
+          headers: ["الترتيب", "الفرع", "عدد الأخطاء"],
+          rows: ranked.map(([br, cnt], idx) => [String(idx + 1), br, String(cnt)]),
+          rawItems: ranked
+        };
+      }
+
+      if (reportKey === "r_relations") {
+        const rows = state.relationsCases.filter((r) => !r.archived && isWithinReportPeriod(r.createdAt));
+        return {
+          title: "3) تقرير تحويلات العلاقات العامة",
+          headers: ["الكود", "الفرع", "مسؤول العلاقات", "الشروط / الملاحظات", "الحالة", "وقت الفتح", "وقت الاستلام للفرز"],
+          rows: rows.map((r) => [
+            r.barcode,
+            r.branchName || "-",
+            r.repName,
+            r.notes || "-",
+            r.status === "received_for_sorting" ? "تم الاستلام / الفرز" : "معلق علاقات",
+            r.openedAtText,
+            r.receivedAtText || "-"
+          ]),
+          rawItems: rows
+        };
+      }
+
+      const rows = scopeRows(state.exceptions, "approvedBy").filter((x) => !x.archived && isWithinReportPeriod(x.createdAt));
+      return {
+        title: "4) تقرير الاستثناءات والمسؤولين",
+        headers: ["الكود", "الفرع", "مانح الاستثناء", "المسؤول داخل الشركة", "الشروط / الملاحظات", "المراجع", "التاريخ"],
+        rows: rows.map((x) => [
+          x.barcode,
+          x.branchName || "-",
+          x.grantedBy,
+          x.internalResp,
+          x.notes || "-",
+          x.approvedByName,
+          x.approvedAtText
+        ]),
+        rawItems: rows
+      };
+    }
+
+    function renderReports() {
+      const summaryEl = document.getElementById("reportPeriodSummary");
+      if (summaryEl) {
+        summaryEl.textContent = getPeriodLabelText();
+      }
+
+      const box = document.getElementById("reportOutputBox");
+      if (activeReportTab === "r_barcode") {
+        const data = getFilteredReportData("r_barcode");
+        box.innerHTML = `
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>الكود</th><th>الفرع</th><th>السنة / الشهر</th><th>الحالة</th><th>المراجع</th><th>التاريخ</th><th>تاريخ الحياة</th></tr></thead>
+              <tbody>
+                ${
+                  data.rawItems
+                    .map((t) => {
+                      const st = STATUS_LABELS[t.status] || { text: t.status, cls: "b-gray" };
+                      return `<tr>
+                        <td><strong>${escapeHtml(t.barcode)}</strong></td>
+                        <td>${escapeHtml(t.branchName || "-")}</td>
+                        <td>${escapeHtml(t.year)} / ${escapeHtml(t.month)}</td>
+                        <td><span class="badge ${st.cls}">${escapeHtml(st.text)}</span></td>
+                        <td>${escapeHtml(t.receivedByName)}</td>
+                        <td>${escapeHtml(t.createdAtText)}</td>
+                        <td><button type="button" class="btn-light" style="padding:3px 8px; font-size:11px;" onclick="openBarcodeTimeline('${escapeHtml(t.barcode)}')">عرض التسلسل</button></td>
+                      </tr>`;
+                    })
+                    .join("") || `<tr><td colspan="7" style="text-align:center;">لا توجد بيانات في الفترة المحددة</td></tr>`
+                }
+              </tbody>
+            </table>
+          </div>`;
+      } else if (activeReportTab === "r_errors") {
+        const data = getFilteredReportData("r_errors");
+        box.innerHTML = `
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>الترتيب</th><th>الفرع</th><th>عدد الأخطاء</th></tr></thead>
+              <tbody>
+                ${
+                  data.rawItems
+                    .map(([br, cnt], idx) => `<tr><td>${idx + 1}</td><td>${escapeHtml(br)}</td><td><span class="badge b-red">${cnt}</span></td></tr>`)
+                    .join("") || `<tr><td colspan="3" style="text-align:center;">لا توجد أخطاء في الفترة المحددة</td></tr>`
+                }
+              </tbody>
+            </table>
+          </div>`;
+      } else if (activeReportTab === "r_relations") {
+        const data = getFilteredReportData("r_relations");
+        box.innerHTML = `
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>الكود</th><th>الفرع</th><th>مسؤول العلاقات</th><th>الشروط / الملاحظات</th><th>الحالة</th><th>وقت الفتح</th><th>وقت الاستلام للفرز</th></tr></thead>
+              <tbody>
+                ${
+                  data.rawItems
+                    .map((r) => `<tr><td>${escapeHtml(r.barcode)}</td><td>${escapeHtml(r.branchName || "-")}</td><td>${escapeHtml(r.repName)}</td><td>${escapeHtml(r.notes || "-")}</td><td>${escapeHtml(r.status === "received_for_sorting" ? "تم الاستلام / الفرز" : "معلق علاقات")}</td><td>${escapeHtml(r.openedAtText)}</td><td>${escapeHtml(r.receivedAtText || "-")}</td></tr>`)
+                    .join("") || `<tr><td colspan="7" style="text-align:center;">لا توجد حالات علاقات في الفترة المحددة</td></tr>`
+                }
+              </tbody>
+            </table>
+          </div>`;
+      } else if (activeReportTab === "r_exceptions") {
+        const data = getFilteredReportData("r_exceptions");
+        box.innerHTML = `
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>الكود</th><th>الفرع</th><th>مانح الاستثناء</th><th>المسؤول داخل الشركة</th><th>الشروط / الملاحظات</th><th>المراجع</th><th>التاريخ</th></tr></thead>
+              <tbody>
+                ${
+                  data.rawItems
+                    .map((x) => `<tr><td>${escapeHtml(x.barcode)}</td><td>${escapeHtml(x.branchName || "-")}</td><td>${escapeHtml(x.grantedBy)}</td><td>${escapeHtml(x.internalResp)}</td><td>${escapeHtml(x.notes || "-")}</td><td>${escapeHtml(x.approvedByName)}</td><td>${escapeHtml(x.approvedAtText)}</td></tr>`)
+                    .join("") || `<tr><td colspan="7" style="text-align:center;">لا توجد استثناءات في الفترة المحددة</td></tr>`
+                }
+              </tbody>
+            </table>
+          </div>`;
+      }
+    }
+
+    function buildPeriodSuffixForFile() {
+      const { fromVal, toVal } = getReportDateRange();
+      if (fromVal && toVal) return `${fromVal}_to_${toVal}`;
+      if (fromVal) return `from_${fromVal}`;
+      if (toVal) return `to_${toVal}`;
+      return `all_${todayCairoStr()}`;
+    }
+
+    function downloadFileBlob(filename, content, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function formatCsvRow(arr) {
+      return arr.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",");
+    }
+
+    function exportCurrentReportCsv() {
+      const data = getFilteredReportData(activeReportTab);
+      const periodText = getPeriodLabelText();
+      const lines = [
+        formatCsvRow([data.title, periodText]),
+        formatCsvRow(data.headers),
+        ...data.rows.map((r) => formatCsvRow(r))
+      ];
+      downloadFileBlob(`${activeReportTab}_${buildPeriodSuffixForFile()}.csv`, "\uFEFF" + lines.join("\n"), "text/csv;charset=utf-8;");
+      addAuditLog("التقارير", `تصدير ${data.title} CSV`, "-", periodText);
+      saveState();
+      showToast("تم تصدير التقرير بصيغة CSV");
+    }
+
+    function exportAllReportsCsv() {
+      const keys = ["r_barcode", "r_errors", "r_relations", "r_exceptions"];
+      const periodText = getPeriodLabelText();
+      const lines = [formatCsvRow(["ملف التقارير الأربعة", periodText])];
+
+      keys.forEach((k) => {
+        const d = getFilteredReportData(k);
+        lines.push("");
+        lines.push(formatCsvRow([d.title]));
+        lines.push(formatCsvRow(d.headers));
+        if (d.rows.length) {
+          d.rows.forEach((r) => lines.push(formatCsvRow(r)));
+        } else {
+          lines.push(formatCsvRow(["لا توجد بيانات في الفترة المحددة"]));
+        }
+      });
+
+      downloadFileBlob(`all_reports_${buildPeriodSuffixForFile()}.csv`, "\uFEFF" + lines.join("\n"), "text/csv;charset=utf-8;");
+      addAuditLog("التقارير", "تصدير جميع التقارير الأربعة CSV", "-", periodText);
+      saveState();
+      showToast("تم تصدير جميع التقارير بصيغة CSV");
+    }
+
+    function buildExcelHtmlTable(datasetList) {
+      const periodText = escapeHtml(getPeriodLabelText());
+      const sectionsHtml = datasetList
+        .map((d) => {
+          const ths = d.headers.map((h) => `<th style="background:#0f4c81;color:#ffffff;border:1px solid #cbd5e1;padding:8px;">${escapeHtml(h)}</th>`).join("");
+          const trs = d.rows.length
+            ? d.rows
+                .map(
+                  (row) =>
+                    `<tr>${row.map((cell) => `<td style="border:1px solid #cbd5e1;padding:7px;text-align:right;">${escapeHtml(cell)}</td>`).join("")}</tr>`
+                )
+                .join("")
+            : `<tr><td colspan="${d.headers.length}" style="border:1px solid #cbd5e1;padding:8px;text-align:center;">لا توجد بيانات في الفترة المحددة</td></tr>`;
+
+          return `
+            <h3 style="margin:18px 0 8px;color:#0f4c81;font-family:Cairo,Tahoma,sans-serif;">${escapeHtml(d.title)}</h3>
+            <table style="border-collapse:collapse;width:100%;font-family:Cairo,Tahoma,sans-serif;font-size:12px;">
+              <thead><tr>${ths}</tr></thead>
+              <tbody>${trs}</tbody>
+            </table>
+          `;
+        })
+        .join("");
+
+      return `
+        <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40" dir="rtl" lang="ar">
+        <head>
+          <meta http-equiv="content-type" content="text/html; charset=UTF-8" />
+        </head>
+        <body dir="rtl">
+          <h2 style="color:#0f4c81;font-family:Cairo,Tahoma,sans-serif;">${escapeHtml(state.ui.appTitle)}</h2>
+          <p style="font-weight:bold;font-family:Cairo,Tahoma,sans-serif;">${periodText}</p>
+          ${sectionsHtml}
+        </body>
+        </html>
+      `;
+    }
+
+    function exportCurrentReportExcel() {
+      const data = getFilteredReportData(activeReportTab);
+      const html = buildExcelHtmlTable([data]);
+      downloadFileBlob(`${activeReportTab}_${buildPeriodSuffixForFile()}.xls`, "\uFEFF" + html, "application/vnd.ms-excel;charset=utf-8;");
+      addAuditLog("التقارير", `تصدير ${data.title} Excel`, "-", getPeriodLabelText());
+      saveState();
+      showToast("تم تصدير التقرير بصيغة Excel (.xls)");
+    }
+
+    function exportAllReportsExcel() {
+      const datasets = ["r_barcode", "r_errors", "r_relations", "r_exceptions"].map((k) => getFilteredReportData(k));
+      const html = buildExcelHtmlTable(datasets);
+      downloadFileBlob(`all_reports_${buildPeriodSuffixForFile()}.xls`, "\uFEFF" + html, "application/vnd.ms-excel;charset=utf-8;");
+      addAuditLog("التقارير", "تصدير جميع التقارير الأربعة Excel", "-", getPeriodLabelText());
+      saveState();
+      showToast("تم تصدير جميع التقارير بصيغة Excel (.xls)");
+    }
+
+    function openPdfPrintView(datasetList, docTitle) {
+      const periodText = escapeHtml(getPeriodLabelText());
+      const sectionsHtml = datasetList
+        .map((d) => {
+          const ths = d.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join("");
+          const trs = d.rows.length
+            ? d.rows
+                .map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`)
+                .join("")
+            : `<tr><td colspan="${d.headers.length}" style="text-align:center;color:#64748b;">لا توجد بيانات في الفترة المحددة</td></tr>`;
+
+          return `
+            <div class="report-block">
+              <h3>${escapeHtml(d.title)} <span class="count-badge">(${d.rows.length} سجل)</span></h3>
+              <table>
+                <thead><tr>${ths}</tr></thead>
+                <tbody>${trs}</tbody>
+              </table>
+            </div>
+          `;
+        })
+        .join("");
+
+      const printWindow = window.open("", "_blank", "width=980,height=720");
+      if (!printWindow) {
+        showToast("يرجى السماح بالنوافذ المنبثقة (Pop-ups) لتصدير PDF");
+        return;
+      }
+
+      printWindow.document.open();
+      printWindow.document.write(`
+        <!DOCTYPE html>
+        <html lang="ar" dir="rtl">
+        <head>
+          <meta charset="UTF-8" />
+          <title>${escapeHtml(docTitle)}</title>
+          <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+          <style>
+            * { box-sizing: border-box; font-family: 'Cairo', sans-serif; }
+            body { margin: 24px; color: #0f172a; background: #fff; direction: rtl; }
+            .header { border-bottom: 3px solid #0f4c81; padding-bottom: 12px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+            .header h1 { font-size: 20px; color: #0f4c81; margin: 0; }
+            .meta { font-size: 13px; color: #334155; font-weight: 700; }
+            .report-block { margin-bottom: 24px; page-break-inside: avoid; }
+            .report-block h3 { font-size: 15px; color: #0f4c81; margin-bottom: 8px; }
+            .count-badge { font-size: 12px; color: #64748b; font-weight: 600; }
+            table { width: 100%; border-collapse: collapse; font-size: 12px; }
+            th, td { border: 1px solid #cbd5e1; padding: 7px 9px; text-align: right; }
+            th { background: #f1f5f9; font-weight: 800; color: #0f172a; }
+            .print-actions { margin-bottom: 16px; display: flex; gap: 10px; }
+            .print-btn { background: #0f4c81; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; font-weight: 700; cursor: pointer; }
+            @media print {
+              .print-actions { display: none; }
+              body { margin: 10px; }
+            }
+          </style>
+        </head>
+        <body>
+          <div class="print-actions">
+            <button class="print-btn" onclick="window.print()">حفظ كـ PDF / طباعة</button>
+          </div>
+          <div class="header">
+            <div>
+              <h1>${escapeHtml(state.ui.appTitle)} — ${escapeHtml(docTitle)}</h1>
+              <div class="meta">${escapeHtml(state.ui.companyName)}</div>
+            </div>
+            <div class="meta">
+              <div>${periodText}</div>
+              <div>تاريخ الإصدار: ${escapeHtml(nowFormatted())}</div>
+            </div>
+          </div>
+          ${sectionsHtml}
+        </body>
+        </html>
+      `);
+      printWindow.document.close();
+      setTimeout(() => {
+        try {
+          printWindow.focus();
+          printWindow.print();
+        } catch {}
+      }, 300);
+
+      addAuditLog("التقارير", `تصدير/طباعة ${docTitle} PDF`, "-", getPeriodLabelText());
+      saveState();
+    }
+
+    function exportCurrentReportPdf() {
+      const data = getFilteredReportData(activeReportTab);
+      openPdfPrintView([data], data.title);
+    }
+
+    function exportAllReportsPdf() {
+      const datasets = ["r_barcode", "r_errors", "r_relations", "r_exceptions"].map((k) => getFilteredReportData(k));
+      openPdfPrintView(datasets, "جميع التقارير الأربعة");
+    }
+
+    window.openBarcodeTimeline = function (barcode) {
+      document.getElementById("lifecycleSearchInput").value = barcode;
+      renderLifecycle(barcode);
+      document.getElementById("lifecycleResultBox").scrollIntoView({ behavior: "smooth" });
+    };
+
+    function renderAdminPanels() {
+      if (!hasPerm("screen.admin_panel")) return;
+
+      document.getElementById("cfgAppTitle").value = state.ui.appTitle;
+      document.getElementById("cfgCompanyName").value = state.ui.companyName;
+      document.getElementById("cfgPrimaryColor").value = state.ui.primaryColor;
+      document.getElementById("cfgBannerActive").value = String(Boolean(state.ui.bannerActive));
+      document.getElementById("cfgBannerText").value = state.ui.bannerText || "";
+
+      document.getElementById("navConfigTableBody").innerHTML = state.ui.nav
+        .map(
+          (n, idx) => `
+            <tr>
+              <td>${escapeHtml(n.key)}</td>
+              <td><input type="text" id="navLabel_${idx}" value="${escapeHtml(n.label)}" style="padding:5px 8px;" /></td>
+              <td>
+                <select id="navVis_${idx}" style="padding:5px 8px;">
+                  <option value="true" ${n.visible ? "selected" : ""}>ظاهر</option>
+                  <option value="false" ${!n.visible ? "selected" : ""}>مخفي</option>
+                </select>
+              </td>
+              <td><button type="button" class="btn-primary" style="padding:4px 10px; font-size:11px;" onclick="saveNavRow(${idx})">حفظ</button></td>
+            </tr>
+          `
+        )
+        .join("");
+
+      document.getElementById("usersTableBody").innerHTML = state.users
+        .map((u) => {
+          const userPerms = Array.isArray(u.permissions) ? u.permissions : [];
+          const permCount = userPerms.includes("*") ? ALL_PERMS.length : ALL_PERMS.filter((p) => userPerms.includes(p.key)).length;
+          return `
+            <tr>
+              <td><strong>${escapeHtml(u.fullName)}</strong></td>
+              <td>${escapeHtml(ROLE_LABELS[u.role] || u.role)}</td>
+              <td><span class="badge ${u.active ? "b-green" : "b-red"}">${u.active ? "نشط" : "معطل"}</span></td>
+              <td>
+                <span class="badge b-blue">${permCount} / ${ALL_PERMS.length}</span>
+                <span class="badge ${u.dataScope === "own" ? "b-amber" : "b-gray"}" style="margin-right:4px;">${u.dataScope === "own" ? "بياناته فقط" : "كل البيانات"}</span>
+              </td>
+              <td><button type="button" class="btn-primary" style="padding:4px 10px; font-size:11px;" onclick="openUserPermsModal('${escapeHtml(u.id)}')">تعديل الصلاحيات</button></td>
+              <td><button type="button" class="btn-light" style="padding:4px 10px; font-size:11px;" onclick="toggleUserActive('${escapeHtml(u.id)}')">${u.active ? "تعطيل" : "تفعيل"}</button></td>
+            </tr>
+          `;
+        })
+        .join("");
+
+      const monSel = document.getElementById("monitorUserFilter");
+      const prevMon = monSel.value;
+      monSel.innerHTML = `<option value="">كل المستخدمين</option>` + state.users.map((u) => `<option value="${escapeHtml(u.id)}">${escapeHtml(u.fullName)}</option>`).join("");
+      if (prevMon) monSel.value = prevMon;
+
+      const codeFilter = (document.getElementById("monitorCodeFilter").value || "").trim().toLowerCase();
+      const logs = state.auditLogs.filter(
+        (l) => (!monSel.value || l.actorId === monSel.value) && (!codeFilter || (l.barcode || "").toLowerCase().includes(codeFilter))
+      );
+
+      document.getElementById("monitorTableBody").innerHTML =
+        logs
+          .slice(0, 100)
+          .map(
+            (l) => `
+              <tr>
+                <td>${escapeHtml(l.at)}</td>
+                <td><strong>${escapeHtml(l.actorName)}</strong></td>
+                <td>${escapeHtml(l.actorRole)}</td>
+                <td>${escapeHtml(l.screen)}</td>
+                <td>${escapeHtml(l.actionTitle)}</td>
+                <td>${escapeHtml(l.barcode)}</td>
+                <td>${escapeHtml(l.branchName)}</td>
+              </tr>
+            `
+          )
+          .join("") || `<tr><td colspan="7" style="text-align:center; color: var(--muted);">لا توجد حركات مسجلة</td></tr>`;
+
+      document.getElementById("archiveTableBody").innerHTML =
+        state.archivedItems
+          .map(
+            (a, idx) => `
+              <tr>
+                <td>${escapeHtml(a.kind)}</td>
+                <td><strong>${escapeHtml(a.ref)}</strong></td>
+                <td>${escapeHtml(a.reason)}</td>
+                <td>${escapeHtml(a.by)}</td>
+                <td>${escapeHtml(a.at)}</td>
+                <td><div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;"><button type="button" class="btn-accent" style="padding:4px 8px;font-size:11px;" onclick="restoreArchived(${idx})">إخراج من الأرشيف</button><button type="button" class="btn-danger" style="padding:4px 8px;font-size:11px;" onclick="deleteArchived(${idx})">حذف</button></div></td>
+              </tr>
+            `
+          )
+          .join("") || `<tr><td colspan="6" style="text-align:center; color: var(--muted);">الأرشيف فارغ</td></tr>`;
+    }
+
+    let permsModalUserId = null;
+
+    function canManagePermissions() {
+      return hasPerm("admin.permissions") || hasPerm("screen.admin_panel");
+    }
+
+    function activeAdminCount() {
+      return state.users.filter(
+        (u) => u.active && u.role === "admin" && (Array.isArray(u.permissions) && (u.permissions.includes("*") || u.permissions.includes("admin.users")))
+      ).length;
+    }
+
+    window.openUserPermsModal = function (userId) {
+      if (!canManagePermissions()) {
+        showToast("ليس لديك صلاحية تعديل الصلاحيات");
+        return;
+      }
+      const u = state.users.find((x) => x.id === userId);
+      if (!u) return;
+      permsModalUserId = userId;
+      const current = Array.isArray(u.permissions) ? u.permissions : [];
+      const isAll = current.includes("*");
+      document.getElementById("permsModalUser").textContent = u.fullName;
+      const scopeHtml = `
+        <div class="sub-panel open" style="margin-top:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+            <strong>نطاق البيانات</strong>
+          </div>
+          <div class="grid-2">
+            <label style="display:flex; gap:8px; align-items:center; font-weight:600; color:var(--text); font-size:12px; margin:0;">
+              <input type="radio" name="permDataScope" value="all" ${u.dataScope === "own" ? "" : "checked"} />
+              كل البيانات
+            </label>
+            <label style="display:flex; gap:8px; align-items:center; font-weight:600; color:var(--text); font-size:12px; margin:0;">
+              <input type="radio" name="permDataScope" value="own" ${u.dataScope === "own" ? "checked" : ""} />
+              بياناته فقط (اللي هو سجله)
+            </label>
+          </div>
+        </div>`;
+      document.getElementById("permsModalBody").innerHTML = scopeHtml + PERM_GROUPS.map(
+        (g, gi) => `
+        <div class="sub-panel open" style="margin-top:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+            <strong>${escapeHtml(g.group)}</strong>
+            <span style="display:flex; gap:6px;">
+              <button type="button" class="btn-light" style="padding:3px 8px; font-size:11px;" onclick="togglePermGroup(${gi}, true)">تحديد الكل</button>
+              <button type="button" class="btn-light" style="padding:3px 8px; font-size:11px;" onclick="togglePermGroup(${gi}, false)">مسح</button>
+            </span>
+          </div>
+          <div class="grid-2" data-perm-group="${gi}">
+            ${g.perms
+              .map(
+                (p) => `<label style="display:flex; gap:8px; align-items:center; font-weight:600; color:var(--text); font-size:12px; margin:0;">
+                  <input type="checkbox" class="perm-box" data-perm-key="${escapeHtml(p.key)}" ${isAll || current.includes(p.key) ? "checked" : ""} />
+                  ${escapeHtml(p.label)}
+                </label>`
+              )
+              .join("")}
+          </div>
+        </div>`
+      ).join("");
+      document.getElementById("permsModal").classList.add("open");
+    };
+
+    window.togglePermGroup = function (groupIndex, value) {
+      const wrap = document.querySelector(`#permsModalBody [data-perm-group="${groupIndex}"]`);
+      if (!wrap) return;
+      wrap.querySelectorAll("input.perm-box").forEach((cb) => {
+        cb.checked = !!value;
+      });
+    };
+
+    window.closePermsModal = function () {
+      document.getElementById("permsModal").classList.remove("open");
+      permsModalUserId = null;
+    };
+
+    window.saveUserPermsModal = function () {
+      if (!canManagePermissions()) {
+        showToast("ليس لديك صلاحية تعديل الصلاحيات");
+        return;
+      }
+      const u = state.users.find((x) => x.id === permsModalUserId);
+      if (!u) return;
+      const perms = Array.from(document.querySelectorAll("#permsModalBody input.perm-box"))
+        .filter((cb) => cb.checked)
+        .map((cb) => cb.dataset.permKey);
+      const keepsAdmin = perms.includes("admin.users");
+      if (u.active && u.role === "admin" && !keepsAdmin && activeAdminCount() <= 1) {
+        showToast("لا يمكن إزالة صلاحية إدارة المستخدمين من آخر أدمن نشط");
+        return;
+      }
+      const scopeEl = document.querySelector('#permsModalBody input[name="permDataScope"]:checked');
+      u.dataScope = scopeEl ? scopeEl.value : (u.dataScope || "all");
+      u.permissions = perms;
+      if (state.currentUser && state.currentUser.id === u.id) {
+        state.currentUser.permissions = [...perms];
+        state.currentUser.dataScope = u.dataScope;
+      }
+      addAuditLog("الإدارة", `تحديث صلاحيات المستخدم (${u.fullName})`, "-", perms.join(", ") + ` | النطاق: ${u.dataScope === "own" ? "بياناته فقط" : "كل البيانات"}`);
+      saveState();
+      renderAll();
+      closePermsModal();
+      showToast(`تم حفظ ${perms.length} صلاحية لـ ${u.fullName}`);
+    };
+
+    window.saveUserPermissions = function (userId) {
+      window.openUserPermsModal(userId);
+    };
+
+    window.saveNavRow = function (idx) {
+      if (!hasPerm("screen.admin_panel")) return;
+      const row = state.ui.nav[idx];
+      if (!row) return;
+      row.label = document.getElementById(`navLabel_${idx}`).value.trim() || row.label;
+      row.visible = document.getElementById(`navVis_${idx}`).value === "true";
+      saveState();
+      renderAll();
+      showToast("تم تحديث إعدادات القائمة");
+    };
+
+    window.toggleUserActive = function (userId) {
+      if (!requirePerm("admin.users", "ليس لديك صلاحية إدارة المستخدمين")) return;
+      const u = state.users.find((x) => x.id === userId);
+      if (!u) return;
+      if (u.active && u.role === "admin" && activeAdminCount() <= 1) {
+        showToast("لا يمكن تعطيل آخر أدمن نشط");
+        return;
+      }
+      u.active = !u.active;
+      if (state.currentUser && state.currentUser.id === u.id) {
+        state.currentUser.active = u.active;
+      }
+      addAuditLog("الإدارة", u.active ? "تفعيل مستخدم" : "تعطيل مستخدم", "-", u.fullName);
+      saveState();
+      renderAll();
+    };
+
+    window.restoreArchived = function (idx) {
+      if (!hasPerm("archive.restore") && !hasPerm("screen.admin_panel")) { showToast("ليست لديك صلاحية إخراج التحويل من الأرشيف"); return; }
+      const entry = state.archivedItems[idx]; if (!entry) return;
+      const reason = prompt("اكتب سبب إخراج السجل من الأرشيف:");
+      if (reason === null) return;
+      if (!reason.trim()) { showToast("يجب كتابة سبب إخراج السجل من الأرشيف"); return; }
+      if (entry.kind === "تحويل") { const item=state.transfers.find(x=>x.id===entry.rawId); if(item)item.archived=false; }
+      else if (entry.kind.startsWith("خطأ")) { const item=state.errors.find(x=>x.id===entry.rawId); if(item)item.archived=false; }
+      else if (entry.kind === "إنزال فرع") { const item=state.dispatches.find(x=>x.id===entry.rawId); if(item)item.archived=false; }
+      state.archivedItems.splice(idx,1);
+      addAuditLog("الأرشيف","إخراج سجل من الأرشيف - السبب: "+reason,entry.ref,"-"); saveState(); renderAll(); showToast("تم إخراج السجل من الأرشيف");
+    };
+
+    window.deleteArchived = function (idx) {
+      if (!hasPerm("archive.delete") && !hasPerm("screen.admin_panel")) { showToast("الحذف من الأرشيف متاح لمدير النظام أو صاحب الصلاحية فقط"); return; }
+      const entry=state.archivedItems[idx]; if(!entry)return;
+      const reason=prompt("اكتب سبب حذف السجل من الأرشيف:");
+      if(reason===null)return;
+      if(!reason.trim()){showToast("يجب كتابة سبب الحذف");return;}
+      if(prompt(`اكتب كلمة حذف لتأكيد حذف ${entry.ref}:`)!=="حذف"){showToast("لم يتم تأكيد الحذف");return;}
+      if(entry.kind==="تحويل") state.transfers=state.transfers.filter(x=>x.id!==entry.rawId);
+      else if(entry.kind.startsWith("خطأ")) state.errors=state.errors.filter(x=>x.id!==entry.rawId);
+      else if(entry.kind==="إنزال فرع") state.dispatches=state.dispatches.filter(x=>x.id!==entry.rawId);
+      state.archivedItems.splice(idx,1);
+      addAuditLog("الأرشيف","حذف سجل من الأرشيف - السبب: "+reason,entry.ref,"-"); saveState(); renderAll(); showToast("تم حذف السجل من الأرشيف");
+    };
+
+
+    function syncBranchLookupFields(){
+      const isBranch=document.getElementById("lookupTypeSelect").value==="branch";
+      document.getElementById("branchCodeField").style.display=isBranch?"flex":"none";
+      document.getElementById("lookupValueInput").placeholder=isBranch?"اكتب اسم الفرع...":"اكتب الاسم أو نوع الخطأ...";
+      document.querySelectorAll(".lookup-template-link").forEach(a => a.style.display = a.dataset.templateType === document.getElementById("lookupImportType").value ? "inline-flex" : "none");
+    }
+    function normalizeHeader(v){return String(v||"").trim().toLowerCase().replace(/\s+/g,"_");}
+    async function importLookupExcel(){
+      if(typeof XLSX==="undefined"){showToast("تعذر تشغيل قارئ Excel. تحقق من الاتصال ثم أعد المحاولة");return;}
+      const file=document.getElementById("lookupExcelFile").files[0], type=document.getElementById("lookupImportType").value;
+      if(!file){showToast("اختر ملف Excel أولًا");return;}
+      try{
+        const wb=XLSX.read(await file.arrayBuffer(),{type:"array"});
+        const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:""});
+        if(!rows.length){showToast("ملف Excel لا يحتوي على بيانات");return;}
+        let added=0,rejected=[];
+        for(let i=0;i<rows.length;i++){
+          const raw=rows[i], n={}; Object.keys(raw).forEach(k=>n[normalizeHeader(k)]=String(raw[k]).trim());
+          if(type==="branch"){
+            const code=n['كود_الفرع']||n['branch_code']||n['code'], name=n['اسم_الفرع']||n['branch_name']||n['name'];
+            if(!/^[1-9]\d{0,2}$/.test(code)||!name){rejected.push(i+2);continue;}
+            if(BRANCHES.some(b=>String(b.code)===code)){rejected.push(i+2);continue;}
+            BRANCHES.push({code,name}); added++;
+          } else {
+            const value=n['القيمة']||n['value']||n['الاسم']||n['name']||n['الخطأ']||n['mistake'];
+            const map={mistake:state.lookups.mistakes,relations_rep:state.lookups.relationsReps,contract:state.lookups.contracts,authority:state.lookups.authorities};
+            const arr=map[type]; if(!value||arr.includes(value)){rejected.push(i+2);continue;} arr.push(value);added++;
+          }
+        }
+        state.branches=BRANCHES; addAuditLog("الإدارة",`استيراد Excel: ${added} سجل`,"-",file.name); saveState(); populateSelects(); renderAll();
+        showToast(`تمت إضافة ${added} سجل${rejected.length?`، ورفض الصفوف: ${rejected.slice(0,12).join(", ")}`:""}`);
+      }catch(e){showToast("تعذر قراءة ملف Excel. استخدم النموذج المخصص دون تغيير أسماء الأعمدة");}
+    }
+
+
+    let cleanupSelection = [];
+    let cleanupExported = false;
+    let selectedRestoreBackup = null;
+
+    function getStateBytes() { return new Blob([JSON.stringify(state)]).size; }
+    function humanBytes(bytes) {
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024*1024) return `${(bytes/1024).toFixed(1)} KB`;
+      return `${(bytes/1024/1024).toFixed(2)} MB`;
+    }
+    async function updateStorageDashboard() {
+      const used=getStateBytes(); let quota=5*1024*1024;
+      try { if(navigator.storage?.estimate){const est=await navigator.storage.estimate(); if(est.quota) quota=est.quota;} } catch(e){}
+      const remaining=Math.max(0,quota-used), pct=Math.min(100,(used/quota)*100);
+      const total=(state.transfers?.length||0)+(state.errors?.length||0)+(state.relationsCases?.length||0)+(state.dispatches?.length||0)+(state.lifecycle?.length||0)+(state.auditLog?.length||0)+(state.archivedItems?.length||0);
+      const set=(id,val)=>{const el=document.getElementById(id);if(el)el.textContent=val;};
+      set("storageUsedText",humanBytes(used)); set("storageRemainingText",humanBytes(remaining)); set("storagePercentText",pct.toFixed(2)+"%"); set("storageRecordsText",String(total));
+      const bar=document.getElementById("storageProgressBar"); if(bar){bar.style.width=pct+"%";bar.style.background=pct>=85?"#dc2626":pct>=70?"#f59e0b":"#16a34a";}
+    }
+    function downloadFullBackup() {
+      const payload={app:"TransferManagement",version:1,createdAt:new Date().toISOString(),state};
+      downloadFileBlob(`transfer_system_full_backup_${todayCairoStr()}.json`,JSON.stringify(payload,null,2),"application/json;charset=utf-8");
+      addAuditLog("النسخ الاحتياطي","تحميل نسخة احتياطية كاملة","-","-"); saveState(); showToast("تم تحميل النسخة الاحتياطية الكاملة");
+    }
+    async function chooseRestoreBackup(file) {
+      selectedRestoreBackup=null; const info=document.getElementById("backupFileInfo");
+      if(!file){if(info)info.textContent="لم يتم اختيار ملف استرداد.";return;}
+      try { const data=JSON.parse(await file.text()); if(data?.app!=="TransferManagement"||!data?.state||!Array.isArray(data.state.transfers)||!Array.isArray(data.state.users)) throw new Error(); selectedRestoreBackup=data; if(info)info.textContent=`تم اختيار: ${file.name} - تاريخ النسخة: ${data.createdAt||"غير مسجل"}`; }
+      catch(e){if(info)info.textContent="الملف غير صالح أو ليس نسخة احتياطية من البرنامج.";showToast("ملف النسخة الاحتياطية غير صالح");}
+    }
+    function restoreFullBackup() {
+      if(!selectedRestoreBackup){showToast("اختر ملف نسخة احتياطية صالح أولًا");return;}
+      if(prompt("اكتب كلمة استرداد لتأكيد استبدال جميع البيانات الحالية:")!=="استرداد"){showToast("تم إلغاء الاسترداد");return;}
+      state=selectedRestoreBackup.state; BRANCHES=Array.isArray(state.branches)&&state.branches.length?state.branches:BRANCHES; saveState(); populateSelects(); renderAll(); updateStorageDashboard(); showToast("تم استرداد النسخة الاحتياطية بنجاح");
+    }
+    function previewCleanup() {
+      const from=document.getElementById("cleanupFrom").value,to=document.getElementById("cleanupTo").value,status=document.getElementById("cleanupStatus").value;
+      if(!from||!to){showToast("يجب تحديد تاريخ البداية والنهاية");return;} if(from>to){showToast("تاريخ البداية يجب ألا يكون بعد تاريخ النهاية");return;}
+      cleanupSelection=state.transfers.filter(t=>{const d=toCairoDateStr(t.createdAt);return d>=from&&d<=to&&(!status||t.status===status);}); cleanupExported=false;
+      const ids=new Set(cleanupSelection.map(t=>t.barcode)); const movements=state.lifecycle.filter(e=>ids.has(e.barcode)).length;
+      document.getElementById("cleanupPreview").innerHTML=`تم العثور على <strong>${cleanupSelection.length}</strong> كود، مرتبطة بـ <strong>${movements}</strong> حركة. يجب تحميل الكشف قبل الحذف.`;
+    }
+    function exportCleanupBackup() {
+      if(!cleanupSelection.length){showToast("نفذ المعاينة أولًا");return;}
+      const codes=new Set(cleanupSelection.map(t=>t.barcode));
+      const packageData={createdAt:new Date().toISOString(),transfers:cleanupSelection,lifecycle:state.lifecycle.filter(x=>codes.has(x.barcode)),dispatches:state.dispatches.filter(x=>codes.has(x.barcode)),exceptions:state.exceptions.filter(x=>codes.has(x.barcode)),relationsCases:state.relationsCases.filter(x=>codes.has(x.barcode)),errors:state.errors.filter(x=>codes.has(x.accN))};
+      downloadFileBlob(`cleanup_backup_${todayCairoStr()}.json`,JSON.stringify(packageData,null,2),"application/json;charset=utf-8");
+      cleanupExported=true; showToast("تم تحميل كشف ونسخة البيانات المحددة");
+    }
+    function deleteCleanupData() {
+      if(!cleanupSelection.length){showToast("لا توجد بيانات محددة");return;} if(!cleanupExported){showToast("يجب تحميل كشف البيانات قبل الحذف");return;}
+      const reason=prompt("اكتب سبب تنظيف البيانات:"); if(reason===null)return; if(!reason.trim()){showToast("يجب كتابة سبب التنظيف");return;}
+      if(prompt(`اكتب كلمة حذف لتأكيد حذف ${cleanupSelection.length} كود:`)!=="حذف"){showToast("لم يتم تأكيد الحذف");return;}
+      const ids=new Set(cleanupSelection.map(t=>t.id)),codes=new Set(cleanupSelection.map(t=>t.barcode));
+      state.transfers=state.transfers.filter(t=>!ids.has(t.id)); state.lifecycle=state.lifecycle.filter(x=>!codes.has(x.barcode)); state.dispatches=state.dispatches.filter(x=>!codes.has(x.barcode)); state.exceptions=state.exceptions.filter(x=>!codes.has(x.barcode)); state.relationsCases=state.relationsCases.filter(x=>!codes.has(x.barcode));
+      addAuditLog("تنظيف البيانات",`حذف ${cleanupSelection.length} كود - السبب: ${reason}`,"-","-"); cleanupSelection=[];cleanupExported=false;saveState();renderAll();updateStorageDashboard();document.getElementById("cleanupPreview").textContent="اكتملت عملية التنظيف بنجاح.";showToast("تم حذف البيانات المحددة");
+    }
+
+    function bindEvents() {
+      document.getElementById("switchRoleBtn").addEventListener("click", () => {
+        const cur = getCurrentUser();
+        if (cur.role === "admin") {
+          const rev = state.users.find((u) => u.id === "u-rev1") || {
+            id: "u-rev1",
+            fullName: "مراجع أول",
+            role: "reviewer",
+            active: true,
+            permissions: [...DEFAULT_ROLE_PERMS.reviewer]
+          };
+          state.currentUser = { ...rev, permissions: [...rev.permissions] };
+          showToast("تم التبديل إلى دور: مراجع استقبال (Reviewer)");
+        } else {
+          const adm = state.users.find((u) => u.id === "u-admin") || {
+            id: "u-admin",
+            fullName: "مدير النظام",
+            role: "admin",
+            active: true,
+            permissions: [...DEFAULT_ROLE_PERMS.admin]
+          };
+          state.currentUser = { ...adm, permissions: [...adm.permissions] };
+          showToast("تم التبديل إلى دور: مدير النظام (Admin)");
+        }
+        saveState();
+        renderAll();
+      });
+
+      document.getElementById("themeToggleBtn").addEventListener("click", () => {
+        state.ui.darkMode = !state.ui.darkMode;
+        saveState();
+        applyUiTheme();
+      });
+
+      const bcInput = document.getElementById("barcodeInput");
+      bcInput.addEventListener("input", updateParsedPreview);
+      bcInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          updateParsedPreview();
+          showToast("تم تفكيك الكود - اختر الحالة لتأكيد الإضافة");
+        }
+      });
+
+      const errAccInput = document.getElementById("errAccN");
+      errAccInput.addEventListener("input", handleErrorCodeDetection);
+      errAccInput.addEventListener("change", handleErrorCodeDetection);
+      errAccInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          handleErrorCodeDetection();
+        }
+      });
+
+      document.getElementById("errBranchCodeQuick").addEventListener("input", handleErrorQuickBranchInput);
+      document.getElementById("errBranchSelect").addEventListener("change", () => {
+        const chosenObj = BRANCHES.find((b) => Number(b.code) === Number(document.getElementById("errBranchSelect").value));
+        if (chosenObj) {
+          document.getElementById("errBranchCodeQuick").value = `${formatBranch3(chosenObj.code)} - ${chosenObj.name}`;
+        }
+      });
+
+      const dispatchBarcodeInput = document.getElementById("dispatchBarcodeInput");
+      dispatchBarcodeInput.addEventListener("input", handleDispatchCodeDetection);
+      dispatchBarcodeInput.addEventListener("change", handleDispatchCodeDetection);
+      dispatchBarcodeInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          handleDispatchCodeDetection();
+          showToast("تم قراءة الكود وإظهار اسم الفرع");
+        }
+      });
+      document.getElementById("dispatchTargetBranch").addEventListener("change", () => {
+        const targetSelect = document.getElementById("dispatchTargetBranch");
+        const chosenObj = BRANCHES.find((b) => String(b.code) === String(targetSelect.value));
+        const selectedEl = document.getElementById("dispatchSelectedBranch");
+        if (selectedEl) selectedEl.textContent = chosenObj ? `${formatBranch3(chosenObj.code)} - ${chosenObj.name}` : "-";
+        // مهم: لا يتم تعديل dispatchBranchCodeQuick لأنه يمثل الفرع الأصلي فقط.
+      });
+
+      document.getElementById("btnValidSorting").addEventListener("click", () => confirmAndAddTransfer("delivered_to_sorting"));
+      document.getElementById("btnMarkError").addEventListener("click", () => confirmAndAddTransfer("pending_error"));
+
+      document.getElementById("btnMarkRelations").addEventListener("click", () => {
+        if (!document.getElementById("barcodeInput").value.trim()) {
+          showToast("أدخل كود التحويل أولاً");
+          return;
+        }
+        document.getElementById("panelException").classList.remove("open");
+        document.getElementById("panelRelations").classList.add("open");
+      });
+
+      document.getElementById("btnCancelRelationsPanel").addEventListener("click", () => {
+        document.getElementById("panelRelations").classList.remove("open");
+      });
+
+      document.getElementById("btnAcceptException").addEventListener("click", () => {
+        if (!document.getElementById("barcodeInput").value.trim()) {
+          showToast("أدخل كود التحويل أولاً");
+          return;
+        }
+        document.getElementById("panelRelations").classList.remove("open");
+        document.getElementById("panelException").classList.add("open");
+      });
+
+      document.getElementById("btnCancelExceptionPanel").addEventListener("click", () => {
+        document.getElementById("panelException").classList.remove("open");
+      });
+
+      document.getElementById("btnSaveRelations").addEventListener("click", () => {
+        const rep = document.getElementById("relRepSelect").value;
+        const notes = document.getElementById("relNotesInput").value.trim();
+        if (!rep) return;
+        confirmAndAddTransfer("pending_relations", { relationsRep: rep, relationsNotes: notes });
+        document.getElementById("relNotesInput").value = "";
+      });
+
+      document.getElementById("btnSaveException").addEventListener("click", () => {
+        const grantedBy = document.getElementById("excGrantedBy").value.trim();
+        const internalResp = document.getElementById("excInternalResp").value.trim();
+        const notes = document.getElementById("excNotes").value.trim();
+        if (!grantedBy || !internalResp) {
+          showToast("يرجى إدخال مانح الاستثناء والمسؤول داخل الشركة");
+          return;
+        }
+        confirmAndAddTransfer("accepted_exception", {
+          exceptionGrantedBy: grantedBy,
+          exceptionInternalResp: internalResp,
+          exceptionNotes: notes
+        });
+        document.getElementById("excGrantedBy").value = "";
+        document.getElementById("excInternalResp").value = "";
+        document.getElementById("excNotes").value = "";
+      });
+
+      document.getElementById("modalNewStatus").addEventListener("change", syncModalConditionalFields);
+      document.getElementById("btnCloseStatusModal").addEventListener("click", closeStatusEditModal);
+      document.getElementById("btnConfirmStatusModal").addEventListener("click", confirmStatusModal);
+
+      document.getElementById("searchTransfersInput").addEventListener("input", renderTransfersTable);
+
+      document.getElementById("btnAddErrorRow").addEventListener("click", () => {
+        if (!requirePerm("errors.create", "ليس لديك صلاحية تسجيل الأخطاء")) {
+          return;
+        }
+        handleErrorQuickBranchInput();
+        const bCode = Number(document.getElementById("errBranchSelect").value);
+        const bObj = BRANCHES.find((b) => b.code === bCode);
+        const branch = bObj ? `${bObj.name} (${formatBranch3(bObj.code)})` : String(bCode);
+        const accN = document.getElementById("errAccN").value.trim();
+        const patientName = document.getElementById("errPatientName").value.trim();
+        const contract = document.getElementById("errContract").value.trim();
+        const mistake = document.getElementById("errMistakeSelect").value;
+        const notes = document.getElementById("errNotes").value.trim();
+
+        if (!accN || !patientName || !contract) {
+          showToast("أكمل حقول Acc.N و Patient Name و Contract");
+          return;
+        }
+
+        const user = getCurrentUser();
+        state.errors.unshift({
+          id: "err-" + Date.now(),
+          branchCode: bCode,
+          branch,
+          accN,
+          patientName,
+          contract,
+          mistake,
+          notes,
+          resolved: false,
+          deliveredStatus: "معلق",
+          createdBy: user.id,
+          createdByName: user.fullName,
+          createdAt: new Date().toISOString(),
+          archived: false
+        });
+
+        addLifecycleEvent(accN, "ERROR_LOGGED", "تسجيل خطأ على الكود", `${mistake} | ${notes}`, branch);
+        addAuditLog("الأخطاء", "إضافة سجل خطأ", accN, branch);
+
+        document.getElementById("errAccN").value = "";
+        document.getElementById("errBranchCodeQuick").value = "";
+        document.getElementById("errPatientName").value = "";
+        document.getElementById("errContract").value = "";
+        document.getElementById("errNotes").value = "";
+
+        saveState();
+        renderAll();
+        showToast("تمت إضافة الخطأ إلى شيت أخطاء الفرع");
+      });
+
+      document.getElementById("filterErrorBranch").addEventListener("change", renderErrorsTable);
+      document.getElementById("btnPrintBranchErrors").addEventListener("click", () => {
+        if (requirePerm("errors.print", "ليس لديك صلاحية طباعة شيت الأخطاء")) printSelectedBranchErrors();
+      });
+      document.getElementById("btnCopyErrorsForMail").addEventListener("click", () => {
+        if (requirePerm("errors.copy", "ليس لديك صلاحية نسخ الجدول")) copySelectedBranchErrorsForMail();
+      });
+      document.getElementById("btnExport6ColSheet").addEventListener("click", () => {
+        if (requirePerm("errors.export", "ليس لديك صلاحية تصدير شيت الأخطاء")) export6ColSheetCsv();
+      });
+
+      document.getElementById("btnExecuteDispatch").addEventListener("click", () => {
+        if (!requirePerm("dispatch.create", "ليس لديك صلاحية إنزال التحويلات")) {
+          return;
+        }
+        const targetCode = Number(document.getElementById("dispatchTargetBranch").value);
+        const targetObj = BRANCHES.find((b) => b.code === targetCode);
+        const code = document.getElementById("dispatchBarcodeInput").value.trim();
+        const patientName = document.getElementById("dispatchPatientName").value.trim();
+        const contractName = document.getElementById("dispatchContractName").value.trim();
+        const notes = document.getElementById("dispatchNotesInput").value.trim();
+
+        if (!code) {
+          showToast("أدخل كود التحويل المراد إنزاله");
+          return;
+        }
+
+        const parsed = parseCode(code);
+        if (!parsed.valid) { showToast(parsed.error || "تعذر قراءة الكود"); return; }
+        const originalDisplay = document.getElementById("dispatchBranchCodeQuick");
+        const originalBranchCode = String(parsed.branchCode);
+        const originalBranchObj = BRANCHES.find(b => String(b.code) === originalBranchCode);
+        if (!originalBranchObj) { showToast("الفرع الأصلي المستخرج من الكود غير موجود في قائمة الفروع"); return; }
+        if (String(targetCode) !== String(originalBranchCode) && !requirePerm("dispatch.change_branch", "ليس لديك صلاحية تغيير الفرع المستهدف")) { return; }
+        const originalBranchName = originalBranchObj.name;
+        const user = getCurrentUser();
+        const targetBranchName = targetObj ? `${targetObj.name} (${formatBranch3(targetObj.code)})` : `فرع ${formatBranch3(targetCode)}`;
+
+        state.dispatches.unshift({
+          id: "dp-" + Date.now(),
+          barcode: code,
+          patientName: patientName || "-",
+          contractName: contractName || "-",
+          originalBranchCode: originalBranchCode,
+          originalBranchName: originalBranchName,
+          targetBranchCode: targetCode,
+          targetBranchName,
+          notes,
+          dispatchedBy: user.id,
+          dispatchedByName: user.fullName,
+          createdAt: new Date().toISOString(),
+          dispatchedAtText: nowFormatted(),
+          archived: false
+        });
+
+        addLifecycleEvent(
+          code,
+          "DISPATCHED_TO_BRANCH",
+          "إنزال التحويل إلى الفرع",
+          `الفرع: ${targetBranchName}${patientName ? " | المريض: " + patientName : ""}${contractName ? " | الشركة: " + contractName : ""}`,
+          targetBranchName
+        );
+        addAuditLog("الإنزال", "إنزال تحويل لفرع", code, targetBranchName);
+
+        document.getElementById("dispatchBarcodeInput").value = "";
+        document.getElementById("dispatchBranchCodeQuick").value = "";
+        document.getElementById("dispatchBranchCodeQuick").dataset.code = "";
+        document.getElementById("dispatchBranchCodeQuick").dataset.name = "";
+        document.getElementById("dispatchTargetBranch").value = "";
+        const dispatchScanned = document.getElementById("dispatchScannedBranch"); if (dispatchScanned) dispatchScanned.textContent = "-";
+        const dispatchSelected = document.getElementById("dispatchSelectedBranch"); if (dispatchSelected) dispatchSelected.textContent = "-";
+        document.getElementById("dispatchPatientName").value = "";
+        document.getElementById("dispatchContractName").value = "";
+        document.getElementById("dispatchNotesInput").value = "";
+        saveState();
+        renderAll();
+        showToast("تم تسجيل إنزال التحويل للفرع");
+      });
+
+      document.getElementById("btnShowLifecycle").addEventListener("click", () => {
+        renderLifecycle(document.getElementById("lifecycleSearchInput").value);
+      });
+
+      document.getElementById("reportDateFrom").addEventListener("change", renderReports);
+      document.getElementById("reportDateTo").addEventListener("change", renderReports);
+
+      document.querySelectorAll("[data-period]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const mode = btn.dataset.period;
+          const fromEl = document.getElementById("reportDateFrom");
+          const toEl = document.getElementById("reportDateTo");
+          const today = todayCairoStr();
+
+          if (mode === "today") {
+            fromEl.value = today;
+            toEl.value = today;
+          } else if (mode === "week") {
+            fromEl.value = shiftCairoDateStr(-6);
+            toEl.value = today;
+          } else if (mode === "month") {
+            fromEl.value = firstDayOfCairoMonthStr();
+            toEl.value = today;
+          } else {
+            fromEl.value = "";
+            toEl.value = "";
+          }
+          renderReports();
+        });
+      });
+
+      document.getElementById("btnExportCurrentCsv").addEventListener("click", () => {
+        if (requirePerm("reports.export_csv", "ليس لديك صلاحية تصدير CSV")) exportCurrentReportCsv();
+      });
+      document.getElementById("btnExportCurrentExcel").addEventListener("click", () => {
+        if (requirePerm("reports.export_excel", "ليس لديك صلاحية تصدير Excel")) exportCurrentReportExcel();
+      });
+      document.getElementById("btnExportCurrentPdf").addEventListener("click", () => {
+        if (requirePerm("reports.export_pdf", "ليس لديك صلاحية الطباعة")) exportCurrentReportPdf();
+      });
+
+      document.getElementById("btnExportAllCsv").addEventListener("click", () => {
+        if (requirePerm("reports.export_csv", "ليس لديك صلاحية تصدير CSV")) exportAllReportsCsv();
+      });
+      document.getElementById("btnExportAllExcel").addEventListener("click", () => {
+        if (requirePerm("reports.export_excel", "ليس لديك صلاحية تصدير Excel")) exportAllReportsExcel();
+      });
+      document.getElementById("btnExportAllPdf").addEventListener("click", () => {
+        if (requirePerm("reports.export_pdf", "ليس لديك صلاحية الطباعة")) exportAllReportsPdf();
+      });
+
+      document.querySelectorAll("[data-report]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("[data-report]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          activeReportTab = btn.dataset.report;
+          renderReports();
+        });
+      });
+
+      document.getElementById("btnDownloadFullBackup").addEventListener("click", () => {
+        if (requirePerm("admin.backup", "ليس لديك صلاحية النسخ الاحتياطي")) downloadFullBackup();
+      });
+      document.getElementById("restoreBackupFile").addEventListener("change", (e)=>chooseRestoreBackup(e.target.files[0]));
+      document.getElementById("btnRestoreFullBackup").addEventListener("click", () => {
+        if (requirePerm("admin.backup", "ليس لديك صلاحية استرداد النسخة")) restoreFullBackup();
+      });
+      document.getElementById("btnPreviewCleanup").addEventListener("click", () => {
+        if (requirePerm("admin.cleanup", "ليس لديك صلاحية تنظيف البيانات")) previewCleanup();
+      });
+      document.getElementById("btnExportCleanup").addEventListener("click", () => {
+        if (requirePerm("admin.cleanup", "ليس لديك صلاحية تنظيف البيانات")) exportCleanupBackup();
+      });
+      document.getElementById("btnDeleteCleanup").addEventListener("click", () => {
+        if (requirePerm("admin.cleanup", "ليس لديك صلاحية حذف البيانات")) deleteCleanupData();
+      });
+
+      document.querySelectorAll("[data-admintab]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("[data-admintab]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          document.querySelectorAll(".adm-panel").forEach((p) => (p.style.display = "none"));
+          document.getElementById(btn.dataset.admintab).style.display = "block";
+        });
+      });
+
+      document.getElementById("btnSaveUiConfig").addEventListener("click", () => {
+        if (!hasPerm("screen.admin_panel")) return;
+        state.ui.appTitle = document.getElementById("cfgAppTitle").value.trim() || "نظام استلام ومتابعة التحويلات";
+        state.ui.companyName = document.getElementById("cfgCompanyName").value.trim() || "إدارة المراجعة والفرز";
+        state.ui.primaryColor = document.getElementById("cfgPrimaryColor").value || "#0f4c81";
+        state.ui.bannerActive = document.getElementById("cfgBannerActive").value === "true";
+        state.ui.bannerText = document.getElementById("cfgBannerText").value.trim();
+        addAuditLog("الإدارة", "تحديث إعدادات الواجهة", "-", "-");
+        saveState();
+        applyUiTheme();
+        showToast("تم حفظ إعدادات الواجهة");
+      });
+
+      document.getElementById("lookupTypeSelect").addEventListener("change", syncBranchLookupFields);
+      document.getElementById("lookupImportType").addEventListener("change", syncBranchLookupFields);
+      document.getElementById("btnImportLookupExcel").addEventListener("click", importLookupExcel);
+
+      document.getElementById("btnAddLookupItem").addEventListener("click", () => {
+        if (!hasPerm("screen.admin_panel")) return;
+        const type = document.getElementById("lookupTypeSelect").value;
+        const val = document.getElementById("lookupValueInput").value.trim();
+        if (!val) return;
+        if (type === "branch") {
+          const code = document.getElementById("lookupBranchCodeInput").value.trim();
+          if (!/^[1-9]\d{0,2}$/.test(code)) { showToast("كود الفرع يجب أن يكون من رقم إلى 3 أرقام وألا يبدأ بصفر"); return; }
+          if (BRANCHES.some(b => String(b.code) === code)) { showToast("كود الفرع مستخدم بالفعل"); return; }
+          BRANCHES.push({code, name: val}); state.branches = BRANCHES;
+          addAuditLog("الإدارة", "إضافة فرع", code, val); saveState(); populateSelects(); renderAll();
+          document.getElementById("lookupValueInput").value = ""; document.getElementById("lookupBranchCodeInput").value = ""; showToast("تمت إضافة الفرع بنجاح"); return;
+        }
+        const map = {
+          mistake: state.lookups.mistakes,
+          relations_rep: state.lookups.relationsReps,
+          contract: state.lookups.contracts,
+          authority: state.lookups.authorities
+        };
+        const arr = map[type];
+        if (arr && !arr.includes(val)) {
+          arr.push(val);
+          addAuditLog("الإدارة", "إضافة عنصر للقوائم المرجعية", "-", val);
+          saveState();
+          populateSelects();
+          document.getElementById("lookupValueInput").value = "";
+          showToast("تمت الإضافة بنجاح");
+        }
+      });
+
+      document.getElementById("btnCreateUser").addEventListener("click", () => {
+        if (!requirePerm("admin.users", "ليس لديك صلاحية إضافة مستخدمين")) return;
+        const fullName = document.getElementById("newUserFullName").value.trim();
+        const role = document.getElementById("newUserRole").value;
+        if (!fullName) {
+          showToast("أدخل اسم الموظف");
+          return;
+        }
+        state.users.push({
+          id: "u-" + Date.now(),
+          fullName,
+          role,
+          active: true,
+          dataScope: role === "admin" || role === "supervisor" ? "all" : "own",
+          permissions: [...(DEFAULT_ROLE_PERMS[role] || DEFAULT_ROLE_PERMS.reviewer)]
+        });
+        addAuditLog("الإدارة", "إضافة ملف مستخدم", "-", `${fullName} (${role})`);
+        document.getElementById("newUserFullName").value = "";
+        saveState();
+        renderAll();
+        showToast("تمت إضافة ملف المستخدم");
+      });
+
+      document.getElementById("btnRefreshMonitor").addEventListener("click", renderAdminPanels);
+      document.getElementById("btnSavePermsModal").addEventListener("click", saveUserPermsModal);
+      document.getElementById("btnCancelPermsModal").addEventListener("click", closePermsModal);
+    }
+
+
+    function repairStoredBarcodeParsing() {
+      let changed=false;
+      state.transfers.forEach(t=>{
+        const parsed=parseCode(t.barcode);
+        if(parsed.valid && (String(t.branchCode)!==String(parsed.branchCode) || t.year!==parsed.year || t.month!==parsed.month || t.sequence!==parsed.seq)) {
+          t.branchCode=parsed.branchCode; t.branchName=parsed.branchName; t.year=parsed.year; t.month=parsed.month; t.sequence=parsed.seq; changed=true;
+        }
+      });
+      if(changed) saveState();
+    }
+
+    function renderExceptionsTable() {
+      const body = document.getElementById("exceptionsTableBody");
+      if (!body) return;
+      const input = document.getElementById("exceptionsSearchInput");
+      const q = String(input ? input.value : "").trim().toLowerCase();
+      const rows = (state.exceptions || [])
+        .filter((x) => !x.archived)
+        .filter((x) => {
+          if (!q) return true;
+          return [x.barcode, x.branchName, x.grantedBy, x.internalResp, x.notes, x.approvedByName]
+            .some((v) => String(v || "").toLowerCase().includes(q));
+        });
+      const countEl = document.getElementById("exceptionsCount");
+      if (countEl) countEl.textContent = rows.length;
+      body.innerHTML = rows.length
+        ? rows.map((x) => `<tr>
+            <td>${escapeHtml(x.approvedAtText || x.createdAt || "-")}</td>
+            <td>${escapeHtml(x.barcode || "-")}</td>
+            <td>${escapeHtml(x.branchName || "-")}</td>
+            <td>${escapeHtml(x.grantedBy || "-")}</td>
+            <td>${escapeHtml(x.internalResp || "-")}</td>
+            <td>${escapeHtml(x.notes || "-")}</td>
+            <td>${escapeHtml(x.approvedByName || "-")}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="7" style="text-align:center;color:var(--muted);">لا توجد استثناءات مسجلة</td></tr>`;
+    }
+
+    function renderAll() {
+      applyUiTheme();
+      renderHeaderAndNav();
+      populateSelects();
+      renderExceptionsTable();
+      renderTransfersTable();
+      renderErrorsTable();
+      renderRelationsTable();
+      renderDispatchTable();
+      renderLifecycle(document.getElementById("lifecycleSearchInput").value);
+      renderReports();
+      renderAdminPanels();
+    }
+
+    bindEvents();
+    renderAll();
+  </script>
+</body>
+</html>
