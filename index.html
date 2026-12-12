@@ -601,6 +601,9 @@
       #reportOutputBox .table-wrap:has(.report-empty) thead { display:none; }
       #reportOutputBox .table-wrap:not(:has(.report-empty)) { border-inline-end:1px solid var(--border); }
     }
+    .receipt-field-issue { display:block; color:var(--danger); font-size:12px; font-weight:700; overflow-wrap:anywhere; }
+    .receipt-field-issue[hidden] { display:none; }
+    [aria-invalid="true"] { border-color:var(--danger); }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
@@ -710,7 +713,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           <div class="grid-2">
             <div class="field">
               <label for="barcodeInput">كود التحويل / الباركود (مثال: 70-26-12-00125 أو 81261220884)</label>
-              <input type="text" id="barcodeInput" placeholder="امسح الباركود أو اكتب الكود..." autocomplete="off" />
+              <input type="text" id="barcodeInput" aria-describedby="barcodeInputIssue" placeholder="امسح الباركود أو اكتب الكود..." autocomplete="off" /><small id="barcodeInputIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
               <button type="button" id="btnCodeTimeline" class="btn-light" style="margin-top:6px; align-self:flex-start; padding:5px 12px; font-size:12px;">تاريخ الكود</button>
             </div>
             <div class="field">
@@ -742,7 +745,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             <div class="grid-2">
               <div class="field">
                 <label for="relRepSelect">اسم مسؤول العلاقات العامة</label>
-                <select id="relRepSelect"></select>
+                <select id="relRepSelect" aria-describedby="relRepSelectIssue"></select><small id="relRepSelectIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
               </div>
               <div class="field">
                 <label for="relNotesInput">شروط / ملاحظات الإضافة</label>
@@ -761,15 +764,15 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             <div class="grid-3">
               <div class="field">
                 <label for="excGrantedBy">من أعطى الاستثناء</label>
-                <input type="text" id="excGrantedBy" list="authoritiesList" placeholder="اسم مانح الاستثناء..." />
+                <input type="text" id="excGrantedBy" aria-describedby="excGrantedByIssue" list="authoritiesList" placeholder="اسم مانح الاستثناء..." /><small id="excGrantedByIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
               </div>
               <div class="field">
                 <label for="excInternalResp">المسؤول عن الاستثناء داخل الشركة</label>
-                <input type="text" id="excInternalResp" list="authoritiesList" placeholder="اسم المسؤول داخل الشركة..." />
+                <input type="text" id="excInternalResp" aria-describedby="excInternalRespIssue" list="authoritiesList" placeholder="اسم المسؤول داخل الشركة..." /><small id="excInternalRespIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
               </div>
               <div class="field">
                 <label for="excNotes">شروط / ملاحظات الاستثناء</label>
-                <input type="text" id="excNotes" placeholder="شروط الموافقة الاستثنائية..." />
+                <input type="text" id="excNotes" aria-describedby="excNotesIssue" placeholder="شروط الموافقة الاستثنائية..." /><small id="excNotesIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
               </div>
             </div>
             <datalist id="authoritiesList"></datalist>
@@ -1501,19 +1504,19 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
       <div class="field">
         <label for="modalNewStatus">الحالة الجديدة</label>
-        <select id="modalNewStatus">
+        <select id="modalNewStatus" aria-describedby="modalNewStatusIssue">
           <option value="delivered_to_sorting">تحويل صحيح (تسليم للفرز)</option>
           <option value="pending_error">معلق خطأ (نقل لقائمة الأخطاء)</option>
           <option value="pending_relations">معلق علاقات (تسجيل شروط الإضافة)</option>
           <option value="accepted_exception">قبول كاستثناء (تسجيل شروط الاستثناء)</option>
           <option value="cancelled">ملغي (مع تسجيل السبب)</option>
-        </select>
+        </select><small id="modalNewStatusIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
       </div>
 
       <div id="modalRelationsFields" class="sub-panel">
         <div class="field">
           <label for="modalRelRep">مسؤول العلاقات العامة</label>
-          <select id="modalRelRep"></select>
+          <select id="modalRelRep" aria-describedby="modalRelRepIssue"></select><small id="modalRelRepIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
         </div>
         <div class="field">
           <label for="modalRelNotes">شروط / ملاحظات معلق العلاقات</label>
@@ -1524,18 +1527,24 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       <div id="modalExceptionFields" class="sub-panel">
         <div class="field">
           <label for="modalExcGrantedBy">من أعطى الاستثناء</label>
-          <input type="text" id="modalExcGrantedBy" list="authoritiesList" placeholder="اسم مانح الاستثناء..." />
+          <input type="text" id="modalExcGrantedBy" aria-describedby="modalExcGrantedByIssue" list="authoritiesList" placeholder="اسم مانح الاستثناء..." /><small id="modalExcGrantedByIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
         </div>
         <div class="field">
           <label for="modalExcInternalResp">المسؤول عن الاستثناء داخل الشركة</label>
-          <input type="text" id="modalExcInternalResp" list="authoritiesList" placeholder="اسم المسؤول داخل الشركة..." />
+          <input type="text" id="modalExcInternalResp" aria-describedby="modalExcInternalRespIssue" list="authoritiesList" placeholder="اسم المسؤول داخل الشركة..." /><small id="modalExcInternalRespIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
         </div>
         <div class="field">
           <label for="modalExcNotes">شروط / ملاحظات الاستثناء</label>
-          <input type="text" id="modalExcNotes" placeholder="اكتب شروط الاستثناء..." />
+          <input type="text" id="modalExcNotes" aria-describedby="modalExcNotesIssue" placeholder="اكتب شروط الاستثناء..." /><small id="modalExcNotesIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
         </div>
       </div>
 
+      <div id="modalCancelFields" class="sub-panel">
+        <div class="field"><label for="modalCancelReason">سبب الإلغاء</label>
+          <input type="text" id="modalCancelReason" aria-describedby="modalCancelReasonIssue" />
+          <small id="modalCancelReasonIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
+        </div>
+      </div>
       <div class="action-bar" style="justify-content: flex-end; margin-top: 14px;">
         <button type="button" id="btnConfirmStatusModal" class="btn-primary">اعتماد الحالة</button>
         <button type="button" id="btnCloseStatusModal" class="btn-light">إلغاء</button>
@@ -2147,7 +2156,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         if (res.error) throw res.error;
         return null;
       }
-      const res = await sb.from(table).insert(prepared.payload).select();
+      const res = await sb.from(table).insert(prepared.payload).select("id");
       if (res.error) throw res.error;
       if (!res.data || !res.data.length) throw new Error("لم تُحفظ البيانات في جدول " + table + " (لم يرجع السجل المحفوظ)");
       const saved = res.data[0];
@@ -2158,7 +2167,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     async function dbInsertMany(table, rows) {
       if (!rows || !rows.length) return [];
       const prepared = rows.map(function (r) { return prepareRowForInsert(table, r); });
-      const res = await sb.from(table).insert(prepared.map(function (p) { return p.payload; })).select();
+      const res = await sb.from(table).insert(prepared.map(function (p) { return p.payload; })).select("id");
       if (res.error) throw res.error;
       if (!res.data || res.data.length !== rows.length) {
         throw new Error("لم تُحفظ كل الصفوف في جدول " + table + " (" + ((res.data && res.data.length) || 0) + " من " + rows.length + ")");
@@ -2168,7 +2177,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     }
 
     async function dbUpdate(table, id, patch) {
-      const res = await sb.from(table).update(patch).eq("id", realIdOf(id)).select();
+      const res = await sb.from(table).update(patch).eq("id", realIdOf(id)).select("id");
       if (res.error) throw res.error;
       if (!res.data || !res.data.length) throw new Error("لم يتم تحديث أي سجل في جدول " + table + " — السجل غير موجود أو صلاحيات RLS تمنع التعديل");
       return res.data[0];
@@ -2184,7 +2193,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     async function dbDeleteIds(table, ids) {
       const list = (ids || []).filter(Boolean).map(realIdOf);
       if (!list.length) return;
-      const res = await sb.from(table).delete().in("id", list).select();
+      const res = await sb.from(table).delete().in("id", list).select("id");
       if (res.error) throw res.error;
       if (!res.data || !res.data.length) throw new Error("لم يتم حذف أي سجل من جدول " + table + " — قد تكون صلاحيات RLS تمنع الحذف");
     }
@@ -2359,6 +2368,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       loadErrors = [];
       const grab = async function (table, configure) {
         try {
+          // Wildcard expands only to columns actually installed on this project.
           let q = sb.from(table).select("*");
           if (configure) q = configure(q) || q;
           const res = await q;
@@ -2645,7 +2655,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           dispatchedByName: nameOf(r.dispatched_by) || "-",
           createdAt: r.dispatched_at || "",
           dispatchedAtText: formatTimestamp(r.dispatched_at),
-          archived: Boolean(r.is_archived)
+          archived: Boolean(r.is_archived),
+          hasRestoreMetadata: Object.prototype.hasOwnProperty.call(r,"unarchive_reason")
+            && Object.prototype.hasOwnProperty.call(r,"unarchived_at")
+            && Object.prototype.hasOwnProperty.call(r,"unarchived_by")
         }, r);
       });
 
@@ -3234,6 +3247,46 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return p;
     }
 
+    const RECEIPT_FIELDS = ["barcodeInput", "excGrantedBy", "excInternalResp", "excNotes", "relRepSelect",
+      "modalNewStatus", "modalRelRep", "modalExcGrantedBy", "modalExcInternalResp", "modalExcNotes", "modalCancelReason"];
+    function receiptIssue(id, message) {
+      const field = document.getElementById(id), issue = document.getElementById(id + "Issue");
+      if (!field || !issue) return;
+      issue.textContent = message || "";
+      issue.hidden = !message;
+      if (message) field.setAttribute("aria-invalid", "true"); else field.removeAttribute("aria-invalid");
+    }
+    function receiptIssues(issues, fallbackId) {
+      Object.entries(issues).forEach(([id,msg]) => receiptIssue(id,msg));
+      const id = Object.keys(issues)[0] || fallbackId;
+      if (id) document.getElementById(id)?.focus();
+      return !Object.keys(issues).length;
+    }
+    function receiptCodeIssue(raw) {
+      if (!raw) return "اكتب كود التحويل.";
+      const code = parseCode(raw);
+      return code.valid ? "" : (/تعذر قراءة الكود/.test(code.error) ? "راجع كود الفرع وشهر الكود وتسلسله." : code.error);
+    }
+    function receiptRule(error, modal, values = {}) {
+      const msg = String(error?.message || "").trim();
+      const target = modal ? "modalNewStatus" : "barcodeInput";
+      const make = (id,text) => ({[id]:text});
+      if (msg.includes("يجب إدخال اسم من أعطى الاستثناء والملاحظات")) {
+        const g = modal ? "modalExcGrantedBy" : "excGrantedBy", n = modal ? "modalExcNotes" : "excNotes";
+        const fields = {};
+        if (!values.exceptionGrantedBy) fields[g] = "اكتب اسم مانح الاستثناء.";
+        if (!values.exceptionNotes) fields[n] = "اكتب ملاحظات الاستثناء.";
+        return Object.keys(fields).length ? fields : make(n,"راجع اسم مانح الاستثناء والملاحظات؛ قاعدة البيانات لم تقبل البيانات.");
+      }
+      if (msg.includes("يجب إدخال اسم مسؤول العلاقات العامة")) return make(modal ? "modalRelRep" : "relRepSelect","اختر مسؤول العلاقات العامة.");
+      if (msg.includes("يجب كتابة سبب الإلغاء")) return make("modalCancelReason","اكتب سبب الإلغاء.");
+      if (error?.code === "23505") return make(target,"السجل موجود بالفعل. راجع سجل الاستلام.");
+      if (error?.code === "42501" || error?.code === "PGRST301") return make(target,"الحساب لا يسمح بحفظ الإجراء ده. راجع الصلاحية أو سجّل الدخول تاني.");
+      if (/^(?:لا يمكن تسجيل التحويل باسم مستخدم آخر|يجب تسجيل الدخول بحساب نشط|ليست لديك صلاحية تحويل المعلق إلى مستلم صحيح|ليست لديك صلاحية إلغاء التحويل|لا يمكن تعديل هذه الحالة إلا بواسطة المستلم وفي نفس اليوم|غير مسموح بتعديل السجل بعد نهاية اليوم أو لغير المستلم|التحويل موجود في الأرشيف|صلاحية الأرشفة أو الإخراج لا تسمح)/.test(msg)) return make(target,msg);
+      if (error?.code === "23502" || error?.code === "23514" || error?.code === "23503" || error?.code === "P0001") return make(target,"قاعدة البيانات رفضت الحفظ: " + (msg || "راجع البيانات المطلوبة"));
+      return null;
+    }
+
     const receivingInProgress = new Set();
     const receivingNeedsConfirmation = new Map();
     function updateReceiptProgress() {
@@ -3256,10 +3309,17 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       }
 
       const code = document.getElementById("barcodeInput").value.trim();
-      if (!code) {
-        showToast("من فضلك أدخل كود التحويل أولاً");
-        return null;
+      const issues = {};
+      ["barcodeInput","excGrantedBy","excInternalResp","excNotes","relRepSelect"].forEach(id => receiptIssue(id,""));
+      const codeIssue = receiptCodeIssue(code);
+      if (codeIssue) issues.barcodeInput = codeIssue;
+      if (status === "accepted_exception") {
+        if (!extra.exceptionGrantedBy) issues.excGrantedBy = "اكتب اسم مانح الاستثناء.";
+        if (!extra.exceptionInternalResp) issues.excInternalResp = "اكتب اسم المسؤول داخل الشركة.";
+        if (!extra.exceptionNotes) issues.excNotes = "اكتب ملاحظات الاستثناء.";
       }
+      if (status === "pending_relations" && !extra.relationsRep) issues.relRepSelect = "اختر مسؤول العلاقات العامة.";
+      if (!receiptIssues(issues)) return null;
 
       if (!STATUS_LABELS[status]) {
         showToast("يجب اختيار حالة صحيحة أولاً");
@@ -3336,8 +3396,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         transferRow.relations_notes = extra.relationsNotes || null;
       }
       if (status === "accepted_exception") {
-        transferRow.exception_granted_by = extra.exceptionGrantedBy || null;
-        transferRow.exception_notes = extra.exceptionNotes || null;
+        transferRow.exception_granted_by = extra.exceptionGrantedBy.trim();
+        transferRow.exception_notes = extra.exceptionNotes.trim();
       }
 
       receivingInProgress.add(code);
@@ -3353,7 +3413,15 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             const saved = await dbInsert("transfers", transferRow);
             id = isPositiveDbInteger(saved?.id) ? saved.id : await confirmedLifecycleTransferId(transfer, code);
           } catch (saveError) {
-            // An insert may commit even when read-back or the connection fails. Do not repeat it here.
+            const rejection = receiptRule(saveError, false, extra);
+            if (rejection) {
+              if (!field.value) { field.value = code; updateParsedPreview(); }
+              if (status === "accepted_exception") document.getElementById("panelException").classList.add("open");
+              if (status === "pending_relations") document.getElementById("panelRelations").classList.add("open");
+              receiptIssues(rejection);
+              return;
+            }
+            // A connection/read-back failure can leave commit status unknown.
             try { id = await confirmedLifecycleTransferId(transfer, code); }
             catch (_) {
               receivingNeedsConfirmation.set(code, transfer);
@@ -3478,6 +3546,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const val = document.getElementById("modalNewStatus").value;
       document.getElementById("modalRelationsFields").classList.toggle("open", val === "pending_relations");
       document.getElementById("modalExceptionFields").classList.toggle("open", val === "accepted_exception");
+      document.getElementById("modalCancelFields").classList.toggle("open", val === "cancelled");
     }
 
     window.openStatusEditModal = function (id) {
@@ -3495,6 +3564,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       document.getElementById("modalExcGrantedBy").value = "";
       document.getElementById("modalExcInternalResp").value = "";
       document.getElementById("modalExcNotes").value = "";
+      document.getElementById("modalCancelReason").value = "";
+      RECEIPT_FIELDS.filter(id => id.startsWith("modal")).forEach(id => receiptIssue(id,""));
       syncModalConditionalFields();
       document.getElementById("statusEditModal").classList.add("open");
     };
@@ -3504,7 +3575,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       document.getElementById("statusEditModal").classList.remove("open");
     }
 
-    function confirmStatusModal() {
+    async function confirmStatusModal() {
       if (!editingTransferId) return;
       const item = state.transfers.find((t) => sameId(t.id, editingTransferId));
       const requestedStatus = document.getElementById("modalNewStatus").value;
@@ -3514,19 +3585,46 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const resolvePermission = "transfer.resolve_pending";
       const cancelling = requestedStatus === "cancelled" && hasPerm("transfer.cancel");
       if (!item || !(resolvingPending ? hasPerm(resolvePermission) : (cancelling || canEditSameDay(item.createdAt, item.receivedBy)))) {
-        closeStatusEditModal();
-        showToast("غير مسموح بالتعديل بعد انتهاء نفس اليوم");
+        receiptIssues({modalNewStatus:"الحالة دي تحتاج صلاحية، أو تكون أنت المستلم وفي نفس اليوم."});
         return;
       }
 
       if (!resolvingPending && !hasPerm("transfer.edit_same_day") && requestedStatus !== "cancelled") {
-        showToast("ليست لديك صلاحية تعديل حالة الاستلام"); return;
+        receiptIssues({modalNewStatus:"ليست لديك صلاحية تعديل حالة الاستلام."}); return;
       }
       if (requestedStatus === "cancelled" && !hasPerm("transfer.cancel")) {
-        showToast("إلغاء التحويل يتطلب صلاحية مستقلة"); return;
+        receiptIssues({modalNewStatus:"إلغاء التحويل يتطلب صلاحية مستقلة."}); return;
       }
 
       const nextStatus = document.getElementById("modalNewStatus").value;
+      RECEIPT_FIELDS.filter(id => id.startsWith("modal")).forEach(id => receiptIssue(id,""));
+      const val = (id) => document.getElementById(id).value.trim();
+      const issues = {};
+      if (nextStatus === "pending_relations" && !val("modalRelRep")) issues.modalRelRep = "اختر مسؤول العلاقات العامة.";
+      if (nextStatus === "accepted_exception") {
+        if (!val("modalExcGrantedBy")) issues.modalExcGrantedBy = "اكتب اسم مانح الاستثناء.";
+        if (!val("modalExcInternalResp")) issues.modalExcInternalResp = "اكتب اسم المسؤول داخل الشركة.";
+        if (!val("modalExcNotes")) issues.modalExcNotes = "اكتب ملاحظات الاستثناء.";
+      }
+      if (nextStatus === "cancelled" && !val("modalCancelReason")) issues.modalCancelReason = "اكتب سبب الإلغاء.";
+      if (!receiptIssues(issues)) return;
+      if (item.archived) { receiptIssues({modalNewStatus:"أخرج السجل من الأرشيف قبل تعديل حالته."}); return; }
+      // Confirm the main row before changing the UI or creating a related row/event.
+      const button = document.getElementById("btnConfirmStatusModal");
+      if (button.disabled) return;
+      const patch = {status: nextStatus, updated_by: getCurrentUser().id || null, updated_at: nowIso()};
+      if (nextStatus === "pending_relations") Object.assign(patch,{relations_rep_name:val("modalRelRep"),relations_notes:val("modalRelNotes") || null});
+      if (nextStatus === "accepted_exception") Object.assign(patch,{exception_granted_by:val("modalExcGrantedBy"),exception_notes:val("modalExcNotes")});
+      if (nextStatus === "cancelled") Object.assign(patch,{cancel_reason:val("modalCancelReason"),cancelled_at:patch.updated_at,cancelled_by:patch.updated_by});
+      if (nextStatus === "delivered_to_sorting") Object.assign(patch,{delivered_to_sorting_at:patch.updated_at,delivered_to_sorting_by:patch.updated_by});
+      const disabledForWrite = [...document.querySelectorAll("#statusEditModal input, #statusEditModal select, #statusEditModal button")].filter(el => !el.disabled);
+      disabledForWrite.forEach(el => { el.disabled = true; });
+      try { await dbUpdate("transfers", item.id, patch); }
+      catch (error) {
+        const rejection = receiptRule(error, true,{exceptionGrantedBy:val("modalExcGrantedBy"),exceptionNotes:val("modalExcNotes")});
+        if (rejection) { disabledForWrite.forEach(el => { el.disabled = false; }); receiptIssues(rejection); } else reportDbError("تحديث حالة التحويل " + item.barcode,error);
+        return;
+      } finally { disabledForWrite.forEach(el => { el.disabled = false; }); }
       const user = getCurrentUser();
       const oldStatus = item.status;
       const now = nowIso();
@@ -3556,13 +3654,6 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           archived: false
         };
         state.relationsCases.unshift(relCase);
-        enqueueWrite("تحديث حالة التحويل " + item.barcode, () => dbUpdate("transfers", item.id, {
-          status: nextStatus,
-          relations_rep_name: repName,
-          relations_notes: notes || null,
-          updated_by: user.id || null,
-          updated_at: now
-        }));
         enqueueWrite("حفظ معلق العلاقات " + item.barcode, () => dbInsert("relations_cases", {
           id: relCase.id,
           transfer_id: item.id,
@@ -3616,13 +3707,6 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           archived: false
         };
         state.exceptions.unshift(exception);
-        enqueueWrite("تحديث حالة التحويل " + item.barcode, () => dbUpdate("transfers", item.id, {
-          status: nextStatus,
-          exception_granted_by: grantedBy,
-          exception_notes: notes || null,
-          updated_by: user.id || null,
-          updated_at: now
-        }));
         enqueueWrite("حفظ الاستثناء " + item.barcode, () => dbInsert("transfer_exceptions", {
           id: exception.id,
           transfer_id: item.id,
@@ -3651,11 +3735,6 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
       if (nextStatus === "pending_error") {
         item.status = nextStatus;
-        enqueueWrite("تحديث حالة التحويل " + item.barcode, () => dbUpdate("transfers", item.id, {
-          status: nextStatus,
-          updated_by: user.id || null,
-          updated_at: now
-        }));
         addLifecycleEvent(item.barcode, "STATUS_CHANGED", "تعديل الحالة إلى معلق خطأ ونقله لقائمة الأخطاء", `من ${oldStatus} إلى معلق خطأ`, item.branchName);
         addAuditLog("الاستلام", "تعديل حالة تحويل إلى معلق خطأ", item.barcode, item.branchName);
         activeScreen = "errors";
@@ -3673,24 +3752,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           closeStatusEditModal();
           return;
         }
-        const reason = window.prompt("سبب الإلغاء (مطلوب):", "");
-        if (reason === null) return;
-        if (!reason.trim()) {
-          showToast("سبب الإلغاء مطلوب");
-          return;
-        }
+        const reason = val("modalCancelReason");
         item.status = nextStatus;
         item.cancelReason = reason.trim();
         item.cancelledAtText = nowFormatted();
         item.cancelledByName = user.fullName;
-        enqueueWrite("إلغاء التحويل " + item.barcode, () => dbUpdate("transfers", item.id, {
-          status: nextStatus,
-          cancel_reason: reason.trim(),
-          cancelled_at: now,
-          cancelled_by: user.id || null,
-          updated_by: user.id || null,
-          updated_at: now
-        }));
         addLifecycleEvent(item.barcode, "CANCELLED", "إلغاء التحويل", `السبب: ${reason.trim()}`, item.branchName);
         addAuditLog("الاستلام", "إلغاء تحويل", item.barcode, item.branchName);
         closeStatusEditModal();
@@ -3701,12 +3767,6 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       }
 
       item.status = nextStatus;
-      const patch = { status: nextStatus, updated_by: user.id || null, updated_at: now };
-      if (nextStatus === "delivered_to_sorting") {
-        patch.delivered_to_sorting_by = user.id || null;
-        patch.delivered_to_sorting_at = now;
-      }
-      enqueueWrite("تحديث حالة التحويل " + item.barcode, () => dbUpdate("transfers", item.id, patch));
       addLifecycleEvent(item.barcode, "STATUS_CHANGED", "تعديل حالة التحويل في نفس اليوم", `من ${oldStatus} إلى ${nextStatus}`, item.branchName);
       addAuditLog("الاستلام", "تعديل حالة تحويل في نفس اليوم", item.barcode, item.branchName);
       closeStatusEditModal();
@@ -3765,6 +3825,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         p_kind: "error", p_id: realIdOf(id), p_archive: patch.is_archived,
         p_reason: patch.is_archived ? patch.archive_reason : patch.unarchive_reason
       });
+      if (error && (error.code === "PGRST202" || error.code === "42883")) {
+        throw new Error("أرشفة وإخراج الأخطاء محتاجين ترحيل الأرشيف v46 على قاعدة البيانات.");
+      }
       if (error) throw error;
       return data;
     }
@@ -5759,6 +5822,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const item = state[policy.collection].find((x) => sameId(x.id, entry.rawId));
       const pendingKey = entry.table + ":" + entry.rawId;
       if (!item || !item.archived || archiveWritesPending.has(pendingKey)) return;
+      if (entry.table === "branch_dispatches" && item.hasRestoreMetadata === false) {
+        showToast("إخراج الإنزال يحتاج ترحيل الأرشيف v46 لحفظ السبب. لم يتغيّر السجل.");
+        return;
+      }
       const reason = archiveReasonInput(true);
       if (reason === null) return;
       const user = getCurrentUser();
@@ -6461,6 +6528,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
       const bcInput = document.getElementById("barcodeInput");
       bcInput.addEventListener("input", updateParsedPreview);
+      RECEIPT_FIELDS.forEach(id => {
+        const field = document.getElementById(id);
+        ["input","change"].forEach(event => field.addEventListener(event, () => receiptIssue(id,"")));
+      });
       bcInput.addEventListener("keydown", (e) => {
         if (e.key === "Enter") {
           e.preventDefault();
@@ -6502,10 +6573,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       document.getElementById("btnMarkError").addEventListener("click", () => confirmAndAddTransfer("pending_error"));
 
       document.getElementById("btnMarkRelations").addEventListener("click", () => {
-        if (!document.getElementById("barcodeInput").value.trim()) {
-          showToast("أدخل كود التحويل أولاً");
-          return;
-        }
+        const bad = receiptCodeIssue(document.getElementById("barcodeInput").value.trim());
+        if (bad) { receiptIssues({barcodeInput:bad}); return; }
         document.getElementById("panelException").classList.remove("open");
         document.getElementById("panelRelations").classList.add("open");
       });
@@ -6515,10 +6584,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       });
 
       document.getElementById("btnAcceptException").addEventListener("click", () => {
-        if (!document.getElementById("barcodeInput").value.trim()) {
-          showToast("أدخل كود التحويل أولاً");
-          return;
-        }
+        const bad = receiptCodeIssue(document.getElementById("barcodeInput").value.trim());
+        if (bad) { receiptIssues({barcodeInput:bad}); return; }
         document.getElementById("panelRelations").classList.remove("open");
         document.getElementById("panelException").classList.add("open");
       });
@@ -6530,27 +6597,18 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       document.getElementById("btnSaveRelations").addEventListener("click", () => {
         const rep = document.getElementById("relRepSelect").value;
         const notes = document.getElementById("relNotesInput").value.trim();
-        if (!rep) return;
-        confirmAndAddTransfer("pending_relations", { relationsRep: rep, relationsNotes: notes });
-        document.getElementById("relNotesInput").value = "";
+        confirmAndAddTransfer("pending_relations", { relationsRep: rep.trim(), relationsNotes: notes });
       });
 
       document.getElementById("btnSaveException").addEventListener("click", () => {
         const grantedBy = document.getElementById("excGrantedBy").value.trim();
         const internalResp = document.getElementById("excInternalResp").value.trim();
         const notes = document.getElementById("excNotes").value.trim();
-        if (!grantedBy || !internalResp) {
-          showToast("يرجى إدخال مانح الاستثناء والمسؤول داخل الشركة");
-          return;
-        }
         confirmAndAddTransfer("accepted_exception", {
           exceptionGrantedBy: grantedBy,
           exceptionInternalResp: internalResp,
           exceptionNotes: notes
         });
-        document.getElementById("excGrantedBy").value = "";
-        document.getElementById("excInternalResp").value = "";
-        document.getElementById("excNotes").value = "";
       });
 
       document.getElementById("modalNewStatus").addEventListener("change", syncModalConditionalFields);
