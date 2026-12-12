@@ -1001,6 +1001,19 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
               </div>
             </div>
 
+            <div class="filter-top-row" style="margin-top:8px; align-items:flex-end; gap:12px; flex-wrap:wrap;">
+              <div class="field" style="min-width:240px; flex:1 1 240px;">
+                <label for="reportSearchInput">بحث في التقرير الحالي (كود، فرع، مريض، مسؤول)</label>
+                <input type="text" id="reportSearchInput" placeholder="اكتب جزء من الكود أو الاسم..." autocomplete="off" />
+              </div>
+              <label style="display:flex; gap:6px; align-items:center; font-size:12px; font-weight:600; margin:0 0 8px;">
+                <input type="checkbox" id="reportShowArchived" />
+                اعرض المؤرشف
+              </label>
+              <span class="pill" id="reportScopeLabel" style="margin-bottom:8px;">-</span>
+              <span id="reportMatchCount" style="font-size:12px; font-weight:600; color:var(--muted); margin-bottom:10px;"></span>
+            </div>
+
             <div class="export-groups">
               <div class="export-group">
                 <span class="export-group-label">التقرير الحالي بالفترة:</span>
@@ -4314,9 +4327,77 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       box.innerHTML = summaryHtml + timelineHtml;
     }
 
-    function getFilteredReportData(reportKey) {
+    /* ============================================================
+       v43 — التقارير: بحث، «اعرض المؤرشف»، ونص بيشرح ليه التقرير فاضي.
+       كل تقرير بيمشي بنفس الترتيب: النطاق (صاحب السجل) ← المؤرشف ← الفترة ← البحث،
+       وكل مرحلة بتتعد، عشان رسالة الفراغ تقول الأرقام الحقيقية.
+       ============================================================ */
+    function reportSearchText() {
+      return String(document.getElementById("reportSearchInput")?.value || "").trim();
+    }
+
+    function reportShowArchived() {
+      return Boolean(document.getElementById("reportShowArchived")?.checked);
+    }
+
+    function reportSpec(reportKey) {
       if (reportKey === "r_barcode") {
-        const rows = scopeRows(state.transfers, "receivedBy").filter((t) => !t.archived && isWithinReportPeriod(t.createdAt));
+        return {
+          source: scopeRows(state.transfers, "receivedBy"),
+          haystack: (t) => [t.barcode, t.branchName, t.patientName, t.receivedByName, (STATUS_LABELS[t.status] || {}).text, t.status]
+        };
+      }
+      if (reportKey === "r_errors") {
+        return {
+          source: scopeRows(state.errors, "createdBy"),
+          haystack: (e) => [e.accN, e.branch, e.patientName, e.contract, e.mistake, e.notes, e.createdByName]
+        };
+      }
+      if (reportKey === "r_relations") {
+        return {
+          source: scopeRelations(state.relationsCases),
+          haystack: (r) => [r.barcode, r.branchName, r.repName, r.notes, relationPatientName(r)]
+        };
+      }
+      return {
+        source: scopeRows(state.exceptions, "approvedBy"),
+        haystack: (x) => [x.barcode, x.branchName, x.grantedBy, x.internalResp, x.notes, x.approvedByName]
+      };
+    }
+
+    function reportStages(reportKey) {
+      const spec = reportSpec(reportKey);
+      const showArchived = reportShowArchived();
+      const q = reportSearchText().toLowerCase();
+      const matchesSearch = (r) => !q || spec.haystack(r).map((v) => String(v == null ? "" : v)).join(" ").toLowerCase().indexOf(q) !== -1;
+      const inScope = spec.source;
+      const base = showArchived ? inScope : inScope.filter((r) => !r.archived);
+      const inPeriod = base.filter((r) => isWithinReportPeriod(r.createdAt));
+      const matched = inPeriod.filter(matchesSearch);
+      const archivedExcluded = showArchived ? 0
+        : inScope.filter((r) => r.archived && isWithinReportPeriod(r.createdAt) && matchesSearch(r)).length;
+      return {
+        rows: matched,
+        stats: {
+          inScope: inScope.length,
+          base: base.length,
+          inPeriod: inPeriod.length,
+          matched: matched.length,
+          outsidePeriod: base.length - inPeriod.length,
+          archivedExcluded: archivedExcluded,
+          showArchived: showArchived,
+          query: reportSearchText(),
+          ownOnly: myDataScope() !== "all"
+        }
+      };
+    }
+
+    function getFilteredReportData(reportKey) {
+      const stage = reportStages(reportKey);
+      const stats = stage.stats;
+      const rows = stage.rows;
+
+      if (reportKey === "r_barcode") {
         return {
           title: "1) تقرير حالة كل باركود",
           headers: ["الكود", "الفرع", "السنة", "الشهر", "الحالة", "المراجع", "التاريخ والوقت"],
@@ -4329,14 +4410,14 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             t.receivedByName,
             t.createdAtText
           ]),
-          rawItems: rows
+          rawItems: rows,
+          stats: stats
         };
       }
 
       if (reportKey === "r_errors") {
-        const activeErrs = scopeRows(state.errors, "createdBy").filter((e) => !e.archived && isWithinReportPeriod(e.createdAt));
         const counts = {};
-        activeErrs.forEach((e) => {
+        rows.forEach((e) => {
           counts[e.branch] = (counts[e.branch] || 0) + 1;
         });
         const ranked = Object.entries(counts).sort((a, b) => b[1] - a[1]);
@@ -4344,12 +4425,12 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           title: "2) تقرير أخطاء الفروع وتحليل الأداء",
           headers: ["الترتيب", "الفرع", "عدد الأخطاء"],
           rows: ranked.map(([br, cnt], idx) => [String(idx + 1), br, String(cnt)]),
-          rawItems: ranked
+          rawItems: ranked,
+          stats: stats
         };
       }
 
       if (reportKey === "r_relations") {
-        const rows = scopeRelations(state.relationsCases).filter((r) => !r.archived && isWithinReportPeriod(r.createdAt));
         return {
           title: "3) تقرير تحويلات العلاقات العامة",
           headers: ["الكود", "الفرع", "مسؤول العلاقات", "الشروط / الملاحظات", "الحالة", "وقت الفتح", "وقت الاستلام للفرز"],
@@ -4362,11 +4443,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             r.openedAtText,
             r.receivedAtText || "-"
           ]),
-          rawItems: rows
+          rawItems: rows,
+          stats: stats
         };
       }
 
-      const rows = scopeRows(state.exceptions, "approvedBy").filter((x) => !x.archived && isWithinReportPeriod(x.createdAt));
       return {
         title: "4) تقرير الاستثناءات والمسؤولين",
         headers: ["الكود", "الفرع", "مانح الاستثناء", "المسؤول داخل الشركة", "الشروط / الملاحظات", "المراجع", "التاريخ"],
@@ -4379,14 +4460,72 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           x.approvedByName,
           x.approvedAtText
         ]),
-        rawItems: rows
+        rawItems: rows,
+        stats: stats
       };
     }
+
+    /* الجملة اللي بتقول الفترة، أو «مفيش بيانات» لو مفيش فترة */
+    function reportEmptyHeadline() {
+      const { fromVal, toVal } = getReportDateRange();
+      let text = "مفيش بيانات";
+      if (fromVal && toVal) text += ` في الفترة من ${fromVal} إلى ${toVal}`;
+      else if (fromVal) text += ` في الفترة من ${fromVal} حتى الآن`;
+      else if (toVal) text += ` في الفترة حتى ${toVal}`;
+      return text;
+    }
+
+    function reportEmptyRow(colspan, stats) {
+      const { fromVal, toVal } = getReportDateRange();
+      let headline = reportEmptyHeadline();
+      if (stats.query) headline += ` وتطابق «${stats.query}»`;
+      if (stats.showArchived) headline += " (المؤرشف معروض)";
+      const lines = [];
+      if (stats.ownOnly) lines.push("بتشوف سجلاتك إنت بس.");
+      if (stats.outsidePeriod > 0 && (fromVal || toVal)) lines.push(`فيه ${stats.outsidePeriod} سجل خارج الفترة دي.`);
+      if (!stats.showArchived && stats.archivedExcluded > 0) {
+        lines.push(`${stats.archivedExcluded} سجل مؤرشف خارج التقرير. فعّل «اعرض المؤرشف» لو عايزهم.`);
+      }
+      if (!stats.inScope) lines.push(stats.ownOnly ? "مفيش ولا سجل مسجّل باسمك." : "مفيش سجلات في النظام للتقرير ده لسه.");
+      const buttons = [];
+      if (fromVal || toVal) buttons.push('<button type="button" class="btn-light" style="padding:5px 12px;font-size:12px;" onclick="clearReportPeriod()">مسح الفترة</button>');
+      if (stats.query) buttons.push('<button type="button" class="btn-light" style="padding:5px 12px;font-size:12px;" onclick="clearReportSearch()">مسح البحث</button>');
+      return `<tr><td colspan="${colspan}" style="text-align:center; color:var(--muted); line-height:26px; padding:18px 8px;">
+        <div style="font-weight:700; color:var(--text);">${escapeHtml(headline)}</div>
+        ${lines.map((l) => `<div style="font-size:12px;">${escapeHtml(l)}</div>`).join("")}
+        ${buttons.length ? `<div style="margin-top:8px; display:flex; gap:8px; justify-content:center;">${buttons.join("")}</div>` : ""}
+      </td></tr>`;
+    }
+
+    window.clearReportPeriod = function () {
+      const fromEl = document.getElementById("reportDateFrom");
+      const toEl = document.getElementById("reportDateTo");
+      if (fromEl) fromEl.value = "";
+      if (toEl) toEl.value = "";
+      renderReports();
+    };
+
+    window.clearReportSearch = function () {
+      const el = document.getElementById("reportSearchInput");
+      if (el) el.value = "";
+      renderReports();
+    };
 
     function renderReports() {
       const summaryEl = document.getElementById("reportPeriodSummary");
       if (summaryEl) {
         summaryEl.textContent = getPeriodLabelText();
+      }
+
+      const scopePill = document.getElementById("reportScopeLabel");
+      if (scopePill) scopePill.textContent = myDataScope() === "all" ? "كل البيانات" : "بياناتك بس";
+      const current = getFilteredReportData(activeReportTab);
+      const countEl = document.getElementById("reportMatchCount");
+      if (countEl) {
+        const st = current.stats;
+        countEl.textContent = (st.query || st.inPeriod !== st.base)
+          ? `مطابق: ${st.matched} من ${st.base}`
+          : `السجلات: ${st.matched}`;
       }
 
       const box = document.getElementById("reportOutputBox");
@@ -4411,7 +4550,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
                         <td><button type="button" class="btn-light" style="padding:3px 8px; font-size:11px;" onclick="openBarcodeTimeline('${escapeHtml(t.barcode)}')">عرض التسلسل</button></td>
                       </tr>`;
                     })
-                    .join("") || `<tr><td colspan="7" style="text-align:center;">لا توجد بيانات في الفترة المحددة</td></tr>`
+                    .join("") || reportEmptyRow(7, data.stats)
                 }
               </tbody>
             </table>
@@ -4426,7 +4565,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
                 ${
                   data.rawItems
                     .map(([br, cnt], idx) => `<tr><td>${idx + 1}</td><td>${escapeHtml(br)}</td><td><span class="badge b-red">${cnt}</span></td></tr>`)
-                    .join("") || `<tr><td colspan="3" style="text-align:center;">لا توجد أخطاء في الفترة المحددة</td></tr>`
+                    .join("") || reportEmptyRow(3, data.stats)
                 }
               </tbody>
             </table>
@@ -4441,7 +4580,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
                 ${
                   data.rawItems
                     .map((r) => `<tr><td>${escapeHtml(r.barcode)}</td><td>${escapeHtml(r.branchName || "-")}</td><td>${escapeHtml(r.repName)}</td><td>${escapeHtml(r.notes || "-")}</td><td>${escapeHtml(r.status === "received_for_sorting" ? "تم الاستلام / الفرز" : "معلق علاقات")}</td><td>${escapeHtml(r.openedAtText)}</td><td>${escapeHtml(r.receivedAtText || "-")}</td></tr>`)
-                    .join("") || `<tr><td colspan="7" style="text-align:center;">لا توجد حالات علاقات في الفترة المحددة</td></tr>`
+                    .join("") || reportEmptyRow(7, data.stats)
                 }
               </tbody>
             </table>
@@ -4456,7 +4595,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
                 ${
                   data.rawItems
                     .map((x) => `<tr><td>${escapeHtml(x.barcode)}</td><td>${escapeHtml(x.branchName || "-")}</td><td>${escapeHtml(x.grantedBy)}</td><td>${escapeHtml(x.internalResp)}</td><td>${escapeHtml(x.notes || "-")}</td><td>${escapeHtml(x.approvedByName)}</td><td>${escapeHtml(x.approvedAtText)}</td></tr>`)
-                    .join("") || `<tr><td colspan="7" style="text-align:center;">لا توجد استثناءات في الفترة المحددة</td></tr>`
+                    .join("") || reportEmptyRow(7, data.stats)
                 }
               </tbody>
             </table>
@@ -4909,6 +5048,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     /* ============================================================
        v31 — كلمة المرور
+       v43 — التقارير: خانة بحث (كود/فرع/مريض/مسؤول) بتفلتر وانت بتكتب وبتقول «مطابق X من Y»،
+             وخانة «اعرض المؤرشف» (مقفولة تلقائي)، وعلامة النطاق «كل البيانات / بياناتك بس».
+             والتقرير الفاضي بقى بيقول ليه: الفترة بالتاريخ، وعدد السجلات المؤرشفة والخارجة عن الفترة،
+             وإنك بتشوف سجلاتك بس، مع زرار «مسح الفترة» و«مسح البحث».
        v42 — أزرار «تعديل» و«تم الحل» (وأرشفة وتعديل حالة واستلام العلاقات وغيرهم) كانت
              بتتجاهل الضغط في صمت: معرّف الصف رقم من القاعدة والزرار بيبعته نص، والمقارنة
              الصارمة === كانت بتفشل. دلوقتي sameId() بتقارن كنص، وأي سجل مش متلاقي بيطلع
@@ -6266,6 +6409,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
       document.getElementById("reportDateFrom").addEventListener("change", renderReports);
       document.getElementById("reportDateTo").addEventListener("change", renderReports);
+      document.getElementById("reportSearchInput").addEventListener("input", renderReports);
+      document.getElementById("reportShowArchived").addEventListener("change", renderReports);
 
       document.querySelectorAll("[data-period]").forEach((btn) => {
         btn.addEventListener("click", () => {
