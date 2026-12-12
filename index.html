@@ -973,6 +973,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
       <!-- 6. لوحة الأدمن -->
       <section id="screen-admin" class="screen" style="display: none;">
+        <div id="admNoAccess" class="card" style="display:none; text-align:center; color:var(--muted); font-weight:700;">لا توجد لديك صلاحية لأي قسم من أقسام لوحة الأدمن</div>
         <div class="tabs">
           <button type="button" class="tab-btn active" data-admintab="adm_ui">التحكم في الواجهة والإعدادات</button>
           <button type="button" class="tab-btn" data-admintab="adm_users">المستخدمون والصلاحيات</button>
@@ -1318,101 +1319,193 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       { code: 199, name: "التجمع الثالث - أرابيــــــلا التجاري" }
     ];
 
-    const PERM_GROUPS = [
+    /* ============================================================
+       v26 — مفاتيح الصلاحيات الحقيقية كما هي في جدول public.permissions
+       لا يوجد في هذه القائمة أي مفتاح مخترع من الواجهة: كل مفتاح موجود
+       فعلًا في جدول permissions، وكل فحص في الواجهة يستخدم نفس المفتاح
+       الذي تتحقق به سياسات RLS في قاعدة البيانات.
+       ============================================================ */
+    const DB_PERM_CATALOG = [
       { group: "الشاشات", perms: [
         { key: "screen.receiving", label: "فتح شاشة الاستلام" },
         { key: "screen.errors", label: "فتح شاشة أخطاء الفروع" },
         { key: "screen.relations", label: "فتح شاشة العلاقات" },
-        { key: "screen.exceptions", label: "فتح سجل الاستثناءات" },
         { key: "screen.dispatch", label: "فتح شاشة الإنزال" },
         { key: "screen.reports", label: "فتح التقارير" },
         { key: "screen.admin_panel", label: "فتح لوحة الأدمن" }
       ]},
-      { group: "الاستلام", perms: [
-        { key: "receiving.create", label: "تسجيل استلام تحويل" },
-        { key: "receiving.edit_status", label: "تعديل حالة تحويل (الصلاحية القديمة)" },
+      { group: "الاستلام والتحويلات", perms: [
+        { key: "transfer.receive", label: "تسجيل استلام تحويل جديد" },
+        { key: "transfer.edit_same_day", label: "تعديل التحويل في نفس اليوم" },
         { key: "receiving.edit_same_day", label: "تعديل الاستلام في نفس اليوم" },
-        { key: "receiving.resolve_error", label: "تحويل معلق خطأ إلى مستلم صحيح في أي وقت" },
-        { key: "receiving.resolve_relations", label: "تحويل معلق علاقات إلى مستلم صحيح في أي وقت" },
-        { key: "receiving.cancel", label: "إلغاء تحويل" },
-        { key: "receiving.edit_notes", label: "تعديل ملاحظات السجل" }
+        { key: "transfer.edit_code", label: "تعديل كود التحويل" },
+        { key: "transfer.cancel", label: "إلغاء تحويل" },
+        { key: "transfer.resolve_pending", label: "حل التحويلات المعلقة (خطأ / علاقات) إلى مستلم صحيح" },
+        { key: "receiving.manual_entry", label: "إدخال الكود يدويًا" },
+        { key: "receiving.scan_barcode", label: "قراءة الكود بالباركود" },
+        { key: "receiving.override_sorting_lock", label: "تجاوز قفل الفرز" }
+      ]},
+      { group: "حالات التحويل", perms: [
+        { key: "receiving.mark_valid", label: "تحويل الحالة إلى مستلم صحيح" },
+        { key: "receiving.mark_error", label: "تحويل الحالة إلى معلق خطأ" },
+        { key: "receiving.mark_relations", label: "تحويل الحالة إلى معلق علاقات" },
+        { key: "receiving.accept_exception", label: "قبول التحويل كاستثناء" },
+        { key: "receiving.resolve_error", label: "حل معلق الخطأ إلى مستلم صحيح" },
+        { key: "receiving.resolve_relations", label: "حل معلق العلاقات إلى مستلم صحيح" }
       ]},
       { group: "الأخطاء", perms: [
-        { key: "errors.create", label: "تسجيل خطأ" },
+        { key: "errors.add", label: "تسجيل خطأ" },
+        { key: "errors.add_manual", label: "تسجيل خطأ يدوي بدون تحويل" },
         { key: "errors.edit", label: "تعديل بيانات خطأ" },
-        { key: "errors.manage_types", label: "إدارة أنواع الأخطاء" },
+        { key: "errors.resolve", label: "حل الخطأ" },
+        { key: "errors.copy", label: "نسخ جدول الأخطاء" },
+        { key: "errors.export_sheet", label: "تصدير / طباعة شيت الأخطاء" },
+        { key: "errors.export_branch", label: "تصدير أخطاء الفرع" },
         { key: "errors.export_all", label: "تصدير أخطاء جميع الفروع" },
-        { key: "errors.print", label: "طباعة شيت الأخطاء" },
-        { key: "errors.copy", label: "نسخ الجدول للشيت" },
-        { key: "errors.export", label: "تصدير شيت أخطاء الفروع" }
+        { key: "errors.manage_types", label: "إدارة أنواع الأخطاء" }
       ]},
       { group: "العلاقات", perms: [
-        { key: "relations.open", label: "فتح ومتابعة معلق علاقات" },
-        { key: "relations.resolve", label: "تحويل معلق العلاقات إلى صحيح" }
+        { key: "relations.receive_to_sorting", label: "استلام معلق العلاقات وتسليمه للفرز" }
       ]},
-      { group: "الاستثناءات", perms: [
-        { key: "exceptions.view_notes", label: "عرض ملاحظات الاستثناء" },
-        { key: "exceptions.export", label: "تصدير سجل الاستثناءات" }
+      { group: "التقارير", perms: [
+        { key: "reports.export", label: "تصدير وطباعة التقارير (Excel / PDF / CSV)" },
+        { key: "report.barcode_status", label: "تقرير حالة الكود وتاريخه" },
+        { key: "report.branch_errors", label: "تقرير أخطاء الفروع" },
+        { key: "report.relations", label: "تقرير العلاقات العامة" },
+        { key: "report.exceptions", label: "سجل / تقرير الاستثناءات" }
+      ]},
+      { group: "الأرشيف والسجلات", perms: [
+        { key: "archive.add", label: "أرشفة سجل" },
+        { key: "archive.restore", label: "استرداد سجل من الأرشيف" },
+        { key: "archive.delete", label: "حذف نهائي من الأرشيف" },
+        { key: "records.archive", label: "أرشفة السجلات" },
+        { key: "records.unarchive", label: "إخراج سجل من الأرشيف" },
+        { key: "records.delete_hard", label: "حذف نهائي لسجل" },
+        { key: "records.edit_anytime_override", label: "تعديل السجل في أي وقت" }
       ]},
       { group: "الإنزال", perms: [
         { key: "dispatch.create", label: "إنزال تحويل للفرع" },
-        { key: "dispatch.change_branch", label: "تغيير الفرع المستهدف" }
-      ]},
-      { group: "التقارير", perms: [
-        { key: "reports.export_excel", label: "تصدير Excel" },
-        { key: "reports.export_pdf", label: "طباعة / PDF" },
-        { key: "reports.export_csv", label: "تصدير CSV" },
-        { key: "reports.lifecycle", label: "عرض تاريخ الكود الكامل" }
-      ]},
-      { group: "الأرشيف", perms: [
-        { key: "records.archive", label: "أرشفة سجل" },
-        { key: "archive.view", label: "عرض الأرشيف" },
-        { key: "archive.restore", label: "إخراج من الأرشيف" },
-        { key: "archive.delete", label: "حذف نهائي من الأرشيف" }
+        { key: "dispatch.change_branch", label: "تغيير الفرع المستهدف" },
+        { key: "dispatch.edit_target_branch", label: "تعديل فرع الإنزال" }
       ]},
       { group: "الإدارة", perms: [
-        { key: "admin.users", label: "إضافة وتعطيل المستخدمين" },
-        { key: "admin.permissions", label: "تعديل صلاحيات المستخدمين" },
-        { key: "admin.settings", label: "إعدادات الواجهة والقوائم" },
-        { key: "admin.backup", label: "النسخ الاحتياطي (صلاحية قديمة)" },
+        { key: "admin.users", label: "إدارة المستخدمين" },
+        { key: "admin.manage_users", label: "إدارة المستخدمين (صلاحية قاعدة البيانات)" },
+        { key: "admin.manage_roles", label: "إدارة الأدوار والصلاحيات" },
+        { key: "admin.manage_ui", label: "إعدادات الواجهة والقوائم" },
+        { key: "admin.branches", label: "إدارة الفروع" },
+        { key: "admin.audit", label: "عرض سجل المراجعة ومراقبة النشاط" },
+        { key: "admin.storage", label: "إدارة المساحة" },
+        { key: "admin.storage_view", label: "عرض استخدام المساحة" },
         { key: "admin.backup_download", label: "تحميل نسخة احتياطية" },
         { key: "admin.backup_restore", label: "استرداد نسخة احتياطية" },
-        { key: "admin.storage_view", label: "عرض استخدام المساحة" },
-        { key: "admin.cleanup_preview", label: "معاينة تنظيف البيانات وتصدير الكشف" },
-        { key: "admin.cleanup", label: "حذف بيانات بفترة" },
-        { key: "admin.monitor", label: "مراقبة نشاط المستخدمين" },
-        { key: "audit.view", label: "عرض سجل المراجعة" }
+        { key: "admin.cleanup_preview", label: "تنظيف البيانات بفترة (معاينة وتصدير وحذف)" }
       ]}
     ];
 
-    const ALL_PERMS = PERM_GROUPS.reduce((acc, g) => acc.concat(g.perms), []);
+    /* أسماء صلاحيات كانت الواجهة تستخدمها قبل المطابقة مع قاعدة البيانات.
+       كل اسم هنا غير موجود في جدول permissions، ويُترجم إلى مفتاح قاعدة البيانات
+       المقابل حتى لا تضيع صلاحية محفوظة في صف قديم من ui_navigation_items. */
+    const LEGACY_PERM_ALIASES = {
+      "screen.exceptions": "report.exceptions",
+      "receiving.create": "transfer.receive",
+      "receiving.edit_status": "transfer.edit_same_day",
+      "receiving.edit_notes": "transfer.edit_same_day",
+      "receiving.cancel": "transfer.cancel",
+      "errors.create": "errors.add",
+      "errors.export": "errors.export_branch",
+      "errors.print": "errors.export_sheet",
+      "exceptions.view_notes": "report.exceptions",
+      "exceptions.export": "report.exceptions",
+      "relations.open": "screen.relations",
+      "relations.resolve": "relations.receive_to_sorting",
+      "reports.export_excel": "reports.export",
+      "reports.export_csv": "reports.export",
+      "reports.export_pdf": "reports.export",
+      "reports.lifecycle": "report.barcode_status",
+      "archive.view": "records.archive",
+      "audit.view": "admin.audit",
+      "admin.monitor": "admin.audit",
+      "admin.settings": "admin.manage_ui",
+      "admin.permissions": "admin.manage_roles",
+      "admin.backup": "admin.backup_download",
+      "admin.cleanup": "admin.cleanup_preview"
+    };
 
+    const PERM_ALIAS_BACK = (function () {
+      const map = {};
+      Object.keys(LEGACY_PERM_ALIASES).forEach(function (legacy) {
+        const target = LEGACY_PERM_ALIASES[legacy];
+        (map[target] = map[target] || []).push(legacy);
+      });
+      return map;
+    })();
+
+    function resolvePermKey(key) {
+      const raw = String(key == null ? "" : key).trim();
+      if (!raw) return "";
+      return LEGACY_PERM_ALIASES[raw] || raw;
+    }
+
+    function staticPermGroups() {
+      return DB_PERM_CATALOG.map(function (g) {
+        return { group: g.group, perms: g.perms.map(function (p) { return { key: p.key, label: p.label }; }) };
+      });
+    }
+
+    let PERM_GROUPS = staticPermGroups();
+    let ALL_PERMS = PERM_GROUPS.reduce(function (acc, g) { return acc.concat(g.perms); }, []);
+    let DB_PERM_KEYS = new Set(ALL_PERMS.map(function (p) { return p.key; }));
+
+    /* قائمة الاختيار في نافذة الصلاحيات تُبنى من جدول permissions نفسه:
+       لا تُعرض إلا المفاتيح الموجودة فعلًا في القاعدة، وأي مفتاح جديد هناك
+       يظهر تلقائيًا في مجموعة مستقلة حتى لا يفقده مدير النظام. */
+    function refreshPermCatalog() {
+      const available = (permCatalog || []).map(function (p) { return p && p.perm_key; }).filter(Boolean);
+      if (!available.length) {
+        PERM_GROUPS = staticPermGroups();
+      } else {
+        const availableSet = new Set(available);
+        const groups = staticPermGroups().map(function (g) {
+          return { group: g.group, perms: g.perms.filter(function (p) { return availableSet.has(p.key); }) };
+        }).filter(function (g) { return g.perms.length; });
+        const known = new Set();
+        DB_PERM_CATALOG.forEach(function (g) { g.perms.forEach(function (p) { known.add(p.key); }); });
+        const extras = available.filter(function (k) { return !known.has(k); }).sort();
+        if (extras.length) {
+          groups.push({ group: "صلاحيات أخرى في قاعدة البيانات", perms: extras.map(function (k) { return { key: k, label: k }; }) });
+        }
+        PERM_GROUPS = groups;
+      }
+      ALL_PERMS = PERM_GROUPS.reduce(function (acc, g) { return acc.concat(g.perms); }, []);
+      DB_PERM_KEYS = new Set(ALL_PERMS.map(function (p) { return p.key; }));
+    }
+
+    /* صلاحيات الأدوار الافتراضية — تُستخدم فقط عندما يكون جدول permissions فارغًا
+       أو عندما لا تصل أي صلاحيات لهذا المستخدم. المفاتيح هنا مفاتيح قاعدة البيانات. */
     const DEFAULT_ROLE_PERMS = {
       admin: ["*"],
       supervisor: [
-        "screen.receiving", "screen.errors", "screen.relations", "screen.exceptions", "screen.dispatch", "screen.reports",
-        "receiving.create", "receiving.edit_status", "receiving.cancel", "receiving.edit_notes",
-        "errors.create", "errors.print", "errors.copy", "errors.export",
-        "relations.open", "relations.resolve",
-        "exceptions.view_notes", "exceptions.export",
+        "screen.receiving", "screen.errors", "screen.relations", "report.exceptions", "screen.dispatch", "screen.reports",
+        "transfer.receive", "transfer.edit_same_day", "transfer.cancel",
+        "errors.add", "errors.copy", "errors.export_sheet", "errors.export_branch",
+        "relations.receive_to_sorting",
         "dispatch.create", "dispatch.change_branch",
-        "reports.export_excel", "reports.export_pdf", "reports.export_csv", "reports.lifecycle",
-        "records.archive", "archive.view", "archive.restore", "audit.view"
+        "reports.export", "report.barcode_status",
+        "records.archive", "archive.restore", "admin.audit"
       ],
       reviewer: [
-        "screen.receiving", "screen.errors", "screen.relations", "screen.exceptions", "screen.dispatch", "screen.reports",
-        "receiving.create", "receiving.edit_status",
-        "errors.create", "errors.print", "errors.copy",
-        "exceptions.view_notes",
+        "screen.receiving", "screen.errors", "screen.relations", "report.exceptions", "screen.dispatch", "screen.reports",
+        "transfer.receive", "transfer.edit_same_day",
+        "errors.add", "errors.export_sheet", "errors.copy",
         "dispatch.create",
-        "reports.export_excel", "reports.export_csv",
-        "archive.view"
+        "reports.export",
+        "records.archive"
       ],
       relations: [
-        "screen.relations", "screen.exceptions", "screen.reports",
-        "relations.open", "relations.resolve",
-        "exceptions.view_notes", "exceptions.export",
-        "reports.export_excel"
+        "screen.relations", "report.exceptions", "screen.reports",
+        "relations.receive_to_sorting",
+        "reports.export"
       ]
     };
 
@@ -1488,11 +1581,23 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         { key: "receiving", label: "استلام التحويلات", perm: "screen.receiving", visible: true },
         { key: "errors", label: "أخطاء الفروع", perm: "screen.errors", visible: true },
         { key: "relations", label: "معلقات العلاقات", perm: "screen.relations", visible: true },
-        { key: "exceptions", label: "سجل الاستثناءات", perm: "screen.exceptions", visible: true },
+        { key: "exceptions", label: "سجل الاستثناءات", perm: "report.exceptions", visible: true },
         { key: "dispatch", label: "إنزال التحويلات للفروع", perm: "screen.dispatch", visible: true },
         { key: "reports", label: "التقارير وتاريخ الكود", perm: "screen.reports", visible: true },
         { key: "admin", label: "لوحة الأدمن والواجهة", perm: "screen.admin_panel", visible: true }
       ];
+    }
+
+    /* مفتاح الشاشة القادم من ui_navigation_items قد يكون اسمًا قديمًا غير موجود في
+       جدول permissions؛ نترجمه إلى مفتاح قاعدة البيانات، وإذا لم يكن معروفًا نرجع
+       لمفتاح الشاشة الافتراضي حتى لا تختفي شاشة بسبب صف قديم في القاعدة. */
+    function normalizeNavPerm(requiredPermKey, navKey) {
+      const fallbackItem = defaultNavItems().find(function (d) { return d.key === navKey; });
+      const fallback = fallbackItem ? fallbackItem.perm : "";
+      const raw = String(requiredPermKey == null ? "" : requiredPermKey).trim();
+      if (!raw) return fallback;
+      const resolved = resolvePermKey(raw);
+      return DB_PERM_KEYS.has(resolved) ? resolved : fallback;
     }
 
     /* دمج قائمة التنقل القادمة من قاعدة البيانات مع قائمة الشاشات المضمنة.
@@ -1508,7 +1613,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         if (!target) { if (key) ignored.push(key); return; }
         target.id = row.id;
         if (row.label_ar) target.label = row.label_ar;
-        if (row.required_perm_key) target.perm = row.required_perm_key;
+        if (row.required_perm_key) target.perm = normalizeNavPerm(row.required_perm_key, target.key);
         target.visible = row.is_visible !== false;
         if (row.sort_order != null) target.sortOrder = Number(row.sort_order);
       });
@@ -1557,7 +1662,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (!state.ui) state.ui = {};
       if (!Array.isArray(state.ui.nav)) state.ui.nav = [];
       if (!state.ui.nav.some((n) => n.key === "exceptions")) {
-        const item = { key: "exceptions", label: "سجل الاستثناءات", perm: "screen.exceptions", visible: true };
+        const item = { key: "exceptions", label: "سجل الاستثناءات", perm: "report.exceptions", visible: true };
         const idx = state.ui.nav.findIndex((n) => n.key === "relations");
         if (idx >= 0) state.ui.nav.splice(idx + 1, 0, item);
         else state.ui.nav.push(item);
@@ -1866,7 +1971,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         const banner = document.getElementById("dbErrorBanner");
         const detail = document.getElementById("dbErrorDetail");
         if (banner && detail) {
-          detail.textContent = "لا توجد صلاحيات مسجلة لهذا المستخدم في قاعدة البيانات (role_permissions / user_permission_overrides). لن تظهر أي شاشة حتى يمنحه مدير النظام صلاحية screen.*";
+          detail.textContent = "لا توجد صلاحيات مسجلة لهذا المستخدم في قاعدة البيانات (role_permissions / user_permission_overrides) — يعمل البرنامج الآن بصلاحيات الدور الافتراضية المضمنة: " + ((DEFAULT_ROLE_PERMS[me.role] || []).join(", ") || "لا شيء") + ". راجع صلاحيات الدور أو امنح المستخدم صلاحية screen.* من لوحة الأدمن.";
           banner.classList.add("show");
         }
       }
@@ -1928,6 +2033,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
       /* ---------- الأدوار والصلاحيات ---------- */
       permCatalog = T.permissions;
+      refreshPermCatalog();
       roleCatalog = T.roles;
       rolePermLinks = T.role_permissions;
       const permById = {};
@@ -2240,11 +2346,31 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return { id: "", fullName: "-", role: "", active: false, permissions: [], dataScope: "own" };
     }
 
+    function isActiveAdmin() {
+      const user = getCurrentUser();
+      return Boolean(user && user.active && user.role === "admin");
+    }
+
+    /* كل الفحوص في الواجهة تمر من هنا بمفتاح قاعدة البيانات.
+       - المدير النشط يملك "*" فيرى ويعمل كل شيء كما كان.
+       - إذا لم تصل أي صلاحية لهذا المستخدم (قائمة فارغة أو غير موجودة) نرجع
+         إلى صلاحيات الدور المضمنة حتى تظل الشاشات تعمل.
+       - الأسماء القديمة غير الموجودة في جدول permissions تُترجم إلى مفتاحها. */
     function hasPerm(perm) {
       const user = getCurrentUser();
       if (!user || !user.active) return false;
-      const perms = Array.isArray(user.permissions) ? user.permissions : (DEFAULT_ROLE_PERMS[user.role] || []);
-      return perms.includes("*") || perms.includes(perm);
+      const perms = Array.isArray(user.permissions) && user.permissions.length
+        ? user.permissions
+        : (DEFAULT_ROLE_PERMS[user.role] || DEFAULT_ROLE_PERMS.reviewer || []);
+      if (perms.includes("*")) return true;
+      const wanted = resolvePermKey(perm);
+      if (!wanted) return false;
+      if (perms.includes(wanted)) return true;
+      const legacy = PERM_ALIAS_BACK[wanted] || [];
+      for (let i = 0; i < legacy.length; i++) {
+        if (perms.includes(legacy[i])) return true;
+      }
+      return false;
     }
 
     function requirePerm(perm, message) {
@@ -2318,7 +2444,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     function canEditSameDay(createdIso, ownerId) {
       const user = getCurrentUser();
       if (!user || !user.active) return false;
-      if (user.role === "admin" || hasPerm("screen.admin_panel")) return true;
+      if (isActiveAdmin()) return true;
       return toCairoDateStr(createdIso) === todayCairoStr() && ownerId === user.id;
     }
 
@@ -2650,7 +2776,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         return null;
       }
 
-      if (!requirePerm("receiving.create", "ليس لديك صلاحية تسجيل استلام تحويل")) {
+      if (!requirePerm("transfer.receive", "ليس لديك صلاحية تسجيل استلام تحويل")) {
         return null;
       }
 
@@ -2854,7 +2980,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const item = state.transfers.find((t) => t.id === id);
       if (!item || !(canEditSameDay(item.createdAt, item.receivedBy) ||
         (["pending_error","pending_relations"].includes(item.status) &&
-        (hasPerm(item.status === "pending_error" ? "receiving.resolve_error" : "receiving.resolve_relations"))))) {
+        hasPerm("transfer.resolve_pending")))) {
         showToast("التعديل متاح في نفس اليوم، أو لتصحيح الحالات المعلقة حسب الصلاحية");
         return;
       }
@@ -2880,18 +3006,19 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const requestedStatus = document.getElementById("modalNewStatus").value;
       const resolvingPending = requestedStatus === "delivered_to_sorting" &&
         ["pending_error","pending_relations"].includes(item?.status);
-      const resolvePermission = item?.status === "pending_error" ? "receiving.resolve_error" : "receiving.resolve_relations";
-      const cancelling = requestedStatus === "cancelled" && hasPerm("receiving.cancel");
+      /* سياسة RLS على جدول transfers تقبل transfer.resolve_pending فقط لحل أي معلق (خطأ أو علاقات) */
+      const resolvePermission = "transfer.resolve_pending";
+      const cancelling = requestedStatus === "cancelled" && hasPerm("transfer.cancel");
       if (!item || !(resolvingPending ? hasPerm(resolvePermission) : (cancelling || canEditSameDay(item.createdAt, item.receivedBy)))) {
         closeStatusEditModal();
         showToast("غير مسموح بالتعديل بعد انتهاء نفس اليوم");
         return;
       }
 
-      if (!resolvingPending && !hasPerm("receiving.edit_same_day") && !hasPerm("receiving.edit_status") && requestedStatus !== "cancelled") {
+      if (!resolvingPending && !hasPerm("transfer.edit_same_day") && requestedStatus !== "cancelled") {
         showToast("ليست لديك صلاحية تعديل حالة الاستلام"); return;
       }
-      if (requestedStatus === "cancelled" && !hasPerm("receiving.cancel")) {
+      if (requestedStatus === "cancelled" && !hasPerm("transfer.cancel")) {
         showToast("إلغاء التحويل يتطلب صلاحية مستقلة"); return;
       }
 
@@ -3034,7 +3161,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       }
 
       if (nextStatus === "cancelled") {
-        if (!requirePerm("receiving.cancel", "ليس لديك صلاحية إلغاء التحويل")) {
+        if (!requirePerm("transfer.cancel", "ليس لديك صلاحية إلغاء التحويل")) {
           closeStatusEditModal();
           return;
         }
@@ -3080,9 +3207,23 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       showToast("تم تحديث حالة التحويل");
     }
 
+    /* سياسات RLS على التحديث: أرشفة التحويل تحتاج archive.add على transfers،
+       وأرشفة الخطأ تحتاج errors.edit على transfer_errors،
+       وأرشفة الإنزال تقبلها screen.dispatch أو archive.add على branch_dispatches. */
+    const ARCHIVE_KEYS_BY_KIND = {
+      transfer: ["archive.add"],
+      error: ["errors.edit"],
+      dispatch: ["screen.dispatch", "archive.add"]
+    };
+
+    function canArchiveKind(kind) {
+      if (isActiveAdmin()) return true;
+      return (ARCHIVE_KEYS_BY_KIND[kind] || []).some(function (k) { return hasPerm(k); });
+    }
+
     function archiveRecord(kind, id) {
-      if (!hasPerm("records.archive")) {
-        showToast("ليس لديك صلاحية أرشفة السجلات");
+      if (!canArchiveKind(kind)) {
+        showToast("ليس لديك صلاحية أرشفة هذا النوع من السجلات");
         return;
       }
       const reason = prompt("اكتب سبب الأرشفة (بديل الحذف):");
@@ -3471,6 +3612,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     window.receiveRelationCase = function (id) {
       const rel = state.relationsCases.find((r) => r.id === id);
       if (!rel) return;
+      /* تحديث relations_cases يحتاج screen.relations، وتحديث التحويل يحتاج transfer.resolve_pending */
+      if (!isActiveAdmin() && !(hasPerm("relations.receive_to_sorting") && hasPerm("screen.relations") && hasPerm("transfer.resolve_pending"))) {
+        showToast("ليست لديك صلاحية استلام معلقات العلاقات وتسليمها للفرز");
+        return;
+      }
       const user = getCurrentUser();
       const now = nowIso();
       rel.status = "received_for_sorting";
@@ -3504,6 +3650,16 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       showToast("تم استلام التحويل وتحويله إلى الفرز");
     };
 
+    /* تحديث branch_dispatches تقبله RLS عبر screen.dispatch أو archive.add أو archive.restore،
+       وتغيير الفرع المستهدف نفسه يحتاج dispatch.change_branch. */
+    function canUpdateDispatchRow() {
+      return isActiveAdmin() || hasPerm("screen.dispatch") || hasPerm("archive.add") || hasPerm("archive.restore");
+    }
+
+    function canChangeDispatchBranch() {
+      return isActiveAdmin() || hasPerm("dispatch.change_branch");
+    }
+
     function renderDispatchTable() {
       const rows = scopeRows(state.dispatches, "dispatchedBy").filter((d) => !d.archived);
       const branchSelectHtml = (currentCode, id) =>
@@ -3514,7 +3670,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       document.getElementById("dispatchTableBody").innerHTML =
         rows
           .map((d) => {
-            const editable = canEditSameDay(d.createdAt, d.dispatchedBy);
+            const sameDayEditable = canEditSameDay(d.createdAt, d.dispatchedBy) && canUpdateDispatchRow();
+            const editable = sameDayEditable && canChangeDispatchBranch();
             return `
               <tr>
                 <td><strong>${escapeHtml(d.barcode)}</strong></td>
@@ -3522,10 +3679,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
                 <td>${escapeHtml(d.contractName || "-")}</td>
                 <td>${escapeHtml(d.originalBranchName || "-")}</td>
                 <td><strong>${escapeHtml(d.targetBranchName)}</strong></td>
-                <td>${editable ? branchSelectHtml(d.targetBranchCode, d.id) : `<span style="font-size:11px; color:var(--muted);">مغلق بعد اليوم</span>`}</td>
+                <td>${editable ? branchSelectHtml(d.targetBranchCode, d.id) : `<span style="font-size:11px; color:var(--muted);">${sameDayEditable ? escapeHtml(d.targetBranchName) : "مغلق بعد اليوم"}</span>`}</td>
                 <td>${escapeHtml(d.dispatchedByName)}</td>
                 <td>${escapeHtml(d.dispatchedAtText)}</td>
-                <td><button type="button" class="btn-warning" style="padding: 4px 8px; font-size: 11px;" onclick="archiveRecord('dispatch', '${escapeHtml(d.id)}')" ${editable ? "" : "disabled"}>أرشفة</button></td>
+                <td><button type="button" class="btn-warning" style="padding: 4px 8px; font-size: 11px;" onclick="archiveRecord('dispatch', '${escapeHtml(d.id)}')" ${sameDayEditable ? "" : "disabled"}>أرشفة</button></td>
               </tr>
             `;
           })
@@ -3536,6 +3693,14 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const d = state.dispatches.find((x) => x.id === dispatchId);
       if (!d || !canEditSameDay(d.createdAt, d.dispatchedBy)) {
         showToast("غير مسموح بالتعديل بعد انتهاء نفس اليوم");
+        return;
+      }
+      if (!canUpdateDispatchRow()) {
+        showToast("ليست لديك صلاحية تعديل حركة الإنزال");
+        return;
+      }
+      if (String(newBranchCode) !== String(d.originalBranchCode) && !canChangeDispatchBranch()) {
+        showToast("تغيير الفرع المستهدف يحتاج صلاحية dispatch.change_branch");
         return;
       }
       const b = BRANCHES.find((x) => Number(x.code) === Number(newBranchCode));
@@ -3967,8 +4132,45 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       document.getElementById("lifecycleResultBox").scrollIntoView({ behavior: "smooth" });
     };
 
+    /* كل تبويب في لوحة الأدمن مربوط بمفتاح قاعدة البيانات الذي تتحقق به سياسة RLS */
+    const ADMIN_TAB_PERMS = {
+      adm_ui: function () { return hasPerm("admin.manage_ui"); },
+      adm_users: function () { return isActiveAdmin() && hasPerm("admin.manage_roles"); },
+      adm_monitor: function () { return hasPerm("admin.audit"); },
+      adm_archive: function () { return hasPerm("archive.restore") || hasPerm("archive.delete") || isActiveAdmin(); },
+      adm_storage: function () {
+        return hasPerm("admin.storage_view") || hasPerm("admin.backup_download") || hasPerm("admin.backup_restore") || isActiveAdmin();
+      }
+    };
+
+    function applyAdminTabAccess() {
+      const tabs = Array.prototype.slice.call(document.querySelectorAll("[data-admintab]"));
+      const panels = Array.prototype.slice.call(document.querySelectorAll(".adm-panel"));
+      let firstVisible = null;
+      tabs.forEach(function (btn) {
+        const check = ADMIN_TAB_PERMS[btn.dataset.admintab];
+        const allowed = check ? Boolean(check()) : true;
+        btn.style.display = allowed ? "" : "none";
+        if (allowed && !firstVisible) firstVisible = btn;
+      });
+      let active = tabs.find(function (b) { return b.classList.contains("active") && b.style.display !== "none"; });
+      if (!active && firstVisible) {
+        tabs.forEach(function (b) { b.classList.remove("active"); });
+        firstVisible.classList.add("active");
+        active = firstVisible;
+      }
+      if (active) {
+        panels.forEach(function (p) { p.style.display = p.id === active.dataset.admintab ? "block" : "none"; });
+      } else {
+        panels.forEach(function (p) { p.style.display = "none"; });
+      }
+      const note = document.getElementById("admNoAccess");
+      if (note) note.style.display = firstVisible ? "none" : "block";
+    }
+
     function renderAdminPanels() {
       if (!hasPerm("screen.admin_panel")) return;
+      applyAdminTabAccess();
 
       document.getElementById("cfgAppTitle").value = state.ui.appTitle;
       document.getElementById("cfgCompanyName").value = state.ui.companyName;
@@ -4075,7 +4277,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     let permsModalUserId = null;
 
     function canManagePermissions() {
-      return hasPerm("admin.permissions");
+      /* الكتابة في user_permission_overrides تتطلب admin.manage_roles و is_active_admin() معًا */
+      return isActiveAdmin() && hasPerm("admin.manage_roles");
     }
 
     function activeAdminCount() {
@@ -4220,7 +4423,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     };
 
     window.saveNavRow = function (idx) {
-      if (!hasPerm("screen.admin_panel")) return;
+      if (!requirePerm("admin.manage_ui", "ليس لديك صلاحية تعديل إعدادات الواجهة والقوائم")) return;
       const row = state.ui.nav[idx];
       if (!row) return;
       row.label = document.getElementById(`navLabel_${idx}`).value.trim() || row.label;
@@ -4246,7 +4449,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     };
 
     window.toggleUserActive = function (userId) {
-      if (!requirePerm("admin.users", "ليس لديك صلاحية إدارة المستخدمين")) return;
+      /* كل كتابة على profiles في RLS تحتاج is_active_admin() فقط */
+      if (!isActiveAdmin()) { showToast("تفعيل وتعطيل المستخدمين متاح لمدير النظام فقط"); return; }
       const u = state.users.find((x) => x.id === userId);
       if (!u) return;
       if (u.active && u.role === "admin" && activeAdminCount() <= 1) {
@@ -4263,9 +4467,20 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       renderAll();
     };
 
+    /* استرداد السجل من الأرشيف يحتاج archive.restore على transfers،
+       و errors.edit على transfer_errors، و archive.restore أو screen.dispatch على branch_dispatches. */
+    function canRestoreArchived(entry) {
+      if (isActiveAdmin()) return true;
+      if (!entry) return false;
+      if (entry.table === "transfers") return hasPerm("archive.restore");
+      if (entry.table === "branch_dispatches") return hasPerm("archive.restore") || hasPerm("screen.dispatch");
+      if (entry.table === "transfer_errors") return hasPerm("errors.edit");
+      return hasPerm("archive.restore");
+    }
+
     window.restoreArchived = function (idx) {
-      if (!hasPerm("archive.restore") && !hasPerm("screen.admin_panel")) { showToast("ليست لديك صلاحية إخراج التحويل من الأرشيف"); return; }
       const entry = state.archivedItems[idx]; if (!entry) return;
+      if (!canRestoreArchived(entry)) { showToast("ليست لديك صلاحية إخراج هذا السجل من الأرشيف"); return; }
       const reason = prompt("اكتب سبب إخراج السجل من الأرشيف:");
       if (reason === null) return;
       if (!reason.trim()) { showToast("يجب كتابة سبب إخراج السجل من الأرشيف"); return; }
@@ -4289,7 +4504,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     };
 
     window.deleteArchived = function (idx) {
-      if (!hasPerm("archive.delete") && !hasPerm("screen.admin_panel")) { showToast("الحذف من الأرشيف متاح لمدير النظام أو صاحب الصلاحية فقط"); return; }
+      if (!hasPerm("archive.delete") && !isActiveAdmin()) { showToast("الحذف من الأرشيف متاح لمدير النظام أو صاحب الصلاحية فقط"); return; }
       const entry=state.archivedItems[idx]; if(!entry)return;
       const reason=prompt("اكتب سبب حذف السجل من الأرشيف:");
       if(reason===null)return;
@@ -4320,7 +4535,18 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return null;
     }
 
+    /* كتابة القوائم المرجعية: error_catalog تقبل errors.manage_types أو المدير،
+       أما branches / contracts / relations_reps / exception_authorities فلا تقبل
+       إلا is_active_admin() لأن lookups.manage غير موجود في جدول permissions. */
+    function canWriteLookup(type) {
+      if (isActiveAdmin()) return true;
+      if (type === "mistake") return hasPerm("errors.manage_types");
+      return false;
+    }
+
     async function importLookupExcel(){
+      const importType=document.getElementById("lookupImportType").value;
+      if(!canWriteLookup(importType)){showToast("ليس لديك صلاحية استيراد عناصر لهذه القائمة");return;}
       if(typeof XLSX==="undefined"){showToast("تعذر تشغيل قارئ Excel. تحقق من الاتصال ثم أعد المحاولة");return;}
       const file=document.getElementById("lookupExcelFile").files[0], type=document.getElementById("lookupImportType").value;
       if(!file){showToast("اختر ملف Excel أولًا");return;}
@@ -4645,7 +4871,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       cleanupExported=true; showToast("تم تحميل كشف ونسخة البيانات المحددة");
     }
     function deleteCleanupData() {
-      if (!requirePerm("admin.cleanup")) return;
+      if (!requirePerm("admin.cleanup_preview", "ليس لديك صلاحية تنظيف البيانات")) return;
       if(!cleanupSelection.length){showToast("لا توجد بيانات محددة");return;} if(!cleanupExported){showToast("يجب تحميل كشف البيانات قبل الحذف");return;}
       const reason=prompt("اكتب سبب تنظيف البيانات:"); if(reason===null)return; if(!reason.trim()){showToast("يجب كتابة سبب التنظيف");return;}
       if(prompt(`اكتب كلمة حذف لتأكيد حذف ${cleanupSelection.length} كود:`)!=="حذف"){showToast("لم يتم تأكيد الحذف");return;}
@@ -4789,7 +5015,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       document.getElementById("searchTransfersInput").addEventListener("input", renderTransfersTable);
 
       document.getElementById("btnAddErrorRow").addEventListener("click", () => {
-        if (!requirePerm("errors.create", "ليس لديك صلاحية تسجيل الأخطاء")) {
+        if (!requirePerm("errors.add", "ليس لديك صلاحية تسجيل الأخطاء")) {
           return;
         }
         handleErrorQuickBranchInput();
@@ -4871,13 +5097,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
       document.getElementById("filterErrorBranch").addEventListener("change", renderErrorsTable);
       document.getElementById("btnPrintBranchErrors").addEventListener("click", () => {
-        if (requirePerm("errors.print", "ليس لديك صلاحية طباعة شيت الأخطاء")) printSelectedBranchErrors();
+        if (requirePerm("errors.export_sheet", "ليس لديك صلاحية طباعة شيت الأخطاء")) printSelectedBranchErrors();
       });
       document.getElementById("btnCopyErrorsForMail").addEventListener("click", () => {
         if (requirePerm("errors.copy", "ليس لديك صلاحية نسخ الجدول")) copySelectedBranchErrorsForMail();
       });
       document.getElementById("btnExport6ColSheet").addEventListener("click", () => {
-        if (requirePerm("errors.export", "ليس لديك صلاحية تصدير شيت الأخطاء")) export6ColSheetCsv();
+        if (requirePerm("errors.export_branch", "ليس لديك صلاحية تصدير شيت الأخطاء")) export6ColSheetCsv();
       });
 
       document.getElementById("btnExecuteDispatch").addEventListener("click", () => {
@@ -5002,23 +5228,23 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       });
 
       document.getElementById("btnExportCurrentCsv").addEventListener("click", () => {
-        if (requirePerm("reports.export_csv", "ليس لديك صلاحية تصدير CSV")) exportCurrentReportCsv();
+        if (requirePerm("reports.export", "ليس لديك صلاحية تصدير CSV")) exportCurrentReportCsv();
       });
       document.getElementById("btnExportCurrentExcel").addEventListener("click", () => {
-        if (requirePerm("reports.export_excel", "ليس لديك صلاحية تصدير Excel")) exportCurrentReportExcel();
+        if (requirePerm("reports.export", "ليس لديك صلاحية تصدير Excel")) exportCurrentReportExcel();
       });
       document.getElementById("btnExportCurrentPdf").addEventListener("click", () => {
-        if (requirePerm("reports.export_pdf", "ليس لديك صلاحية الطباعة")) exportCurrentReportPdf();
+        if (requirePerm("reports.export", "ليس لديك صلاحية الطباعة")) exportCurrentReportPdf();
       });
 
       document.getElementById("btnExportAllCsv").addEventListener("click", () => {
-        if (requirePerm("reports.export_csv", "ليس لديك صلاحية تصدير CSV")) exportAllReportsCsv();
+        if (requirePerm("reports.export", "ليس لديك صلاحية تصدير CSV")) exportAllReportsCsv();
       });
       document.getElementById("btnExportAllExcel").addEventListener("click", () => {
-        if (requirePerm("reports.export_excel", "ليس لديك صلاحية تصدير Excel")) exportAllReportsExcel();
+        if (requirePerm("reports.export", "ليس لديك صلاحية تصدير Excel")) exportAllReportsExcel();
       });
       document.getElementById("btnExportAllPdf").addEventListener("click", () => {
-        if (requirePerm("reports.export_pdf", "ليس لديك صلاحية الطباعة")) exportAllReportsPdf();
+        if (requirePerm("reports.export", "ليس لديك صلاحية الطباعة")) exportAllReportsPdf();
       });
 
       document.querySelectorAll("[data-report]").forEach((btn) => {
@@ -5031,20 +5257,20 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       });
 
       document.getElementById("btnDownloadFullBackup").addEventListener("click", () => {
-        if (requirePerm("admin.backup", "ليس لديك صلاحية النسخ الاحتياطي")) downloadFullBackup();
+        if (requirePerm("admin.backup_download", "ليس لديك صلاحية النسخ الاحتياطي")) downloadFullBackup();
       });
       document.getElementById("restoreBackupFile").addEventListener("change", (e)=>chooseRestoreBackup(e.target.files[0]));
       document.getElementById("btnRestoreFullBackup").addEventListener("click", () => {
-        if (requirePerm("admin.backup", "ليس لديك صلاحية استرداد النسخة")) restoreFullBackup();
+        if (requirePerm("admin.backup_restore", "ليس لديك صلاحية استرداد النسخة")) restoreFullBackup();
       });
       document.getElementById("btnPreviewCleanup").addEventListener("click", () => {
-        if (requirePerm("admin.cleanup", "ليس لديك صلاحية تنظيف البيانات")) previewCleanup();
+        if (requirePerm("admin.cleanup_preview", "ليس لديك صلاحية تنظيف البيانات")) previewCleanup();
       });
       document.getElementById("btnExportCleanup").addEventListener("click", () => {
-        if (requirePerm("admin.cleanup", "ليس لديك صلاحية تنظيف البيانات")) exportCleanupBackup();
+        if (requirePerm("admin.cleanup_preview", "ليس لديك صلاحية تنظيف البيانات")) exportCleanupBackup();
       });
       document.getElementById("btnDeleteCleanup").addEventListener("click", () => {
-        if (requirePerm("admin.cleanup", "ليس لديك صلاحية حذف البيانات")) deleteCleanupData();
+        if (requirePerm("admin.cleanup_preview", "ليس لديك صلاحية حذف البيانات")) deleteCleanupData();
       });
 
       document.querySelectorAll("[data-admintab]").forEach((btn) => {
@@ -5057,7 +5283,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       });
 
       document.getElementById("btnSaveUiConfig").addEventListener("click", () => {
-        if (!hasPerm("screen.admin_panel")) return;
+        if (!requirePerm("admin.manage_ui", "ليس لديك صلاحية تعديل إعدادات الواجهة")) return;
         state.ui.appTitle = document.getElementById("cfgAppTitle").value.trim() || "نظام استلام ومتابعة التحويلات";
         state.ui.companyName = document.getElementById("cfgCompanyName").value.trim() || "إدارة المراجعة والفرز";
         state.ui.primaryColor = document.getElementById("cfgPrimaryColor").value || "#0f4c81";
@@ -5090,8 +5316,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       document.getElementById("btnImportLookupExcel").addEventListener("click", importLookupExcel);
 
       document.getElementById("btnAddLookupItem").addEventListener("click", () => {
-        if (!hasPerm("screen.admin_panel")) return;
         const type = document.getElementById("lookupTypeSelect").value;
+        if (!canWriteLookup(type)) { showToast("ليس لديك صلاحية إضافة عناصر لهذه القائمة"); return; }
         const val = document.getElementById("lookupValueInput").value.trim();
         if (!val) return;
         if (type === "branch") {
@@ -5127,7 +5353,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       });
 
       document.getElementById("btnCreateUser").addEventListener("click", () => {
-        if (!requirePerm("admin.users", "ليس لديك صلاحية إضافة مستخدمين")) return;
+        if (!isActiveAdmin()) { showToast("إضافة المستخدمين متاحة لمدير النظام فقط"); return; }
         const fullName = document.getElementById("newUserFullName").value.trim();
         const role = document.getElementById("newUserRole").value;
         if (!fullName) {
