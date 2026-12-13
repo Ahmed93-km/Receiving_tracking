@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v78-report-details-export" />
+    <meta name="alfa-ui-build" content="v79-report-details-company" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -6054,11 +6054,12 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
              (rows)، فالأرقام والتفاصيل ما يقدروش يختلفوا في أي تصدير. */
           detailsSection: {
             title: "تفاصيل الأخطاء",
-            headers: ["الكود", "الفرع", "المريض", "نوع الخطأ", "الحالة", "وقت التسجيل", "وقت الحل"],
+            headers: ["الكود", "الفرع", "المريض", "الشركة", "نوع الخطأ", "الحالة", "وقت التسجيل", "وقت الحل"],
             rows: rows.map((e) => [
               e.accN,
               e.branch || "-",
               e.patientName || "-",
+              e.contract || "-",
               e.mistake || "-",
               e.resolved ? "تم الحل" : "معلق",
               e.createdAtText || "-",
@@ -6229,9 +6230,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           <div style="margin-top:14px; font-weight:700; font-size:13px;">تفاصيل الأخطاء</div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>الكود</th><th>الفرع</th><th>المريض</th><th>نوع الخطأ</th><th>الحالة</th><th>وقت التسجيل</th><th>وقت الحل</th></tr></thead>
+              <thead><tr><th>الكود</th><th>الفرع</th><th>المريض</th><th>الشركة</th><th>نوع الخطأ</th><th>الحالة</th><th>وقت التسجيل</th><th>وقت الحل</th></tr></thead>
               <tbody>
-                ${data.details.map((e) => `<tr><td><strong>${escapeHtml(e.accN)}</strong></td><td>${escapeHtml(e.branch || "-")}</td><td>${escapeHtml(e.patientName || "-")}</td><td>${escapeHtml(e.mistake || "-")}</td><td>${statusBadge(e)}</td><td>${escapeHtml(e.createdAtText || "-")}</td><td>${escapeHtml(e.resolved ? (formatTimestamp(e.resolvedAt) || "-") : "-")}</td></tr>`).join("")}
+                ${data.details.map((e) => `<tr><td><strong>${escapeHtml(e.accN)}</strong></td><td>${escapeHtml(e.branch || "-")}</td><td>${escapeHtml(e.patientName || "-")}</td><td>${escapeHtml(e.contract || "-")}</td><td>${escapeHtml(e.mistake || "-")}</td><td>${statusBadge(e)}</td><td>${escapeHtml(e.createdAtText || "-")}</td><td>${escapeHtml(e.resolved ? (formatTimestamp(e.resolvedAt) || "-") : "-")}</td></tr>`).join("")}
               </tbody>
             </table>
           </div>` : "";
