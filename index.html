@@ -1351,7 +1351,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         </div>
 
         <div id="adm_monitor" class="card adm-panel" style="display: none;">
-          <div class="card-title">مراقبة كل حركة يقوم بها أي مستخدم</div>
+          <div class="card-title">مراقبة حركات المستخدمين المسجلة في سجل النشاط</div>
+          <p class="muted" style="margin:0 0 12px;font-size:12px;">الشاشة دي بتعرض سطور سجل النشاط بس: تصدير، طباعة، إدارة، كلمات مرور، نسخ احتياطي، إضافة وتعديل الأخطاء، والإنزال. حركات الكود نفسها (استلام، تعليق، أرشفة، تغيير حالة) موجودة في «تاريخ الكود» لكل كود، ومش بتتكرر هنا.</p>
           <div class="grid-3">
             <div class="field">
               <label for="monitorUserFilter">تصفية حسب المستخدم</label>
@@ -3845,7 +3846,6 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
        وأول ما الكود يتقرأ بينط على أزرار الحالة من غير ما يختار حاجة.
        مفيش سحب للتركيز من أي خانة المستخدم بيكتب فيها.
        ============================================================ */
-    const SCANNER_ENTER_WINDOW_MS = 400;
     const BARCODE_JUMP_DELAY_MS = 250;
     /* v86 — النطة على الأزرار بتحصل بس لو الكود دخل دفعة واحدة زي الماسح.
        الكتابة بالإيد مابتتقاطعش أبدًا، ومهما طال الوقت مش هينط لوحده. */
@@ -3879,7 +3879,6 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (barcodeEntryIsManual()) return false;
       return Boolean(barcodeBurst && barcodeBurst.fast);
     }
-    let lastBarcodeInputAt = 0;
     let barcodeJumpTimer = null;
 
     function focusBarcodeField(force) {
@@ -6922,22 +6921,15 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (prevMon) monSel.value = prevMon;
 
       const codeFilter = (document.getElementById("monitorCodeFilter").value || "").trim().toLowerCase();
-      const lifecycleActivity = state.lifecycle.map(ev => ({
-        id: ev.id, at: ev.at || "", actorId: ev.actorId || "", actorName: ev.actorName || "",
-        actorRole: "حركة تحويل", screen: "دورة حياة الكود", actionTitle: ev.title || ev.type,
-        barcode: ev.barcode || "-", branchName: ev.branchName || "-",
-        sortTime: Date.parse(ev.createdAt || 0) || 0, source: "lifecycle"
-      }));
-      const legacyAudit = state.auditLogs.filter(l => {
-        // Only hide duplicate operational entries in the combined view.
-        // No stored history is removed or rewritten.
-        if (!["الاستلام", "الأخطاء", "الإنزال", "العلاقات العامة", "الاستثناءات"].includes(l.screen)) return true;
-        return !state.lifecycle.some(ev => ev.barcode === l.barcode && ev.actorName === l.actorName && ev.at === l.at);
-      }).map(l => ({...l, sortTime: Date.parse(l.createdAt || 0) || 0, source: "audit"}));
-      const logs = [...lifecycleActivity, ...legacyAudit]
-        .filter(l => (!monSel.value || l.actorId === monSel.value ||
+      /* v88 — سجل النشاط بقى يعرض سطور السجل الحقيقي بس.
+         حركات الكود (دورة حياة الكود) بتتسجل في «تاريخ الكود» ومابتتكررش هنا،
+         فاتشال الدمج واتشال كمان فلتر إخفاء التكرار اللي كان موجود عشان الدمج ده.
+         مفيش أي سطر مخزّن بيتشال أو بيتغيّر: ده عرض بس. */
+      const logs = state.auditLogs
+        .map(l => ({...l, sortTime: Date.parse(l.createdAt || 0) || 0, source: "audit"}))
+        .filter(l => ((!monSel.value || l.actorId === monSel.value ||
            (!l.actorId && state.users.find(u => u.id === monSel.value)?.fullName === l.actorName)) &&
-           (!codeFilter || (l.barcode || "").toLowerCase().includes(codeFilter)))
+           (!codeFilter || (l.barcode || "").toLowerCase().includes(codeFilter))))
         .sort((a,b) => b.sortTime - a.sortTime || (b.at || "").localeCompare(a.at || ""));
       document.getElementById("monitorTableBody").innerHTML =
         logs
@@ -8426,7 +8418,6 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const bcInput = document.getElementById("barcodeInput");
       bcInput.addEventListener("input", () => {
         const now = Date.now();
-        lastBarcodeInputAt = now;
         noteBarcodeBurst(now);
         updateParsedPreview();
         /* v86 — النطة بس لو الكود جه دفعة واحدة والطريقة باركود */
@@ -8450,18 +8441,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         if (!raw) return;
         const bad = receiptCodeIssue(raw);
         if (bad) { receiptIssues({ barcodeInput: bad }); return; }
-        /* v86 — إنتر بيتعامل كإنه من الماسح بس لو الكود جه دفعة واحدة والإنتر لازق فيه.
-           أي إنتر تاني (كتابة يدوي، أو إنتر منك بعد ما الكود استقر) بيقبل على طول. */
-        const scannerEnter = barcodeShouldJump() && (Date.now() - lastBarcodeInputAt) <= SCANNER_ENTER_WINDOW_MS;
-        if (!scannerEnter) {
-          if (barcodeJumpTimer) { clearTimeout(barcodeJumpTimer); barcodeJumpTimer = null; }
-          jumpToReceiptActions();
-          document.getElementById("btnValidSorting").click();
-          return;
-        }
+        /* v87 — إنتر في خانة الباركود بينزّل التركيز على أزرار الحالة وبس.
+           مفيش أي حفظ من إنتر واحد: تختار بالأسهم، وإنتر التاني ينفّذ اللي واقف عليه. */
         if (barcodeJumpTimer) { clearTimeout(barcodeJumpTimer); barcodeJumpTimer = null; }
         jumpToReceiptActions();
-        showToast("تم تفكيك الكود — اختر الحالة، أو دوس إنتر تاني لتحويل صحيح");
+        showToast("اختر الحالة بالأسهم، وبعدين إنتر ينفّذ اللي واقف عليه");
       });
 
       /* v81 — لو المسح غلط وقرر يمسح كود تاني وهو واقف على الأزرار:
@@ -8477,7 +8461,6 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           bcInput.focus();
           bcInput.value += e.key;
           const seededAt = Date.now();
-          lastBarcodeInputAt = seededAt;
           noteBarcodeBurst(seededAt);
           updateParsedPreview();
           if (barcodeShouldJump()) scheduleReceiptActionJump();
