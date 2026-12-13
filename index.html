@@ -635,6 +635,7 @@
     .receipt-field-issue[hidden] { display:none; }
     .lookup-typed-hint { display:block; color:var(--muted); font-size:12px; margin-top:4px; overflow-wrap:anywhere; }
     .lookup-typed-hint[hidden] { display:none; }
+    .re-add-summary { margin:6px 0 10px; font-size:13px; color:var(--muted); line-height:1.8; overflow-wrap:anywhere; }
     [aria-invalid="true"] { border-color:var(--danger); }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -826,6 +827,21 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             <div class="action-bar">
               <button type="button" id="btnSaveException" class="btn-primary">تأكيد وإضافة للسجل (مقبول كاستثناء)</button>
               <button type="button" id="btnCancelExceptionPanel" class="btn-light">إلغاء</button>
+            </div>
+          </div>
+
+          <!-- v84 — الكود ظهر قبل كده: إضافة تانية بشرط سبب مكتوب -->
+          <div id="panelReAdd" class="sub-panel">
+            <div class="card-title">الكود ده اتسجل قبل كده — تحب تضيفه تاني؟</div>
+            <p id="reAddSummary" class="re-add-summary"></p>
+            <div class="field">
+              <label for="reAddReason">سبب الإضافة التانية (إجباري)</label>
+              <input type="text" id="reAddReason" maxlength="200" aria-describedby="reAddReasonIssue" placeholder="مثال: وصلت مستندات إضافية على نفس التحويل" />
+              <small id="reAddReasonIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
+            </div>
+            <div class="action-bar">
+              <button type="button" id="btnConfirmReAdd" class="btn-primary" title="تسجيل الاستلام التاني بالسبب المكتوب">نعم</button>
+              <button type="button" id="btnCancelReAdd" class="btn-light" title="إلغاء الإضافة التانية من غير أي حفظ">لا</button>
             </div>
           </div>
         </div>
@@ -3069,7 +3085,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return !result.error && Array.isArray(result.data) ? result.data[0] || null : null;
     }
 
-    function addLifecycleEvent(barcode, type, title, details, branchName) {
+    function addLifecycleEvent(barcode, type, title, details, branchName, opts) {
       if (LIFECYCLE_EVENT_TYPES.indexOf(type) === -1) {
         console.error("نوع حدث غير مسموح في قاعدة البيانات:", type);
         return;
@@ -3095,7 +3111,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         const transferId = await confirmedLifecycleTransferId(linked, barcode);
         ev.transferId = transferId;
         // Some projects already record receipt in the database trigger. Keep that event, not a second copy.
-        const present = transferId != null && INITIAL_TRANSFER_EVENTS.has(type)
+        const present = !(opts && opts.force) && transferId != null && INITIAL_TRANSFER_EVENTS.has(type)
           && await readExistingReceiptEvent(transferId, type, barcode);
         if (!present) {
           await dbInsert("transfer_lifecycle_events", {
@@ -3476,6 +3492,119 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (receiptExistingTimer) clearTimeout(receiptExistingTimer);
       showReceiptExisting(null);
     }
+
+    /* ============================================================
+       v84 — إضافة تانية لنفس الكود.
+       الكود اللي اتسجل قبل كده (مستلم صحيح) ليه سطر واحد في transfers،
+       والقاعدة بترفض سطر تاني لنفس الباركود، فالإضافة التانية بتتسجل على
+       نفس السطر: الاستلام بيتجدد بتاريخ النهارده وباسم اللي بيستلم، والسبب
+       الإجباري بيتحفظ في receipt_notes وفي حدث الاستلام. الاستلام القديم
+       بيفضل في تاريخ الكود، ومفيش حاجة من بياناته بتتمسح.
+       ============================================================ */
+    let reAddTarget = null;
+    function openReAddPanel(info) {
+      if (!info || !info.code) return;
+      if (!isPositiveDbInteger(realIdOf(info.id))) {
+        receiptIssues({ barcodeInput: receiptExistingMessage(info) });
+        return;
+      }
+      reAddTarget = { id: info.id, code: info.code, status: info.status, receivedAt: info.receivedAt, name: info.name };
+      document.getElementById("panelRelations").classList.remove("open");
+      document.getElementById("panelException").classList.remove("open");
+      document.getElementById("panelReAdd").classList.add("open");
+      const statusText = (STATUS_LABELS[info.status] || {}).text || info.status || "-";
+      const when = formatTimestamp(info.receivedAt) || "-";
+      const who = String(info.name || "").trim();
+      document.getElementById("reAddSummary").textContent =
+        "الكود " + info.code + " ظهر قبل كده واستُلم " + (who ? "بواسطة " + who + " " : "") +
+        "بتاريخ " + when + " (الحالة: " + statusText + "). لو هتضيفه تاني اكتب السبب الأول — " +
+        "الاستلام القديم هيفضل في تاريخ الكود، وسطر التحويل هيتحدّث لاستلام النهارده.";
+      document.getElementById("reAddReason").value = "";
+      receiptIssue("reAddReason", "");
+      document.getElementById("reAddReason").focus();
+    }
+    function closeReAddPanel() {
+      reAddTarget = null;
+      const panel = document.getElementById("panelReAdd");
+      if (panel) panel.classList.remove("open");
+      const field = document.getElementById("reAddReason");
+      if (field) field.value = "";
+      receiptIssue("reAddReason", "");
+    }
+    function submitReAdd() {
+      if (!reAddTarget) return;
+      const reasonField = document.getElementById("reAddReason");
+      const reason = String(reasonField.value || "").trim().slice(0, 200);
+      if (!reason) {
+        receiptIssue("reAddReason", "لازم تكتب سبب الإضافة التانية — مينفعش تضيف الكود من غير سبب.");
+        reasonField.focus();
+        return;
+      }
+      const target = reAddTarget;
+      const code = target.code;
+      if (receivingInProgress.has(code)) { showToast("الكود ده بيتحفظ، استنى تأكيد الحفظ"); return; }
+      receivingInProgress.add(code);
+      updateReceiptProgress();
+      const user = getCurrentUser();
+      const now = nowIso();
+      const previous = {
+        status: (STATUS_LABELS[target.status] || {}).text || target.status || "-",
+        at: formatTimestamp(target.receivedAt) || "-",
+        who: String(target.name || "").trim() || "غير محدد"
+      };
+      const patch = {
+        status: "delivered_to_sorting",
+        received_by: user.id || null,
+        received_at: now,
+        delivered_to_sorting_at: now,
+        delivered_to_sorting_by: user.id || null,
+        updated_by: user.id || null,
+        updated_at: now
+      };
+      if (!receiptNotesUnsupported) patch.receipt_notes = reason;
+      const button = document.getElementById("btnConfirmReAdd");
+      if (button) button.disabled = true;
+      enqueueWrite("تسجيل إضافة تانية للكود " + code, async () => {
+        try {
+          try {
+            await dbUpdate("transfers", target.id, patch);
+          } catch (notesError) {
+            if (patch.receipt_notes && isMissingReceiptNotesColumn(notesError)) {
+              receiptNotesUnsupported = true;
+              delete patch.receipt_notes;
+              showWriteIssue("receiving", "الاستلام التاني اتسجل، لكن السبب مش هيتحفظ في عمود receipt_notes لأنه مش موجود في قاعدة البيانات. السبب محفوظ في تاريخ الكود.");
+              await dbUpdate("transfers", target.id, patch);
+            } else throw notesError;
+          }
+          const row = state.transfers.find((t) => sameId(t.id, target.id));
+          if (row) {
+            row.status = "delivered_to_sorting";
+            row.receivedBy = user.id || "";
+            row.receivedByName = user.fullName || row.receivedByName;
+            row.createdAt = now;
+            row.createdAtText = formatTimestamp(now);
+            row.deliveredAtText = formatTimestamp(now);
+            row.receiptNotes = reason;
+          }
+          addLifecycleEvent(code, "RECEIVED_VALID", "استلام تاني لنفس الكود",
+            "السبب: " + reason + " | الاستلام السابق: " + previous.status + " بتاريخ " + previous.at + " بواسطة " + previous.who,
+            row ? row.branchName : "", { force: true });
+          addAuditLog("الاستلام", "استلام تاني لنفس الكود", code, row ? row.branchName : "");
+          closeReAddPanel();
+          saveState();
+          renderAll();
+          focusBarcodeField(true);
+          showToast("تم تسجيل استلام تاني للكود " + code);
+        } catch (error) {
+          showWriteIssue("receiving", "الاستلام التاني ما اتسجلش: " + pgErrorText(error));
+          receiptIssue("reAddReason", "الاستلام التاني ما اتسجلش. السبب اللي كتبته لسه موجود، جرّب تاني.");
+        } finally {
+          receivingInProgress.delete(code);
+          updateReceiptProgress();
+          if (button) button.disabled = false;
+        }
+      });
+    }
     /* ============================================================
        v56 — شرح سبب التعليق على شاشة الاستلام، وتأكيد استلام المعلق
        كتحويل صحيح. التعليق بيتقفل (سجل العلاقات / سجل الخطأ) والرحلة
@@ -3635,7 +3764,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         if (!person.error && person.data && person.data[0]) name = person.data[0].full_name || person.data[0].username || "";
         if (!name) name = profileNames[row.received_by] || "";
       }
-      return { found: true, status: row.status, receivedAt: row.received_at, receivedBy: row.received_by, name: name };
+      return { found: true, id: row.id, status: row.status, receivedAt: row.received_at, receivedBy: row.received_by, name: name };
     }
     async function refreshReceiptExisting(code) {
       const token = ++receiptExistingToken;
@@ -3663,7 +3792,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return p;
     }
 
-    const RECEIPT_FIELDS = ["barcodeInput", "excGrantedBy", "excInternalResp", "excNotes", "relRepSelect",
+    const RECEIPT_FIELDS = ["barcodeInput", "reAddReason", "excGrantedBy", "excInternalResp", "excNotes", "relRepSelect",
       "modalNewStatus", "modalRelRep", "modalExcGrantedBy", "modalExcInternalResp", "modalExcNotes", "modalCancelReason"];
     function receiptIssue(id, message) {
       const field = document.getElementById(id), issue = document.getElementById(id + "Issue");
@@ -3852,11 +3981,22 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         }
         renderReceiptHold(null);
         suppressReceiptExisting();
+        if (status === "delivered_to_sorting" && existingReceipt.status === "delivered_to_sorting") {
+          openReAddPanel({ id: existingReceipt.id, code: code, status: existingReceipt.status,
+            receivedAt: existingReceipt.receivedAt, name: existingReceipt.name });
+          return null;
+        }
         receiptIssues({ barcodeInput: receiptExistingMessage(existingReceipt) });
         showToast("الكود ده مستلم قبل كده: " + (existingReceipt.name || "راجع سجل الاستلام"));
         return null;
       }
       const duplicate = state.transfers.find((t) => t.barcode === code && !t.archived);
+      if (duplicate && status === "delivered_to_sorting" && duplicate.status === "delivered_to_sorting"
+          && isPositiveDbInteger(realIdOf(duplicate.id))) {
+        openReAddPanel({ id: duplicate.id, code: code, status: duplicate.status,
+          receivedAt: duplicate.createdAt, name: duplicate.receivedByName });
+        return null;
+      }
       if (duplicate) {
         const localInfo = {
           found: true, status: duplicate.status, receivedAt: duplicate.createdAt, receivedBy: duplicate.receivedBy,
@@ -8256,6 +8396,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         lastBarcodeInputAt = Date.now();
         updateParsedPreview();
         scheduleReceiptActionJump();
+        /* كود جديد في الخانة = اللوحة المفتوحة بقت لكود تاني */
+        if (reAddTarget && bcInput.value.trim() !== reAddTarget.code) closeReAddPanel();
       });
       RECEIPT_FIELDS.forEach(id => {
         const field = document.getElementById(id);
@@ -8367,6 +8509,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
       document.getElementById("btnCancelExceptionPanel").addEventListener("click", () => {
         document.getElementById("panelException").classList.remove("open");
+        focusBarcodeField(true);
+      });
+
+      /* v84 — الإضافة التانية: السبب إجباري، ومفيش حفظ من غيره */
+      document.getElementById("btnConfirmReAdd").addEventListener("click", () => { submitReAdd(); });
+      document.getElementById("btnCancelReAdd").addEventListener("click", () => {
+        closeReAddPanel();
         focusBarcodeField(true);
       });
 
