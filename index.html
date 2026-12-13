@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v75-manual-error-status" />
+    <meta name="alfa-ui-build" content="v78-report-details-export" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -6049,6 +6049,22 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           rows: ranked.map(([br, g], idx) => [String(idx + 1), br, String(g.total), String(g.open), String(g.resolved)]),
           rawItems: ranked,
           details: rows,
+          /* v78 — تفاصيل الأخطاء بقت جزء من بيانات التقرير نفسه، مش الجدول اللي
+             تحت على الشاشة بس. الصفوف دي هي نفس الصفوف اللي الملخص بيتحسب منها
+             (rows)، فالأرقام والتفاصيل ما يقدروش يختلفوا في أي تصدير. */
+          detailsSection: {
+            title: "تفاصيل الأخطاء",
+            headers: ["الكود", "الفرع", "المريض", "نوع الخطأ", "الحالة", "وقت التسجيل", "وقت الحل"],
+            rows: rows.map((e) => [
+              e.accN,
+              e.branch || "-",
+              e.patientName || "-",
+              e.mistake || "-",
+              e.resolved ? "تم الحل" : "معلق",
+              e.createdAtText || "-",
+              e.resolved ? (formatTimestamp(e.resolvedAt) || "-") : "-"
+            ])
+          },
           stats: stats
         };
       }
@@ -6275,14 +6291,28 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return arr.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",");
     }
 
+    /* v78 — أقسام التصدير: القسم الأول هو التقرير زي ما هو، وأي قسم إضافي
+       بيتبع نفس الفلاتر بالظبط (نفس الصفوف المفلترة)، عشان الأرقام والتفاصيل
+       ما يختلفوش في الملف اللي بيطلع. */
+    function reportSections(dataset) {
+      const sections = [{ title: dataset.title, headers: dataset.headers, rows: dataset.rows }];
+      if (dataset.detailsSection && dataset.detailsSection.rows.length) sections.push(dataset.detailsSection);
+      return sections;
+    }
+
     function exportCurrentReportCsv() {
       const data = getFilteredReportData(activeReportTab);
       const periodText = reportDateAndCodeMonthText();
-      const lines = [
-        formatCsvRow([data.title, periodText]),
-        formatCsvRow(data.headers),
-        ...data.rows.map((r) => formatCsvRow(r))
-      ];
+      const lines = [formatCsvRow([data.title, periodText])];
+      reportSections(data).forEach((sec, idx) => {
+        if (idx > 0) {
+          lines.push("");
+          lines.push(formatCsvRow([sec.title]));
+        }
+        lines.push(formatCsvRow(sec.headers));
+        if (sec.rows.length) sec.rows.forEach((r) => lines.push(formatCsvRow(r)));
+        else lines.push(formatCsvRow(["لا توجد بيانات مطابقة للفلاتر المحددة"]));
+      });
       downloadFileBlob(`${activeReportTab}_${buildPeriodSuffixForFile()}.csv`, "\uFEFF" + lines.join("\n"), "text/csv;charset=utf-8;");
       addAuditLog("التقارير", `تصدير ${data.title} CSV`, "-", periodText);
       saveState();
@@ -6296,14 +6326,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
       keys.forEach((k) => {
         const d = getFilteredReportData(k);
-        lines.push("");
-        lines.push(formatCsvRow([d.title]));
-        lines.push(formatCsvRow(d.headers));
-        if (d.rows.length) {
-          d.rows.forEach((r) => lines.push(formatCsvRow(r)));
-        } else {
-          lines.push(formatCsvRow(["لا توجد بيانات مطابقة للفلاتر المحددة"]));
-        }
+        reportSections(d).forEach((sec) => {
+          lines.push("");
+          lines.push(formatCsvRow([sec.title]));
+          lines.push(formatCsvRow(sec.headers));
+          if (sec.rows.length) sec.rows.forEach((r) => lines.push(formatCsvRow(r)));
+          else lines.push(formatCsvRow(["لا توجد بيانات مطابقة للفلاتر المحددة"]));
+        });
       });
 
       downloadFileBlob(`all_reports_${buildPeriodSuffixForFile()}.csv`, "\uFEFF" + lines.join("\n"), "text/csv;charset=utf-8;");
@@ -6315,19 +6344,20 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     function buildExcelHtmlTable(datasetList) {
       const periodText = escapeHtml(reportDateAndCodeMonthText());
       const sectionsHtml = datasetList
-        .map((d) => {
-          const ths = d.headers.map((h) => `<th style="background:#0f4c81;color:#ffffff;border:1px solid #cbd5e1;padding:8px;">${escapeHtml(h)}</th>`).join("");
-          const trs = d.rows.length
-            ? d.rows
+        .flatMap((d) => reportSections(d))
+        .map((sec) => {
+          const ths = sec.headers.map((h) => `<th style="background:#0f4c81;color:#ffffff;border:1px solid #cbd5e1;padding:8px;">${escapeHtml(h)}</th>`).join("");
+          const trs = sec.rows.length
+            ? sec.rows
                 .map(
                   (row) =>
                     `<tr>${row.map((cell) => `<td style="border:1px solid #cbd5e1;padding:7px;text-align:right;">${escapeHtml(cell)}</td>`).join("")}</tr>`
                 )
                 .join("")
-            : `<tr><td colspan="${d.headers.length}" style="border:1px solid #cbd5e1;padding:8px;text-align:center;">لا توجد بيانات مطابقة للفلاتر المحددة</td></tr>`;
+            : `<tr><td colspan="${sec.headers.length}" style="border:1px solid #cbd5e1;padding:8px;text-align:center;">لا توجد بيانات مطابقة للفلاتر المحددة</td></tr>`;
 
           return `
-            <h3 style="margin:18px 0 8px;color:#0f4c81;font-family:Cairo,Tahoma,sans-serif;">${escapeHtml(d.title)}</h3>
+            <h3 style="margin:18px 0 8px;color:#0f4c81;font-family:Cairo,Tahoma,sans-serif;">${escapeHtml(sec.title)}</h3>
             <table style="border-collapse:collapse;width:100%;font-family:Cairo,Tahoma,sans-serif;font-size:12px;">
               <thead><tr>${ths}</tr></thead>
               <tbody>${trs}</tbody>
@@ -6371,17 +6401,18 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     function openPdfPrintView(datasetList, docTitle) {
       const periodText = escapeHtml(reportDateAndCodeMonthText());
       const sectionsHtml = datasetList
-        .map((d) => {
-          const ths = d.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join("");
-          const trs = d.rows.length
-            ? d.rows
+        .flatMap((d) => reportSections(d))
+        .map((sec) => {
+          const ths = sec.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join("");
+          const trs = sec.rows.length
+            ? sec.rows
                 .map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`)
                 .join("")
-            : `<tr><td colspan="${d.headers.length}" style="text-align:center;color:#64748b;">لا توجد بيانات مطابقة للفلاتر المحددة</td></tr>`;
+            : `<tr><td colspan="${sec.headers.length}" style="text-align:center;color:#64748b;">لا توجد بيانات مطابقة للفلاتر المحددة</td></tr>`;
 
           return `
             <div class="report-block">
-              <h3>${escapeHtml(d.title)} <span class="count-badge">(${d.rows.length} سجل)</span></h3>
+              <h3>${escapeHtml(sec.title)} <span class="count-badge">(${sec.rows.length} سجل)</span></h3>
               <table>
                 <thead><tr>${ths}</tr></thead>
                 <tbody>${trs}</tbody>
