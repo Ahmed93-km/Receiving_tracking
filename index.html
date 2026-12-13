@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v73-manual-error-register" />
+    <meta name="alfa-ui-build" content="v74-manual-error-resolve" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -1533,7 +1533,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         <span>تأكيد تم الحل</span>
         <span class="pill" style="background: var(--bg); color: var(--text);" id="resolveConfirmWho">-</span>
       </div>
-      <p style="margin:0;font-size:13px;line-height:22px;color:var(--muted);">
+      <p id="resolveConfirmText" style="margin:0;font-size:13px;line-height:22px;color:var(--muted);">
         الكود ده هيتحول إلى مستلم صحيح، وسجل الخطأ هيتقفل ومش هينفع يتعدل بعد كده.
       </p>
       <div class="action-bar" style="margin-top:14px;">
@@ -4700,6 +4700,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
               const e = item.row;
               const open = !e.resolved;
               const editable = canEditErrorRecord(e);
+              /* v74 — نفس زرار «تم الحل» اللي في شيت الأخطاء: نفس النافذة،
+                 نفس فحص الصلاحية، ونفس الكتابة. السطر ده مالوش تحويل،
+                 فمفيش زرار حالة تحويل ومفيش أي إيهام بإن فيه. */
+              const canResolveError = !errorIsClosed(e) && hasPerm("transfer.resolve_pending");
+              const resolveTitle = errorIsClosed(e)
+                ? "السجل مقفول خلاص"
+                : (canResolveError ? "قفل سجل الخطأ — نفس زرار «تم الحل» في شيت الأخطاء" : "محتاج صلاحية حل التحويلات المعلقة");
               const editTitle = editable
                 ? "تعديل بيانات الخطأ في شيت الأخطاء"
                 : "التعديل متاح لتصحيح الخطأ المفتوح حسب الصلاحية، أو في نفس يوم التسجيل وللمسجل نفسه";
@@ -4711,8 +4718,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
                 <td><span class="badge ${open ? "b-red" : "b-green"}">خطأ مسجل</span><div style="font-size:10px;color:var(--muted);margin-top:3px;">${open ? "معلق في شيت الأخطاء — مفيش تحويل مربوط" : "اتحل في شيت الأخطاء"}</div></td>
                 <td title="${escapeHtml(e.createdByName || "-")}">${escapeHtml(e.createdByName || "-")}</td>
                 <td>${escapeHtml(e.createdAtText || "-")}</td>
-                <td>
+                <td style="white-space:nowrap;">
                   <button type="button" class="btn-light" style="padding: 4px 8px; font-size: 11px;" title="${editTitle}" onclick="editErrorPrompt('${escapeHtml(e.id)}')" ${editable ? "" : "disabled"}>تعديل الخطأ</button>
+                  <button type="button" class="btn-primary" style="padding: 4px 8px; font-size: 11px;" title="${resolveTitle}" onclick="markErrorDeliveredAndArchive('${escapeHtml(e.id)}')" ${canResolveError ? "" : "disabled"}>تم الحل</button>
                 </td>
               </tr>
             `;
@@ -4993,6 +5001,16 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (errorIsClosed(err)) { showToast("السجل ده مقفول خلاص ومينفعش يتحل تاني"); return; }
       resolveConfirmId = err.id;
       document.getElementById("resolveConfirmWho").textContent = err.accN + " · " + (err.branch || "-");
+      /* v74 — الخطأ المسجل بالايد ملهوش تحويل، فالنافذة ما تدّعيش إن فيه تحويل
+         هيتحول لمستلم صحيح. نفس النافذة ونفس الزر، والنص بس بيقول الحقيقة. */
+      const linked = state.transfers.find((t) => err.transferId && sameId(t.id, err.transferId))
+        || state.transfers.find((t) => t.barcode === err.accN && !t.archived);
+      const confirmText = document.getElementById("resolveConfirmText");
+      if (confirmText) {
+        confirmText.textContent = linked
+          ? "الكود ده هيتحول إلى مستلم صحيح، وسجل الخطأ هيتقفل ومش هينفع يتعدل بعد كده."
+          : "مفيش تحويل مربوط بالكود ده، فسجل الخطأ هو اللي هيتقفل بس ومش هينفع يتعدل بعده. التحويل نفسه مش هيتغير لأنه مش موجود.";
+      }
       document.getElementById("resolveConfirmModal").classList.add("open");
     };
 
@@ -5072,12 +5090,49 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (modal) modal.classList.remove("open");
     };
 
+    /* v74 — قفل خطأ مسجل بالايد من غير تحويل مربوط.
+       نفس بوابة الصلاحية (transfer.resolve_pending) ونفس العمود اللي التريجر
+       بيقرأ منه (transfer_errors.is_resolved)، ومفيش تحويل بيتعمل ولا حالة
+       تحويل بتتغير. النافذة اللي بتفتح هي نفسها نافذة شيت الأخطاء. */
+    async function resolveManualError(err) {
+      if (!err) return;
+      if (!requirePerm("transfer.resolve_pending", "ليس لديك صلاحية حل التحويلات المعلقة")) return;
+      const btn = document.getElementById("btnConfirmResolve");
+      if (btn && btn.disabled) return;
+      if (btn) btn.disabled = true;
+      const user = getCurrentUser();
+      const now = nowIso();
+      showWriteIssue(activeScreen, "");
+      try {
+        await dbUpdate("transfer_errors", err.id, {
+          is_resolved: true,
+          resolved_at: now,
+          updated_by: user.id || null,
+          updated_at: now
+        });
+      } catch (error) {
+        showWriteIssue(activeScreen, writeIssueText("حل الخطأ", error));
+        if (btn) btn.disabled = false;
+        return;
+      }
+      err.resolved = true;
+      err.resolvedAt = now;
+      err.deliveredStatus = "تم الحل";
+      addAuditLog("الأخطاء", "قفل سجل خطأ", err.accN, err.branch);
+      saveState();
+      renderAll();
+      window.closeResolveConfirm();
+      if (btn) btn.disabled = false;
+      showToast("تم قفل سجل الخطأ");
+    }
+
     window.confirmErrorResolved = async function () {
       const err=state.errors.find(e=>sameId(e.id,resolveConfirmId));
       if(!err||errorIsClosed(err)){window.closeResolveConfirm();return;}
       if(!requirePerm('transfer.resolve_pending'))return;
       const t=state.transfers.find(x=>sameId(x.id,err.transferId))||state.transfers.find(x=>x.barcode===err.accN&&!x.archived);
-      if(!t||t.status!=='pending_error'){showWriteIssue('errors','لا يوجد تحويل معلق مرتبط بالخطأ');return;}
+      if(!t){ window.closeResolveConfirm(); return resolveManualError(err); }
+      if(t.status!=='pending_error'){showWriteIssue('errors','لا يوجد تحويل معلق مرتبط بالخطأ');return;}
       const btn=document.getElementById('btnConfirmResolve');if(btn.disabled)return;btn.disabled=true;
       try{await resolvePendingErrorAtomic(t.id);window.closeResolveConfirm();showToast('تم حل الخطأ والتحويل معًا');}
       catch(e){showWriteIssue('errors',writeIssueText('حل الخطأ',e));}
