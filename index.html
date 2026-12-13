@@ -3847,6 +3847,38 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
        ============================================================ */
     const SCANNER_ENTER_WINDOW_MS = 400;
     const BARCODE_JUMP_DELAY_MS = 250;
+    /* v86 — النطة على الأزرار بتحصل بس لو الكود دخل دفعة واحدة زي الماسح.
+       الكتابة بالإيد مابتتقاطعش أبدًا، ومهما طال الوقت مش هينط لوحده. */
+    const BARCODE_BURST_MAX_GAP_MS = 60;    // أقصى فاصل بين رقم ورقم في مسح واحد
+    const BARCODE_BURST_MAX_TOTAL_MS = 400; // أقصى مدة لدخول الكود كله
+    let barcodeBurst = { fast: true, firstAt: 0, lastAt: 0 };
+    let barcodePrevValue = "";
+    function barcodeEntryIsManual() {
+      const sel = document.getElementById("entryMethodSelect");
+      if (!sel) return false;
+      return String(sel.value || "").toLowerCase() !== "barcode";
+    }
+    function noteBarcodeBurst(now) {
+      const field = document.getElementById("barcodeInput");
+      const value = field ? String(field.value || "") : "";
+      const prev = barcodePrevValue;
+      barcodePrevValue = value;
+      /* الخانة اتفضت = استعداد لكود جديد */
+      if (!value) { barcodeBurst = { fast: true, firstAt: 0, lastAt: 0 }; return; }
+      /* الحرف اللي دخل مش زيادة واحدة على آخر القيمة (لصق، أو استبدال الكود كله،
+         أو أول رقم بعد تفريغ الخانة) = دفعة واحدة، زي الماسح. */
+      const appendedOne = value.length === prev.length + 1 && value.slice(0, prev.length) === prev;
+      if (!appendedOne || !prev) { barcodeBurst = { fast: true, firstAt: now, lastAt: now }; return; }
+      const gap = now - barcodeBurst.lastAt;
+      if (gap > BARCODE_BURST_MAX_GAP_MS || (now - barcodeBurst.firstAt) > BARCODE_BURST_MAX_TOTAL_MS) {
+        barcodeBurst.fast = false;
+      }
+      barcodeBurst.lastAt = now;
+    }
+    function barcodeShouldJump() {
+      if (barcodeEntryIsManual()) return false;
+      return Boolean(barcodeBurst && barcodeBurst.fast);
+    }
     let lastBarcodeInputAt = 0;
     let barcodeJumpTimer = null;
 
@@ -8393,9 +8425,12 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
       const bcInput = document.getElementById("barcodeInput");
       bcInput.addEventListener("input", () => {
-        lastBarcodeInputAt = Date.now();
+        const now = Date.now();
+        lastBarcodeInputAt = now;
+        noteBarcodeBurst(now);
         updateParsedPreview();
-        scheduleReceiptActionJump();
+        /* v86 — النطة بس لو الكود جه دفعة واحدة والطريقة باركود */
+        if (barcodeShouldJump()) scheduleReceiptActionJump();
         /* كود جديد في الخانة = اللوحة المفتوحة بقت لكود تاني */
         if (reAddTarget && bcInput.value.trim() !== reAddTarget.code) closeReAddPanel();
       });
@@ -8415,8 +8450,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         if (!raw) return;
         const bad = receiptCodeIssue(raw);
         if (bad) { receiptIssues({ barcodeInput: bad }); return; }
-        const settled = Date.now() - lastBarcodeInputAt > SCANNER_ENTER_WINDOW_MS;
-        if (settled) {
+        /* v86 — إنتر بيتعامل كإنه من الماسح بس لو الكود جه دفعة واحدة والإنتر لازق فيه.
+           أي إنتر تاني (كتابة يدوي، أو إنتر منك بعد ما الكود استقر) بيقبل على طول. */
+        const scannerEnter = barcodeShouldJump() && (Date.now() - lastBarcodeInputAt) <= SCANNER_ENTER_WINDOW_MS;
+        if (!scannerEnter) {
           if (barcodeJumpTimer) { clearTimeout(barcodeJumpTimer); barcodeJumpTimer = null; }
           jumpToReceiptActions();
           document.getElementById("btnValidSorting").click();
@@ -8439,9 +8476,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           bcInput.value = "";
           bcInput.focus();
           bcInput.value += e.key;
-          lastBarcodeInputAt = Date.now();
+          const seededAt = Date.now();
+          lastBarcodeInputAt = seededAt;
+          noteBarcodeBurst(seededAt);
           updateParsedPreview();
-          scheduleReceiptActionJump();
+          if (barcodeShouldJump()) scheduleReceiptActionJump();
         });
       }
 
