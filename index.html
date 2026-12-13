@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
+    <meta name="alfa-ui-build" content="v73-manual-error-register" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -382,6 +383,14 @@
       border-radius: 14px;
       padding: 20px;
       box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+    }
+
+    #archiveTableBody td, #adm_archive td { white-space: normal; }
+    #archiveTableBody td:nth-child(3) { min-width: 240px; }
+
+    #screen-exceptions td:nth-child(1), #screen-exceptions td:nth-child(6) {
+      white-space: normal;
+      min-width: 120px;
     }
 
     .table-wrap {
@@ -782,7 +791,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
                 <input type="text" id="excGrantedBy" aria-describedby="excGrantedByIssue" list="authoritiesList" placeholder="اسم مانح الاستثناء..." /><small id="excGrantedByIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
               </div>
               <div class="field">
-                <label for="excInternalResp">المسؤول عن الاستثناء داخل الشركة</label>
+                <label for="excInternalResp">المسؤول عن الاستثناء داخل الشركة (اختياري)</label>
                 <input type="text" id="excInternalResp" aria-describedby="excInternalRespIssue" list="authoritiesList" placeholder="اسم المسؤول داخل الشركة..." /><small id="excInternalRespIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
               </div>
               <div class="field">
@@ -800,7 +809,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
         <div class="card">
           <div class="card-title">
-            <span>سجل التحويلات المستلمة (النشطة)</span>
+            <span>سجل التحويلات المستلمة (كل الحالات)</span>
             <input type="text" id="searchTransfersInput" placeholder="بحث برقم الكود أو الفرع..." style="max-width: 260px;" />
               <button type="button" class="btn-light" data-archive-view="transfer" aria-expanded="false">سجل أرشيف التحويلات</button>
           </div>
@@ -852,7 +861,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             </div>
             <div class="field">
               <label for="errMistakeSelect">mistake (نوع الخطأ)</label>
-              <select id="errMistakeSelect"></select>
+              <input type="text" id="errMistakeSelect" list="mistakesDatalist" placeholder="اكتب نوع الخطأ أو اختر من الاقتراحات" />
+              <small id="errMistakeHint" class="receipt-field-issue" aria-live="polite" hidden></small>
             </div>
             <div class="field" style="grid-column: span 3;">
               <label for="errNotes">notes (المطلوب / ملاحظات)</label>
@@ -860,6 +870,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             </div>
           </div>
           <datalist id="contractsDatalist"></datalist>
+          <datalist id="mistakesDatalist"></datalist>
+          <datalist id="editMistakesDatalist"></datalist>
           <button type="button" id="btnAddErrorRow" class="btn-danger">إضافة للسجل وشيت الأخطاء</button>
         </div>
 
@@ -932,6 +944,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             <span>متابعة التحويلات المعلقة (علاقات عامة)</span>
             <input type="text" id="searchRelationsInput" placeholder="بحث بالكود أو اسم المريض أو الفرع..." style="max-width: 300px;" autocomplete="off" />
             <span id="relationsMatchCount" style="font-size: 12px; font-weight: 600; color: var(--muted);"></span>
+            <button type="button" id="btnRelationsReceived" class="btn-light" style="padding:6px 12px;font-size:12px;" aria-expanded="false">إظهار المستلَم (0)</button>
           </div>
           <div class="table-wrap">
             <table>
@@ -950,6 +963,14 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             </table>
           </div>
         </div>
+        <div id="relationsReceivedPanel" class="card" style="margin-top:12px;display:none;">
+          <div class="card-title" style="font-size:14px;"><span>ملفات علاقات اتسلّمت للفرز</span></div>
+          <p class="muted" style="margin:0 0 10px;font-size:12px;">الملفات دي اتقفلت باستلام التحويل. بتتأرشف مع الكود كله، مش لوحدها.</p>
+          <div class="table-wrap"><table>
+            <thead><tr><th>الكود</th><th>الفرع</th><th>مسؤول العلاقات</th><th>حالة الملف</th><th>وقت الفتح</th></tr></thead>
+            <tbody id="relationsReceivedBody"></tbody>
+          </table></div>
+        </div>
       </section>
 
       <!-- 4. صفحة إنزال التحويلات للفروع -->
@@ -958,6 +979,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           <div class="card-title">
             <span>سجل الاستثناءات</span>
             <span class="pill" id="exceptionsCount">0</span>
+            <button type="button" id="btnExceptionsCompleted" class="btn-light" style="margin-inline-start:auto;padding:6px 12px;font-size:12px;" aria-expanded="false">إظهار المكتمل (0)</button>
           </div>
           <div class="field" style="max-width:360px;">
             <label for="exceptionsSearchInput">بحث</label>
@@ -974,11 +996,21 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
                   <th>المسؤول داخل الشركة</th>
                   <th>الشروط / الملاحظات</th>
                   <th>المراجع</th>
+                  <th>حالة التحويل</th>
+                  <th>إجراء</th>
                 </tr>
               </thead>
               <tbody id="exceptionsTableBody"></tbody>
             </table>
           </div>
+        </div>
+        <div id="exceptionsCompletedPanel" class="card" style="margin-top:12px;display:none;">
+          <div class="card-title" style="font-size:14px;"><span>استثناءات مكتملة — تحويلها اتسجل مستلم صحيح</span></div>
+          <p class="muted" style="margin:0 0 10px;font-size:12px;">دي سطورها لسه مع الكود. بتتأرشف مع الكود كله لما تأرشفه، مش لوحدها.</p>
+          <div class="table-wrap"><table>
+            <thead><tr><th>التاريخ</th><th>الكود</th><th>الفرع</th><th>مانح الاستثناء</th><th>حالة التحويل</th><th>الملاحظات</th><th>إجراء</th></tr></thead>
+            <tbody id="exceptionsCompletedBody"></tbody>
+          </table></div>
         </div>
       </section>
 
@@ -1314,7 +1346,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
         <div id="adm_archive" class="card adm-panel" style="display: none;">
           <div class="card-title">الأرشيف</div>
-          <p class="muted" style="margin:0 0 12px;font-size:12px;">فتح التبويب يحتاج صلاحية إخراج من الأرشيف أو حذف من الأرشيف. إخراج كل سجل له صلاحية منفصلة، والمراجع يقدر يتعامل مع سجلاته فقط.</p>
+          <p class="muted" style="margin:0 0 12px;font-size:12px;">الأرشفة بقت للكود كله: الكود بيتأرشف مع كل سجلاته (أخطاء، علاقات، استثناءات، إنزال) وبيفضل بره كل السجلات المفتوحة لحد ما يترجّع. فتح التبويب يحتاج صلاحية إخراج من الأرشيف أو حذف من الأرشيف، والمراجع يقدر يتعامل مع سجلاته فقط.</p>
           <div class="table-wrap">
             <table>
               <thead>
@@ -1412,6 +1444,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
               <button type="button" id="btnDeleteCleanup" class="btn-danger">حذف البيانات المحددة</button>
             </div>
             <div id="cleanupPreview" style="font-size:13px;color:var(--muted);margin-top:10px;">حدد الفترة والحالة، ثم نفّذ المعاينة. لا يمكن الحذف قبل تحميل الكشف.</div>
+            <p id="cleanupBackupNote" style="font-size:12px;margin-top:6px;color:var(--warning);" role="status"></p>
           </div>
         </div>
       </section>
@@ -1450,7 +1483,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       </div>
       <div class="field">
         <label for="editErrorMistake">نوع الخطأ (mistake)</label>
-        <select id="editErrorMistake"></select>
+        <input type="text" id="editErrorMistake" list="editMistakesDatalist" placeholder="اكتب نوع الخطأ أو اختر من الاقتراحات" />
       </div>
       <div class="field">
         <label for="editErrorNotes">المطلوب / ملاحظات (notes)</label>
@@ -1561,7 +1594,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           <input type="text" id="modalExcGrantedBy" aria-describedby="modalExcGrantedByIssue" list="authoritiesList" placeholder="اسم مانح الاستثناء..." /><small id="modalExcGrantedByIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
         </div>
         <div class="field">
-          <label for="modalExcInternalResp">المسؤول عن الاستثناء داخل الشركة</label>
+          <label for="modalExcInternalResp">المسؤول عن الاستثناء داخل الشركة (اختياري)</label>
           <input type="text" id="modalExcInternalResp" aria-describedby="modalExcInternalRespIssue" list="authoritiesList" placeholder="اسم المسؤول داخل الشركة..." /><small id="modalExcInternalRespIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
         </div>
         <div class="field">
@@ -2611,6 +2644,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           createdAtText: formatTimestamp(r.received_at),
           archived: Boolean(r.is_archived),
           cancelReason: r.cancel_reason || "",
+          deliveredAtText: formatTimestamp(r.delivered_to_sorting_at),
           cancelledAtText: formatTimestamp(r.cancelled_at),
           cancelledByName: nameOf(r.cancelled_by),
           relationsRepName: r.relations_rep_name || "",
@@ -2749,6 +2783,42 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     function buildArchiveList() {
       const list = [];
+      const archivedTransfers = scopeRows(state.transfers, "receivedBy").filter(function (t) { return t.archived; });
+      archivedTransfers.forEach(function (t) {
+        list.push({
+          table: "transfers", kind: "كود", ref: t.barcode,
+          statusLabel: (STATUS_LABELS[t.status] || {}).text || t.status,
+          reason: t.archiveReason || "بدون سبب", by: t.archivedByName || "-",
+          at: t.archivedAtText || "-", atIso: t.archivedAt || "", rawId: t.id,
+          withRows: childrenSummary(codeChildren(t.barcode))
+        });
+      });
+      /* سطور اتعملت أرشيف لوحدها قبل قاعدة «الكود كله»: بتتعرض عشان ما تختفيش،
+         ومفيش زرار عليها — بتتصحح بسكربت المطابقة. */
+      const orphanSpecs = [
+        { table: "transfer_errors", kind: "خطأ", rows: scopeRows(state.errors || [], "createdBy"), ref: function (e) { return e.accN; } },
+        { table: "relations_cases", kind: "ملف علاقات", rows: scopeRows(state.relationsCases || [], "openedBy"), ref: function (r) { return r.barcode; } },
+        { table: "transfer_exceptions", kind: "استثناء", rows: scopeRows(state.exceptions || [], "approvedBy"), ref: function (x) { return x.barcode; } },
+        { table: "branch_dispatches", kind: "إنزال", rows: scopeRows(state.dispatches || [], "dispatchedBy"), ref: function (d) { return d.barcode; } }
+      ];
+      orphanSpecs.forEach(function (spec) {
+        spec.rows.filter(function (row) {
+          return row.archived && !archivedTransfers.some(function (t) { return String(t.barcode) === String(spec.ref(row) || ""); });
+        }).forEach(function (row) {
+          list.push({
+            table: spec.table, kind: spec.kind + " — سطر من غير كود مؤرشف", ref: spec.ref(row) || "-",
+            statusLabel: "", orphan: true,
+            reason: row.archiveReason || "بدون سبب", by: row.archivedByName || "-",
+            at: row.archivedAtText || "-", atIso: row.archivedAt || "", rawId: row.id
+          });
+        });
+      });
+      list.sort(function (a, b) { return String(b.atIso).localeCompare(String(a.atIso)); });
+      return list;
+    }
+
+    function buildArchiveListRowLevelLegacy() {
+      const list = [];
       scopeRows(state.transfers, "receivedBy").filter(function (t) { return t.archived; }).forEach(function (t) {
         list.push({
           table: "transfers", kind: "تحويل", ref: t.barcode,
@@ -2771,6 +2841,14 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           statusLabel: "تم الإنزال",
           reason: d.archiveReason || "بدون سبب", by: d.archivedByName || "-",
           at: d.archivedAtText || "-", atIso: d.archivedAt || "", rawId: d.id
+        });
+      });
+      scopeRows(state.exceptions || [], "approvedBy").filter(function (x) { return x.archived; }).forEach(function (x) {
+        list.push({
+          table: "transfer_exceptions", kind: "استثناء", ref: (x.barcode || "-") + " - " + (x.branchName || "-"),
+          statusLabel: "التحويل مستلم",
+          reason: x.archiveReason || "بدون سبب", by: x.archivedByName || "-",
+          at: x.archivedAtText || "-", atIso: x.archivedAt || "", rawId: x.id
         });
       });
       list.sort(function (a, b) { return String(b.atIso).localeCompare(String(a.atIso)); });
@@ -3208,7 +3286,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const previous = errBranch.value;
       errBranch.innerHTML = '<option value="">اختر الفرع</option>' + branchOptions;
       if (previous && BRANCHES.some(b => String(b.code) === previous)) errBranch.value = previous;
-      document.getElementById("dispatchTargetBranch").innerHTML = branchOptions;
+      document.getElementById("dispatchTargetBranch").innerHTML = branchOptions ||
+        '<option value="" disabled selected>لا توجد فروع مسجلة — أضفها من لوحة الأدمن</option>';
 
       const filterErrSel = document.getElementById("filterErrorBranch");
       const prevErrFilter = filterErrSel.value;
@@ -3224,12 +3303,20 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const repOptions = state.lookups.relationsReps
         .map((r) => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`)
         .join("");
-      document.getElementById("relRepSelect").innerHTML = repOptions;
-      document.getElementById("modalRelRep").innerHTML = repOptions;
+      const repOptionsOrHint = repOptions ||
+        '<option value="" disabled selected>لا يوجد مسؤولون مسجلون — أضفهم من لوحة الأدمن</option>';
+      document.getElementById("relRepSelect").innerHTML = repOptionsOrHint;
+      document.getElementById("modalRelRep").innerHTML = repOptionsOrHint;
 
-      document.getElementById("errMistakeSelect").innerHTML = state.lookups.mistakes
-        .map((m) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`)
-        .join("");
+      /* v70 — خانة نوع الخطأ بقت اختيار أو كتابة: القائمة المرجعية بتغذّي الاقتراحات،
+         واللي مش موجود بيتضاف لنفس القائمة عند الحفظ لو الحساب معاه صلاحيتها. */
+      document.getElementById("editMistakesDatalist").innerHTML = state.lookups.mistakes
+        .map((m) => `<option value="${escapeHtml(m)}">`).join("");
+      document.getElementById("mistakesDatalist").innerHTML = state.lookups.mistakes
+        .map((m) => `<option value="${escapeHtml(m)}">`).join("");
+      document.getElementById("errMistakeSelect").placeholder = state.lookups.mistakes.length
+        ? "اختر من القائمة أو اكتب نوع خطأ جديد"
+        : "لا توجد أنواع مسجلة — اكتب نوع الخطأ وسيتضاف للقائمة";
 
       document.getElementById("contractsDatalist").innerHTML = state.lookups.contracts
         .map((c) => `<option value="${escapeHtml(c)}">`)
@@ -3329,10 +3416,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const statusText = (STATUS_LABELS[info.status] || {}).text || info.status || "-";
       const when = formatTimestamp(info.receivedAt) || "-";
       const who = String(info.name || "").trim();
+      if (info.status === "accepted_exception") {
+        return `الكود ده مقبول كاستثناء${who ? " (استلمه " + who + " بتاريخ " + when + ")" : ""}. مش بيتسجل استلام عادي — غيّر حالته من شاشة الاستلام الأول.`;
+      }
       if (who) {
         return short
           ? `التحويل ده استلمه ${who} بتاريخ ${when}.`
-          : `التحويل ده استلمه ${who} بتاريخ ${when} — حالته الحالية ${statusText}، ومينفعش يتسجل استلام تاني.`;
+          : `الكود ده مسجل بالفعل (حالته الحالية ${statusText}) واستلمه ${who} بتاريخ ${when}، ومينفعش يتسجل استلام تاني.`;
       }
       return short
         ? `التحويل ده مسجل بتاريخ ${when}، واسم المستلم مش ظاهر بصلاحياتك الحالية.`
@@ -3478,23 +3568,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           if (rel) { rel.status = "received_for_sorting"; rel.receivedAtText = nowFormatted(); rel.receivedByName = user.fullName; rel.receivedBy = user.id || ""; }
           await refreshTransferStatusFromDb(hold.transferId, code);
         } else {
-          await dbUpdate("transfer_errors", hold.id, { is_resolved: true, resolved_at: now, updated_by: user.id || null, updated_at: now });
-          const err = state.errors.find(function (e) { return sameId(e.id, hold.id); });
-          if (err) { err.resolved = true; err.deliveredStatus = "تم التسليم"; err.resolvedAt = now; }
-          const linked = state.transfers.find(function (t) { return (hold.transferId && sameId(t.id, hold.transferId)) || t.barcode === code; });
-          if (linked && linked.status === "pending_error") {
-            try {
-              await dbUpdate("transfers", linked.id, { status: "delivered_to_sorting", delivered_to_sorting_by: user.id || null,
-                delivered_to_sorting_at: now, updated_by: user.id || null, updated_at: now });
-              linked.status = "delivered_to_sorting";
-            } catch (error) {
-              saveState(); renderAll();
-              fail(error, "اتقفل سجل الخطأ، لكن حالة التحويل ما اتأكدتش");
-              return;
-            }
-          }
+          const linked=state.transfers.find(t=>(hold.transferId&&sameId(t.id,hold.transferId))||t.barcode===code);
+          if(!linked||linked.status!=='pending_error')throw new Error('التحويل المعلق غير موجود');
+          await resolvePendingErrorAtomic(linked.id);
         }
-        addAuditLog("الاستلام", "استلام معلق " + (hold.kind === "relations" ? "علاقات" : "خطأ") + " كتحويل صحيح", code, "-");
+        /* v69 — اتشال سطر المراجعة: نفس الحركة متسجلة في مكانين تانيين —
+           سطر العلاقات/الخطأ نفسه (مين استلمه وامتى) وحدث دورة الحياة اللي
+           بيكتبه التريجر (DELIVERED_TO_SORTING أو ERROR_RESOLVED). */
         saveState(); renderAll();
         renderReceiptHold(null);
         const field = document.getElementById("barcodeInput");
@@ -3587,6 +3667,12 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return null;
     }
 
+    let pendingErrorDraft = null;
+    async function resolvePendingErrorAtomic(id) {
+      const res=await sb.rpc('alfa_resolve_pending_error',{p_transfer_id:Number(realIdOf(id))});
+      if(res.error)throw res.error;
+      await loadEverything();renderAll();
+    }
     const receivingInProgress = new Set();
     const receivingNeedsConfirmation = new Map();
     function updateReceiptProgress() {
@@ -3616,7 +3702,6 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (codeIssue) issues.barcodeInput = codeIssue;
       if (status === "accepted_exception") {
         if (!extra.exceptionGrantedBy) issues.excGrantedBy = "اكتب اسم مانح الاستثناء.";
-        if (!extra.exceptionInternalResp) issues.excInternalResp = "اكتب اسم المسؤول داخل الشركة.";
         if (!extra.exceptionNotes) issues.excNotes = "اكتب ملاحظات الاستثناء.";
       }
       if (status === "pending_relations" && !extra.relationsRep) issues.relRepSelect = "اختر مسؤول العلاقات العامة.";
@@ -3673,8 +3758,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const method = document.getElementById("entryMethodSelect").value;
 
       if (status === "pending_error") {
-        addLifecycleEvent(code, "RECEIVED_PENDING_ERROR", "تعليق التحويل كخطأ ونقله لشاشة الأخطاء", "بانتظار إكمال بيانات شيت الأخطاء", parsed.rawBranchName);
-        addAuditLog("الاستلام", "تعليق تحويل كخطأ ونقله لقائمة الأخطاء", code, parsed.rawBranchName);
+        pendingErrorDraft = {code, parsed, method, actorId:user.id};
         prefillErrorForm(code);
         activeScreen = "errors";
         document.getElementById("barcodeInput").value = "";
@@ -3775,6 +3859,14 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           transfer.id = id;
           state.transfers.unshift(transfer);
           showReceiptExisting(null);
+          if (status === "delivered_to_sorting") {
+            try { await closeOpenRelationsForTransfer(transfer.id, code, "أُغلق مع استلام التحويل من شاشة الاستلام"); }
+            catch (error) {
+              saveState(); renderAll();
+              showWriteIssue("receiving", "التحويل اتحفظ مستلم صحيح، لكن ملف العلاقات المفتوح ما اتقفلش. اقفله من شيت العلاقات. " + pgErrorText(error));
+              return;
+            }
+          }
           saveConfirmedReceiptDetails(status, transfer, transferRow, extra, user, method);
           saveState(); renderAll();
         } finally { receivingInProgress.delete(code); updateReceiptProgress(); }
@@ -3907,14 +3999,17 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       document.getElementById("modalCancelFields").classList.toggle("open", val === "cancelled");
     }
 
-    window.openStatusEditModal = function (id) {
+    /* v70 — من فين اتفتحت النافذة: شاشة الاستلام (فاضي) أو شيت أخطاء الفروع ("errors").
+       اللي بيختلف هو مزامنة سطر الخطأ بعد نجاح تغيير الحالة، مفيش أي قاعدة تانية بتتغيّر. */
+    let statusEditOrigin = null;
+
+    window.openStatusEditModal = function (id, origin) {
       const item = state.transfers.find((t) => sameId(t.id, id));
-      if (!item || !(canEditSameDay(item.createdAt, item.receivedBy) ||
-        (["pending_error","pending_relations"].includes(item.status) &&
-        hasPerm("transfer.resolve_pending")))) {
+      if (!item || !canEditTransferRow(item)) {
         showToast("التعديل متاح في نفس اليوم، أو لتصحيح الحالات المعلقة حسب الصلاحية");
         return;
       }
+      statusEditOrigin = origin || null;
       editingTransferId = id;
       document.getElementById("modalBarcodeLabel").textContent = item.barcode;
       document.getElementById("modalNewStatus").value = item.status;
@@ -3930,13 +4025,45 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     function closeStatusEditModal() {
       editingTransferId = null;
+      statusEditOrigin = null;
       document.getElementById("statusEditModal").classList.remove("open");
+    }
+
+    /* v70 — بعد تغيير حالة التحويل من شيت أخطاء الفروع، سطر الخطأ يتبع التحويل في
+       الحالتين اللي التطبيق بيعرفهم أصلاً (نفس قاعدة زر «تم الحل»):
+       تسليم لفرز ← الخطأ مقفول، ورجوع لمعلق خطأ ← الخطأ مفتوح تاني.
+       أي حالة تانية بتسيب سطر الخطأ زي ما هو، وحالة التحويل الحقيقية بتظهر تحته في الشيت. */
+    async function syncErrorRowForTransfer(transfer, nextStatus) {
+      const err = state.errors.find((e) => transfer.id && sameId(e.transferId, transfer.id))
+        || state.errors.find((e) => String(e.accN || "") === String(transfer.barcode || ""));
+      if (!err) return;
+      const shouldResolve = nextStatus === "delivered_to_sorting";
+      const shouldReopen = nextStatus === "pending_error";
+      if (!shouldResolve && !shouldReopen) return;
+      if (Boolean(err.resolved) === shouldResolve) return;
+      const user = getCurrentUser();
+      const now = nowIso();
+      await dbUpdate("transfer_errors", err.id, {
+        is_resolved: shouldResolve,
+        resolved_at: shouldResolve ? now : null,
+        updated_by: user.id || null,
+        updated_at: now
+      });
+      err.resolved = shouldResolve;
+      err.resolvedAt = shouldResolve ? now : "";
+      err.deliveredStatus = shouldResolve ? "تم التسليم" : "معلق";
     }
 
     async function confirmStatusModal() {
       if (!editingTransferId) return;
       const item = state.transfers.find((t) => sameId(t.id, editingTransferId));
       const requestedStatus = document.getElementById("modalNewStatus").value;
+      /* v59 — لو الحالة المختارة هي نفسها الحالية: مفيش كتابة، ومفيش سجل علاقات
+         أو استثناء مكرر لنفس التحويل. */
+      if (item && requestedStatus === item.status) {
+        receiptIssues({ modalNewStatus: "الحالة الحالية هي «" + ((STATUS_LABELS[item.status] || {}).text || item.status) + "». اختر حالة مختلفة قبل التأكيد." });
+        return;
+      }
       const resolvingPending = requestedStatus === "delivered_to_sorting" &&
         ["pending_error","pending_relations"].includes(item?.status);
       /* سياسة RLS على جدول transfers تقبل transfer.resolve_pending فقط لحل أي معلق (خطأ أو علاقات) */
@@ -3950,17 +4077,20 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         receiptIssues({modalNewStatus:"الحالة لم تتغيّر. حل التحويل المعلق يحتاج صلاحية."}); return;
       }
       if (!resolvingPending && !cancelling && requestedStatus !== "cancelled") {
-        if (!sameId(item.receivedBy, receiver.id)) {
+        /* v65 — الأدمن النشط مش شرط يكون هو المستلم ولا يستنى اليوم: القاعدة بتسمح له
+           بـrecords.edit_anytime_override، والفحص هنا كان بيوقفه قبل أي كتابة.
+           أي حد تاني: نفس القاعدة حرفيًا زي ما هي. */
+        if (!isActiveAdmin() && !sameId(item.receivedBy, receiver.id)) {
           receiptIssues({modalNewStatus:"الحالة لم تتغيّر. التعديل العادي للمستلم نفسه فقط."}); return;
         }
         const day = toCairoDateStr(item.createdAt);
-        if (!day || day !== todayCairoStr()) {
+        if (!isActiveAdmin() && (!day || day !== todayCairoStr())) {
           const date = day ? `تاريخ استلام التحويل ${day}.` : "تاريخ الاستلام غير متاح.";
           receiptIssues({modalNewStatus:`الحالة لم تتغيّر. ${date} التعديل بيقفل عند منتصف الليل بتوقيت القاهرة.`}); return;
         }
       }
 
-      if (!resolvingPending && !hasPerm("transfer.edit_same_day") && requestedStatus !== "cancelled") {
+      if (!isActiveAdmin() && !resolvingPending && !hasPerm("transfer.edit_same_day") && requestedStatus !== "cancelled") {
         receiptIssues({modalNewStatus:"ليست لديك صلاحية تعديل حالة الاستلام."}); return;
       }
       if (requestedStatus === "cancelled" && !hasPerm("transfer.cancel")) {
@@ -3974,7 +4104,6 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (nextStatus === "pending_relations" && !val("modalRelRep")) issues.modalRelRep = "اختر مسؤول العلاقات العامة.";
       if (nextStatus === "accepted_exception") {
         if (!val("modalExcGrantedBy")) issues.modalExcGrantedBy = "اكتب اسم مانح الاستثناء.";
-        if (!val("modalExcInternalResp")) issues.modalExcInternalResp = "اكتب اسم المسؤول داخل الشركة.";
         if (!val("modalExcNotes")) issues.modalExcNotes = "اكتب ملاحظات الاستثناء.";
       }
       if (nextStatus === "cancelled" && !val("modalCancelReason")) issues.modalCancelReason = "اكتب سبب الإلغاء.";
@@ -3991,6 +4120,12 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (nextStatus === "delivered_to_sorting") Object.assign(patch,{delivered_to_sorting_at:patch.updated_at,delivered_to_sorting_by:patch.updated_by});
       const disabledForWrite = [...document.querySelectorAll("#statusEditModal input, #statusEditModal select, #statusEditModal button")].filter(el => !el.disabled);
       disabledForWrite.forEach(el => { el.disabled = true; });
+      if (resolvingPending && item.status === "pending_error") {
+        try { await resolvePendingErrorAtomic(item.id);closeStatusEditModal();showToast('تم حل المعلق وإغلاق أخطائه معًا'); }
+        catch(error){receiptIssue('modalNewStatus',writeIssueText('حل المعلق',error));}
+        finally{disabledForWrite.forEach(el=>{el.disabled=false;});}
+        return;
+      }
       try { await dbUpdate("transfers", item.id, patch); }
       catch (error) {
         const rejection = receiptRule(error, true,{exceptionGrantedBy:val("modalExcGrantedBy"),exceptionNotes:val("modalExcNotes")});
@@ -4002,9 +4137,27 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         receiptIssues(fields, "modalNewStatus");
         return;
       } finally { disabledForWrite.forEach(el => { el.disabled = false; }); }
+      if (statusEditOrigin === "errors") {
+        try { await syncErrorRowForTransfer(item, nextStatus); }
+        catch (error) {
+          showWriteIssue("errors", "حالة التحويل اتغيّرت، لكن سطر الخطأ ما اتزامنش. عدّله من شيت الأخطاء. " + pgErrorText(error));
+        }
+      }
       const user = getCurrentUser();
       const oldStatus = item.status;
       const now = nowIso();
+
+      if (nextStatus === "delivered_to_sorting" && oldStatus === "pending_relations") {
+        try { await closeOpenRelationsForTransfer(item.id, item.barcode, "أُغلق مع تحويل الحالة إلى مستلم صحيح"); }
+        catch (error) {
+          saveState(); renderAll();
+          receiptIssues({ modalNewStatus: "الحالة اتغيّرت لمستلم صحيح، لكن ملف العلاقات ما اتقفلش. اقفله من شيت العلاقات. " + pgErrorText(error) });
+          return;
+        }
+      }
+
+      /* v63 — مفيش أرشفة لسطر الاستثناء عند التسجيل: الأرشفة بقت للكود كله،
+         وسطر الاستثناء بيفضل مفتوح مع الكود ومكتوب عليه «الاستثناء مكتمل» من حالة التحويل. */
 
       if (nextStatus === "pending_relations") {
         const repName = document.getElementById("modalRelRep").value;
@@ -4069,8 +4222,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         const grantedBy = document.getElementById("modalExcGrantedBy").value.trim();
         const internalResp = document.getElementById("modalExcInternalResp").value.trim();
         const notes = document.getElementById("modalExcNotes").value.trim();
-        if (!grantedBy || !internalResp) {
-          showToast("أدخل مانح الاستثناء والمسؤول داخل الشركة");
+        if (!grantedBy || !notes) {
+          showToast("أدخل مانح الاستثناء والملاحظات");
           return;
         }
         item.status = nextStatus;
@@ -4171,8 +4324,135 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     const ARCHIVE_UI_POLICY = Object.freeze({
       transfer: { table: "transfers", collection: "transfers", owner: "receivedBy", archive: ["archive.add"], restore: ["archive.restore"] },
       error: { table: "transfer_errors", collection: "errors", owner: "createdBy", archive: ["archive.add"], restore: ["archive.restore"] },
-      dispatch: { table: "branch_dispatches", collection: "dispatches", owner: "dispatchedBy", archive: ["archive.add"], restore: ["archive.restore"] }
+      dispatch: { table: "branch_dispatches", collection: "dispatches", owner: "dispatchedBy", archive: ["archive.add"], restore: ["archive.restore"] },
+      exception: { table: "transfer_exceptions", collection: "exceptions", owner: "approvedBy", archive: ["archive.add"], restore: ["archive.restore"] }
     });
+
+    /* v63 — الأرشفة بقت للكود كله: أي زرار أرشفة في أي شاشة بيأرشف التحويل
+       مع كل سجلاته (أخطاء، علاقات، استثناءات، إنزال) في عملية واحدة على القاعدة.
+       السبب والمستخدم والتاريخ بيتكتبوا على الكود نفسه، وكل سجلاته بتاخد نفس السبب. */
+    const CODE_ARCHIVE_RPC = "archive_code_v63";
+    const ARCHIVE_ENTRY_LABEL = { transfer: "سجل التحويلات", error: "سجل الأخطاء", dispatch: "سجل الإنزال", exception: "سجل الاستثناءات" };
+
+    function codeOfRecord(kind, row) {
+      return String((kind === "error" ? row && row.accN : row && row.barcode) || "");
+    }
+
+    function transferOfCode(code) {
+      return state.transfers.find(function (t) { return String(t.barcode) === String(code); }) || null;
+    }
+
+    function codeChildren(code) {
+      const same = function (v) { return String(v || "") === String(code || ""); };
+      return {
+        errors: (state.errors || []).filter(function (e) { return same(e.accN); }),
+        relations: (state.relationsCases || []).filter(function (r) { return same(r.barcode); }),
+        exceptions: (state.exceptions || []).filter(function (x) { return same(x.barcode); }),
+        dispatches: (state.dispatches || []).filter(function (d) { return same(d.barcode); })
+      };
+    }
+
+    function childrenSummary(c) {
+      const parts = [];
+      if (c && c.errors && c.errors.length) parts.push("أخطاء " + c.errors.length);
+      if (c && c.relations && c.relations.length) parts.push("ملفات علاقات " + c.relations.length);
+      if (c && c.exceptions && c.exceptions.length) parts.push("استثناءات " + c.exceptions.length);
+      if (c && c.dispatches && c.dispatches.length) parts.push("إنزال " + c.dispatches.length);
+      return parts.length ? "معاه: " + parts.join("، ") : "مفيش سجلات مرتبطة";
+    }
+
+    function markCodeArchived(transfer, children, reason, restore) {
+      const user = getCurrentUser();
+      const now = nowIso();
+      const stamp = formatTimestamp(now);
+      const apply = function (rec) {
+        if (!rec) return;
+        rec.archived = !restore;
+        rec.archiveReason = restore ? "" : reason;
+        rec.unarchiveReason = restore ? reason : "";
+        rec.archivedAt = restore ? "" : now;
+        rec.archivedAtText = restore ? "" : stamp;
+        rec.archivedByName = restore ? "" : user.fullName;
+      };
+      apply(transfer);
+      ["errors", "relations", "exceptions", "dispatches"].forEach(function (key) {
+        (children[key] || []).forEach(apply);
+      });
+    }
+
+    function codeArchiveErrorText(error, restore) {
+      const code = String((error && error.code) || "");
+      if (code === "PGRST202" || code === "42883") {
+        return (restore ? "إخراج الكود من الأرشيف" : "أرشفة الكود") +
+          " محتاج ترحيل archive-code-v63 على قاعدة البيانات. مفيش أي حاجة اتغيّرت.";
+      }
+      return writeIssueText(restore ? "إخراج الكود من الأرشيف" : "أرشفة الكود", error);
+    }
+
+    /* الأرشفة من أي شاشة: بنحدد الكود من السطر، والكتابة بتحصل على الكود كله. */
+    async function archiveWholeCode(kind, row) {
+      const code = codeOfRecord(kind, row);
+      const transfer = transferOfCode(code);
+      if (!code || !transfer) {
+        showToast("مفيش تحويل بالكود ده في الصفحة. الأرشفة بقت للكود كله — حدّث الصفحة وجرّب تاني.");
+        return;
+      }
+      if (transfer.archived) { showToast("الكود ده في الأرشيف بالفعل"); return; }
+      if (!canArchiveKind("transfer") || !canArchiveRow("transfer", transfer)) {
+        showToast("الأرشفة متاحة لسجلاتك فقط، وللكود كله");
+        return;
+      }
+      const note = archiveNoteInput(false);
+      if (note === null) return;
+      const reason = composeArchiveReason("transfer", transfer, note, false) +
+        " | اتأرشف من " + (ARCHIVE_ENTRY_LABEL[kind] || "شاشة") + " مع كل بياناته";
+      const children = codeChildren(code);
+      const pendingKey = "code:" + code;
+      if (archiveWritesPending.has(pendingKey)) return;
+      const screen = activeScreen;
+      showWriteIssue(screen, "");
+      archiveWritesPending.add(pendingKey);
+      try {
+        const res = await sb.rpc(CODE_ARCHIVE_RPC, { p_barcode: code, p_archive: true, p_reason: reason });
+        if (res && res.error) { showWriteIssue(screen, codeArchiveErrorText(res.error, false)); return; }
+        markCodeArchived(transfer, children, reason, false);
+        /* v69 — اتشال سطر المراجعة: أعمدة الأرشفة على الصف (السبب ومين وامتى)
+           + حدث ARCHIVED في دورة الحياة + صف transfer_archive_events. */
+        state.archivedItems = buildArchiveList();
+        saveState(); renderAll();
+        showToast("الكود اتنقل للأرشيف — " + childrenSummary(children));
+      } finally { archiveWritesPending.delete(pendingKey); }
+    }
+
+    async function restoreWholeCode(entry) {
+      if (!entry) return;
+      const code = String(entry.ref || "").split(" - ")[0];
+      const transfer = transferOfCode(code);
+      if (!transfer || !transfer.archived) {
+        showToast("السطر ده مش مربوط بكود مؤرشف. بيتصحح بسكربت المطابقة، مش من هنا.");
+        return;
+      }
+      if (!canRestoreArchived({ table: "transfers", rawId: transfer.id })) { showToast("ليست لديك صلاحية إخراج هذا السجل من الأرشيف"); return; }
+      const note = archiveNoteInput(true);
+      if (note === null) return;
+      const reason = composeArchiveReason("transfer", transfer, note, true) + " | رجع للسجل مع كل بياناته";
+      const children = codeChildren(code);
+      const pendingKey = "code:" + code;
+      if (archiveWritesPending.has(pendingKey)) return;
+      const screen = activeScreen;
+      showWriteIssue(screen, "");
+      archiveWritesPending.add(pendingKey);
+      try {
+        const res = await sb.rpc(CODE_ARCHIVE_RPC, { p_barcode: code, p_archive: false, p_reason: reason });
+        if (res && res.error) { showWriteIssue(screen, codeArchiveErrorText(res.error, true)); return; }
+        markCodeArchived(transfer, children, reason, true);
+        /* v69 — اتشال سطر المراجعة: أعمدة الإخراج على الصف + حدث UNARCHIVED
+           في دورة الحياة + صف transfer_archive_events. */
+        state.archivedItems = buildArchiveList();
+        saveState(); renderAll();
+        showToast("الكود رجع للسجل — " + childrenSummary(children));
+      } finally { archiveWritesPending.delete(pendingKey); }
+    }
 
     function canArchiveKind(kind) {
       const policy = ARCHIVE_UI_POLICY[kind];
@@ -4194,6 +4474,50 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     function cleanArchiveReason(reason) {
       const clean = String(reason ?? "").replace(/^[\s\u0085\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069]+|[\s\u0085\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069]+$/g, "");
       return !clean || clean.replace(/[\s\u0085\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069]/g, "") === "بدونسبب" ? "" : clean;
+    }
+
+    /* v62 — سبب الأرشفة يتكتب من حالة السجل الحقيقية وقت العملية،
+       + المستخدم + الوقت. المستخدم يقدر يضيف ملاحظة، لكنه ما يقدرش يستبدل الحقيقة. */
+    function archiveKindLabel(kind) {
+      return { transfer: "تحويل", error: "سجل خطأ", dispatch: "حركة إنزال", exception: "سجل استثناء" }[kind] || "سجل";
+    }
+
+    function linkedTransferOf(kind, row) {
+      const code = kind === "error" ? row.accN : row.barcode;
+      return state.transfers.find(function (t) {
+        return (row.transferId && sameId(t.id, row.transferId)) || (code && t.barcode === code);
+      }) || null;
+    }
+
+    function archiveFactLine(kind, row) {
+      const linked = linkedTransferOf(kind, row);
+      const statusText = linked
+        ? ((STATUS_LABELS[linked.status] || {}).text || linked.status)
+        : "التحويل غير موجود في الصفحة";
+      const parts = ["حالة التحويل: " + statusText];
+      if (kind === "error") {
+        parts.push("حالة الخطأ: " + (row.resolved ? "تم التسليم" : "معلق"));
+        parts.push("الخطأ: " + (row.mistake || "-"));
+      }
+      if (kind === "dispatch") parts.push("الفرع المستهدف: " + (row.targetBranchName || "-"));
+      if (kind === "transfer") parts.push("الفرع: " + (row.branchName || "-"));
+      if (kind === "exception") parts.push("مانح الاستثناء: " + (row.grantedBy || "-"));
+      return archiveKindLabel(kind) + " — " + parts.join(" — ");
+    }
+
+    function composeArchiveReason(kind, row, note, restore) {
+      const user = getCurrentUser();
+      const head = restore ? "إخراج من الأرشيف" : "أرشفة";
+      const fact = archiveFactLine(kind, row) + " — " + head + " بواسطة " + (user.fullName || "-") + " في " + nowFormatted();
+      const clean = String(note == null ? "" : note).trim();
+      return clean ? fact + " | ملاحظة: " + clean : fact;
+    }
+
+    /* الملاحظة اختيارية. لو رجّع null يبقى المستخدم ألغى العملية. */
+    function archiveNoteInput(restore) {
+      const head = restore ? "إخراج السجل من الأرشيف" : "أرشفة السجل";
+      const note = prompt(head + ": ملاحظة إضافية (اختياري). السبب الحقيقي — حالة السجل والمستخدم والوقت — بيتكتب تلقائيًا.", "");
+      return note === null ? null : String(note).trim();
     }
 
     function archiveReasonInput(restore) {
@@ -4223,6 +4547,26 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     }
 
     const operationalArchiveShown = new Set();
+    function bindOpenListSwitches() {
+      const excBtn = document.getElementById("btnExceptionsCompleted");
+      if (excBtn && !excBtn.dataset.bound) {
+        excBtn.dataset.bound = "1";
+        excBtn.addEventListener("click", function () {
+          exceptionsCompletedShown = !exceptionsCompletedShown;
+          renderExceptionsTable();
+        });
+      }
+      const relBtn = document.getElementById("btnRelationsReceived");
+      if (relBtn && !relBtn.dataset.bound) {
+        relBtn.dataset.bound = "1";
+        relBtn.addEventListener("click", function () {
+          relationsReceivedShown = !relationsReceivedShown;
+          renderRelationsTable();
+          renderRelationsReceived();
+        });
+      }
+    }
+
     function renderOperationalArchives() {
       document.querySelectorAll("[data-archive-view]").forEach((btn) => {
         const kind = btn.dataset.archiveView;
@@ -4252,19 +4596,32 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     }
 
     function archiveRecord(kind, id) {
+      const policy = ARCHIVE_UI_POLICY[kind];
+      if (!policy) { showToast("نوع السجل غير معروف"); return; }
+      const row = state[policy.collection].find((x) => sameId(x.id, id));
+      if (!row) { showToast("مش لاقي السجل ده في الصفحة. حدّث الصفحة وجرّب تاني"); return; }
+      if (!canArchiveKind(kind)) { showToast("ليس لديك صلاحية أرشفة هذا النوع من السجلات"); return; }
+      if (!canArchiveRow(kind, row)) { showToast(ARCHIVE_REQUIRES_SAME_DAY ? "الأرشفة متاحة لسجلاتك في نفس يوم التسجيل فقط" : "الأرشفة متاحة لسجلاتك فقط"); return; }
+      archiveWholeCode(kind, row);
+    }
+
+    /* v63 — أرشفة سطر واحد: مش مستخدمة في التطبيق بعد قاعدة «الكود كله».
+       موجودة كمرجع للسلوك القديم لو احتاجنا نرجع له. */
+    function archiveSingleRowLegacy(kind, id) {
       if (!canArchiveKind(kind)) { showToast("ليس لديك صلاحية أرشفة هذا النوع من السجلات"); return; }
       const policy = ARCHIVE_UI_POLICY[kind];
       const item = state[policy.collection].find((x) => sameId(x.id, id));
       if (!canArchiveRow(kind, item)) { showToast(ARCHIVE_REQUIRES_SAME_DAY ? "الأرشفة متاحة لسجلاتك في نفس يوم التسجيل فقط" : "الأرشفة متاحة لسجلاتك فقط"); return; }
       const pendingKey = policy.table + ":" + item.id;
       if (item.archived || archiveWritesPending.has(pendingKey)) return;
-      const reason = archiveReasonInput(false);
-      if (reason === null) return;
+      const note = archiveNoteInput(false);
+      if (note === null) return;
+      const reason = composeArchiveReason(kind, item, note, false);
       const user = getCurrentUser();
       const now = nowIso();
       const barcode = kind === "error" ? item.accN : item.barcode;
       const branch = kind === "error" ? item.branch : (kind === "dispatch" ? item.targetBranchName : item.branchName);
-      const action = kind === "error" ? "أرشفة سجل خطأ" : (kind === "dispatch" ? "أرشفة حركة إنزال" : "أرشفة التحويل");
+      const action = kind === "error" ? "أرشفة سجل خطأ" : (kind === "dispatch" ? "أرشفة حركة إنزال" : (kind === "exception" ? "أرشفة استثناء مكتمل" : "أرشفة التحويل"));
       const patch = { is_archived: true, archive_reason: reason, archived_at: now, archived_by: user.id || null,
         updated_by: user.id || null, updated_at: now };
       const screen = activeScreen;
@@ -4279,7 +4636,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           item.archivedAtText = formatTimestamp(now);
           item.archivedByName = user.fullName;
           item.unarchiveReason = "";
-          addAuditLog("الأرشفة", action, barcode, branch);
+          /* v69 — اتشال سطر المراجعة: أعمدة الأرشفة على الصف + حدث ARCHIVED
+             اللي بيكتبه تريجر الجدول نفسه. */
           state.archivedItems = buildArchiveList();
           saveState(); renderAll(); showToast("تم نقل السجل إلى الأرشيف");
         } catch (error) { showWriteIssue(screen, writeIssueText("أرشفة السجل",error)); }
@@ -4287,33 +4645,98 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       });
     }
 
+    /* v71 — السطر التاني تحت شارة الحالة: بيقول نتيجة الحالة بالعربي،
+       عشان السطر المستقر أو الملغي أو الاستثناء ما يبانش كأنه استلام مفتوح.
+       نفس أسلوب شيت أخطاء الفروع في v70: شارة + سطر صغير تحتها. */
+    function transferStatusNote(t) {
+      if (!t) return "";
+      switch (t.status) {
+        case "delivered_to_sorting":
+          return t.deliveredAtText ? "سُلم للفرز: " + t.deliveredAtText : "سُلم للفرز";
+        case "cancelled":
+          return "ملغي" + (t.cancelReason ? ": " + t.cancelReason : "") +
+            (t.cancelledByName && t.cancelledByName !== "-" ? " — " + t.cancelledByName : "");
+        case "accepted_exception":
+          return t.exceptionGrantedBy ? "الاستثناء من: " + t.exceptionGrantedBy : "استثناء مقبول";
+        case "pending_relations":
+          return t.relationsRepName ? "مسؤول العلاقات: " + t.relationsRepName : "بانتظار العلاقات العامة";
+        case "pending_error":
+          return "الخطأ مسجل في شيت الأخطاء";
+        default:
+          return "";
+      }
+    }
+
     function renderTransfersTable() {
       const q = (document.getElementById("searchTransfersInput").value || "").trim().toLowerCase();
-      const rows = scopeRows(state.transfers, "receivedBy").filter(
-        (t) => !t.archived && (!q || t.barcode.toLowerCase().includes(q) || (t.branchName || "").toLowerCase().includes(q))
-      );
+      /* v71 — السجل ده مش مقصور على اللي استلمته انت ولا على حالة معينة: كل تحويل
+         غير مؤرشف بيظهر هنا بأي حالة ومهما كان اللي استلمه (الاستلام من شاشة الأخطاء
+         أو العلاقات أو الاستثناءات كله بيظهر). الأرشيف ليه سجله لوحده،
+         والصلاحيات على قراءة الصفوف نفسها بتفضل زي ما هي في قاعدة البيانات. */
+      const hits = function (code, branch) {
+        return !q || String(code || "").toLowerCase().indexOf(q) !== -1 || String(branch || "").toLowerCase().indexOf(q) !== -1;
+      };
+      const transferRows = state.transfers
+        .filter((t) => !t.archived && hits(t.barcode, t.branchName))
+        .map((t) => ({ kind: "transfer", at: t.createdAt || "", row: t }));
+      /* v73 — الخطأ المسجل بالايد من غير تحويل مربوط: مفيش له صف في transfers،
+         فكان بيغيب عن السجل تمامًا رغم إنه تسجيل عمله المستخدم بنفسه.
+         بيتعرض هنا كسطر بحالته الحقيقية، ومن غير أي كتابة على transfers:
+         مفيش استلام بيتخترع ومفيش صف بيتعمل من الشاشة. */
+      const manualRows = (state.errors || [])
+        .filter(function (e) {
+          return e && !e.archived && !e.transferId &&
+            !state.transfers.some(function (t) { return t.barcode === e.accN; });
+        })
+        .filter(function (e) { return hits(e.accN, e.branch); })
+        .map((e) => ({ kind: "manualError", at: e.createdAt || "", row: e }));
+      const rows = transferRows.concat(manualRows)
+        .sort((a, b) => String(b.at).localeCompare(String(a.at)));
 
       document.getElementById("transfersTableBody").innerHTML =
         rows
-          .map((t) => {
+          .map((item) => {
+            if (item.kind === "manualError") {
+              const e = item.row;
+              const open = !e.resolved;
+              const editable = canEditErrorRecord(e);
+              const editTitle = editable
+                ? "تعديل بيانات الخطأ في شيت الأخطاء"
+                : "التعديل متاح لتصحيح الخطأ المفتوح حسب الصلاحية، أو في نفس يوم التسجيل وللمسجل نفسه";
+              return `
+              <tr>
+                <td><strong>${escapeHtml(e.accN)}</strong></td>
+                <td>${escapeHtml(e.branch || "-")}</td>
+                <td>${e.codeYear ? escapeHtml(e.codeYear) + " / " + escapeHtml(e.codeMonth) : "-"}</td>
+                <td><span class="badge ${open ? "b-red" : "b-green"}">خطأ مسجل</span><div style="font-size:10px;color:var(--muted);margin-top:3px;">${open ? "معلق في شيت الأخطاء — مفيش تحويل مربوط" : "اتحل في شيت الأخطاء"}</div></td>
+                <td title="${escapeHtml(e.createdByName || "-")}">${escapeHtml(e.createdByName || "-")}</td>
+                <td>${escapeHtml(e.createdAtText || "-")}</td>
+                <td>
+                  <button type="button" class="btn-light" style="padding: 4px 8px; font-size: 11px;" title="${editTitle}" onclick="editErrorPrompt('${escapeHtml(e.id)}')" ${editable ? "" : "disabled"}>تعديل الخطأ</button>
+                </td>
+              </tr>
+            `;
+            }
+            const t = item.row;
             const st = STATUS_LABELS[t.status] || { text: t.status, cls: "b-gray" };
-            const editable = canEditSameDay(t.createdAt, t.receivedBy);
+            const statusNote = transferStatusNote(t);
+            const editable = canEditTransferRow(t);
             return `
               <tr>
                 <td><strong>${escapeHtml(t.barcode)}</strong></td>
                 <td>${escapeHtml(t.branchName || "-")}</td>
                 <td>${escapeHtml(t.year)} / ${escapeHtml(t.month)}</td>
-                <td><span class="badge ${st.cls}">${escapeHtml(st.text)}</span></td>
+                <td><span class="badge ${st.cls}">${escapeHtml(st.text)}</span>${statusNote ? `<div style="font-size:10px;color:var(--muted);margin-top:3px;">${escapeHtml(statusNote)}</div>` : ""}</td>
                 <td title="استلمه ${escapeHtml(t.receivedByName || "-")} بتاريخ ${escapeHtml(t.createdAtText || "-")}">${escapeHtml(t.receivedByName)}</td>
                 <td>${escapeHtml(t.createdAtText)}</td>
                 <td>
-                  <button type="button" class="btn-light" style="padding: 4px 8px; font-size: 11px;" onclick="openStatusEditModal('${escapeHtml(t.id)}')" ${editable ? "" : "disabled"}>تعديل</button>
+                  <button type="button" class="btn-light" style="padding: 4px 8px; font-size: 11px;" title="${editable ? "تعديل حالة التحويل" : "التعديل متاح لتصحيح التحويل المعلق حسب الصلاحية، أو في نفس يوم التسليم وللمستلم نفسه"}" onclick="openStatusEditModal('${escapeHtml(t.id)}')" ${editable ? "" : "disabled"}>تعديل</button>
                   <button type="button" class="btn-warning" style="padding: 4px 8px; font-size: 11px;" onclick="archiveRecord('transfer', '${escapeHtml(t.id)}')" ${canArchiveRow("transfer", t) ? "" : "disabled"}>أرشفة</button>
                 </td>
               </tr>
             `;
           })
-          .join("") || `<tr><td colspan="7" style="text-align:center; color: var(--muted);">لا توجد تحويلات مؤكدة في السجل بعد</td></tr>`;
+          .join("") || `<tr><td colspan="7" style="text-align:center; color: var(--muted);">لا توجد تحويلات مستلمة في السجل — المؤرشف منها في «سجل أرشيف التحويلات».</td></tr>`;
     }
 
     function getFilteredErrorsForSelectedBranch() {
@@ -4339,9 +4762,23 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return !!(err && (err.resolved === true || err.archived === true));
     }
 
+    /* v58 — قاعدة v57 بقت تفتح المعلّق لأي مراجع معاه صلاحية الإغلاق، مهما كان
+       مين سجّله وامتى. المستقر (مستلم صحيح/ملغي/مقبول كاستثناء، وخطأ متحل) زي ما هو:
+       نفس اليوم وللمستلم/للمسجل نفسه بس. الواجهة لازم تطابق الداتابيز. */
+    function canEditPendingTransfer(t) {
+      return Boolean(t) && !t.archived && ["pending_error", "pending_relations"].includes(t.status) &&
+        (isActiveAdmin() || hasPerm("transfer.resolve_pending"));
+    }
+    function canEditTransferRow(t) {
+      return Boolean(t) && (canEditSameDay(t.createdAt, t.receivedBy) || canEditPendingTransfer(t));
+    }
+    function canEditOpenError(err) {
+      return Boolean(err) && !errorIsClosed(err) &&
+        (isActiveAdmin() || hasPerm("transfer.resolve_pending") || hasPerm("errors.edit"));
+    }
     function canEditErrorRecord(err) {
       if (!err || errorIsClosed(err)) return false;
-      return canEditSameDay(err.createdAt, err.createdBy);
+      return canEditSameDay(err.createdAt, err.createdBy) || canEditOpenError(err);
     }
 
     function renderErrorsTable() {
@@ -4355,16 +4792,33 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           : '<span class="badge b-amber">معلق</span>';
         const editTitle = closed
           ? "السجل مقفول: اتحول لمستلم صحيح ومينفعش يتعدل"
-          : (editable ? "تعديل بيانات الخطأ" : "التعديل متاح في نفس يوم التسجيل وللمسجل نفسه");
+          : (editable ? "تعديل بيانات الخطأ" : "التعديل متاح لتصحيح الخطأ المفتوح حسب الصلاحية، أو في نفس يوم التسجيل وللمسجل نفسه");
         const resolveTitle = closed
           ? "السجل مقفول خلاص"
           : (canResolve ? "تحويل التحويل إلى مستلم صحيح وقفل السجل" : "محتاج صلاحية حل التحويلات المعلقة");
         const editBtn = `<button type="button" class="btn-light" style="padding:4px 9px;font-size:11px;" ${editable ? "" : "disabled"} title="${editTitle}" onclick="editErrorPrompt('${e.id}')">تعديل</button>`;
+        /* v70 — تعديل الحالة من شيت أخطاء الفروع بنفس نافذة حالة التحويل اللي في
+           شاشة الاستلام: نفس الصلاحيات، نفس شرط نفس اليوم، نفس استثناء الأدمن،
+           نفس منع السجل المؤرشف، ونفس حدث دورة الحياة اللي بيكتبه التريجر. */
+        const linkedTransfer = state.transfers.find((t) => e.transferId && sameId(t.id, e.transferId))
+          || state.transfers.find((t) => !e.transferId && t.barcode === e.accN)
+          || state.transfers.find((t) => t.barcode === e.accN);
+        const transferStatusText = linkedTransfer
+          ? ((STATUS_LABELS[linkedTransfer.status] || {}).text || linkedTransfer.status) : "";
+        const canEditStatus = Boolean(linkedTransfer) && canEditTransferRow(linkedTransfer);
+        const statusTitle = !linkedTransfer
+          ? "مفيش تحويل مربوط بالخطأ ده في الصفحة — حدّث الصفحة وجرّب تاني"
+          : (canEditStatus
+              ? "تعديل حالة التحويل المرتبط بالكود — نفس نافذة شاشة الاستلام"
+              : "التعديل متاح في نفس اليوم، أو لتصحيح الحالة المعلقة حسب الصلاحية");
+        const statusBtn = `<button type="button" class="btn-info" style="padding:4px 9px;font-size:11px;" ${canEditStatus ? "" : "disabled"} title="${statusTitle}" onclick="openStatusEditModal('${escapeHtml(linkedTransfer ? linkedTransfer.id : "")}','errors')">تعديل الحالة</button>`;
         const resolveBtn = `<button type="button" class="btn-primary" style="padding:4px 9px;font-size:11px;" ${(!closed && canResolve) ? "" : "disabled"} title="${resolveTitle}" onclick="markErrorDeliveredAndArchive('${e.id}')">تم الحل</button>`;
         return `<tr><td>${escapeHtml(String(e.branchCode))}</td><td><strong>${escapeHtml(e.accN)}</strong></td>` +
           `<td>${escapeHtml(e.patientName)}</td><td>${escapeHtml(e.contract)}</td><td>${escapeHtml(e.mistake)}</td>` +
-          `<td>${escapeHtml(e.notes || "-")}</td><td>${status}</td>` +
-          `<td style="white-space:nowrap;">${editBtn} ${resolveBtn} <button type="button" class="btn-warning" data-error-archive="${escapeHtml(e.id)}" ${canArchiveRow("error", e) ? "" : "disabled"}>أرشفة</button></td></tr>`;
+          `<td>${escapeHtml(e.notes || "-")}</td><td>${status}` +
+          (transferStatusText ? `<div style="font-size:10px;color:var(--muted);margin-top:3px;">حالة التحويل: ${escapeHtml(transferStatusText)}</div>` : "") +
+          `</td>` +
+          `<td style="white-space:nowrap;">${editBtn} ${resolveBtn} ${statusBtn} <button type="button" class="btn-warning" data-error-archive="${escapeHtml(e.id)}" ${canArchiveRow("error", e) ? "" : "disabled"}>أرشفة</button></td></tr>`;
       }).join("");
       document.getElementById("errorsTableBody").innerHTML = body ||
         `<tr><td colspan="8" style="text-align:center;color:var(--muted);">لا توجد أخطاء مسجلة</td></tr>`;
@@ -4618,49 +5072,17 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (modal) modal.classList.remove("open");
     };
 
-    window.confirmErrorResolved = function () {
-      const err = state.errors.find((x) => sameId(x.id, resolveConfirmId));
-      if (!err) { window.closeResolveConfirm(); return; }
-      if (!hasPerm("transfer.resolve_pending")) {
-        window.closeResolveConfirm();
-        showToast("ليس لديك صلاحية حل التحويلات المعلقة");
-        return;
-      }
-      if (errorIsClosed(err)) {
-        window.closeResolveConfirm();
-        showToast("السجل ده مقفول خلاص ومينفعش يتحل تاني");
-        return;
-      }
-      const user = getCurrentUser();
-      const now = nowIso();
-      const button=document.getElementById("btnConfirmResolve");
-      if (button.disabled) return;
-      button.disabled=true;
-      showWriteIssue("errors", "");
-      enqueueWrite("حل سجل الخطأ " + err.accN, async () => {
-        try {
-          await dbUpdate("transfer_errors", err.id, {is_resolved:true, resolved_at:now, updated_by:user.id || null,updated_at:now});
-          err.resolved=true;err.deliveredStatus="تم التسليم";err.resolvedAt=now;
-          const linkedTransfer = state.transfers.find(t => sameId(t.id,err.transferId) && !t.archived)
-            || state.transfers.find(t => t.barcode===err.accN && !t.archived);
-          if (linkedTransfer && linkedTransfer.status === "pending_error") {
-            try {
-              await dbUpdate("transfers", linkedTransfer.id, {status:"delivered_to_sorting", delivered_to_sorting_by:user.id || null,
-                delivered_to_sorting_at:now, updated_by:user.id || null,updated_at:now});
-              linkedTransfer.status="delivered_to_sorting";
-            } catch (error) {
-              saveState(); renderAll(); window.closeResolveConfirm();
-              showWriteIssue("errors","اتحفظ حل الخطأ، لكن حالة التحويل المرتبط ما اتأكدش تغييرها. " + pgErrorText(error));
-              return;
-            }
-          }
-          state.archivedItems=buildArchiveList(); saveState();renderAll();window.closeResolveConfirm();
-          showToast("تم تسجيل حل الخطأ");
-        } catch (error) { showWriteIssue("errors",writeIssueText("حل الخطأ",error)); window.closeResolveConfirm(); }
-        finally { button.disabled=false; }
-      });
+    window.confirmErrorResolved = async function () {
+      const err=state.errors.find(e=>sameId(e.id,resolveConfirmId));
+      if(!err||errorIsClosed(err)){window.closeResolveConfirm();return;}
+      if(!requirePerm('transfer.resolve_pending'))return;
+      const t=state.transfers.find(x=>sameId(x.id,err.transferId))||state.transfers.find(x=>x.barcode===err.accN&&!x.archived);
+      if(!t||t.status!=='pending_error'){showWriteIssue('errors','لا يوجد تحويل معلق مرتبط بالخطأ');return;}
+      const btn=document.getElementById('btnConfirmResolve');if(btn.disabled)return;btn.disabled=true;
+      try{await resolvePendingErrorAtomic(t.id);window.closeResolveConfirm();showToast('تم حل الخطأ والتحويل معًا');}
+      catch(e){showWriteIssue('errors',writeIssueText('حل الخطأ',e));}
+      finally{btn.disabled=false;}
     };
-
     /* ============================================================
        v34 — نافذة تعديل الخطأ: نوع الخطأ (mistake + error_catalog_id)
        والمطلوب/الملاحظات (notes). مفيش عمود تالت للمطلوب في
@@ -4691,9 +5113,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const list = ((state.lookups && state.lookups.mistakes) || []).slice();
       const current = err.mistake || "";
       if (current && list.indexOf(current) === -1) list.unshift(current);
-      document.getElementById("editErrorMistake").innerHTML = list.map(function (m) {
-        return '<option value="' + escapeHtml(m) + '"' + (m === current ? " selected" : "") + ">" + escapeHtml(m) + "</option>";
+      document.getElementById("editMistakesDatalist").innerHTML = list.map(function (m) {
+        return '<option value="' + escapeHtml(m) + '">';
       }).join("");
+      document.getElementById("editErrorMistake").value = current;
       document.getElementById("editErrorNotes").value = err.notes || "";
       setErrorEditMessage("info", "");
       document.getElementById("errorEditModal").classList.add("open");
@@ -4713,9 +5136,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         setErrorEditMessage("err", "السجل مقفول أو انتهى يومه، مينفعش يتعدل.");
         return;
       }
-      const mistake = document.getElementById("editErrorMistake").value;
+      const mistake = document.getElementById("editErrorMistake").value.trim();
       const notes = document.getElementById("editErrorNotes").value.trim();
-      if (!mistake) { setErrorEditMessage("err", "اختر نوع الخطأ."); return; }
+      if (!mistake) { setErrorEditMessage("err", "اكتب نوع الخطأ أو اختر من الاقتراحات."); return; }
       if (mistake === (err.mistake || "") && notes === (err.notes || "")) {
         setErrorEditMessage("err", "مفيش أي تغيير في السجل.");
         return;
@@ -4730,16 +5153,27 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         updated_by: user.id || null,
         updated_at: nowIso()
       };
-      err.mistake = mistake;
-      err.notes = notes;
-      enqueueWrite("تعديل بيانات الخطأ " + err.accN, () => dbUpdate("transfer_errors", err.id, patch));
-      addLifecycleEvent(err.accN, "ERROR_UPDATED", "تعديل بيانات خطأ في نفس اليوم",
-        "الخطأ: " + oldMistake + " ← " + mistake + " | المطلوب: " + (oldNotes || "-") + " ← " + (notes || "-"), err.branch);
-      addAuditLog("الأخطاء", "تعديل بيانات خطأ في نفس اليوم", err.accN, err.branch);
-      saveState();
-      renderAll();
-      window.closeErrorEditModal();
-      showToast("تم تعديل بيانات الخطأ");
+      const saveButton = document.getElementById("btnSaveErrorEdit");
+      if (saveButton && saveButton.disabled) return;
+      if (saveButton) saveButton.disabled = true;
+      setErrorEditMessage("info", "جارٍ حفظ التعديل…");
+      enqueueWrite("تعديل بيانات الخطأ " + err.accN, async () => {
+        try {
+          await dbUpdate("transfer_errors", err.id, patch);
+        } catch (error) {
+          setErrorEditMessage("err", writeIssueText("تعديل بيانات الخطأ", error));
+          return;
+        } finally { if (saveButton) saveButton.disabled = false; }
+        err.mistake = mistake;
+        err.notes = notes;
+        addLifecycleEvent(err.accN, "ERROR_UPDATED", "تعديل بيانات خطأ",
+          "الخطأ: " + oldMistake + " ← " + mistake + " | المطلوب: " + (oldNotes || "-") + " ← " + (notes || "-"), err.branch);
+        addAuditLog("الأخطاء", "تعديل بيانات خطأ", err.accN, err.branch);
+        saveState();
+        renderAll();
+        window.closeErrorEditModal();
+        showToast("تم تعديل بيانات الخطأ");
+      });
     };
 
     function export6ColSheetCsv() {
@@ -4773,7 +5207,17 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     }
 
     function renderRelationsTable() {
-      const all = scopeRelations(state.relationsCases).filter((r) => !r.archived);
+      /* v64 — الشيت بيعرض الملفات اللي لسه مفتوحة بس. اللي اتسلّم للفرز مكانه
+         لوحة «إظهار المستلَم» تحت، زي الأخطاء المحلولة والاستثناءات المكتملة. */
+      const all = scopeRelations(state.relationsCases)
+        .filter((r) => !r.archived && r.status !== "received_for_sorting");
+      const receivedCount = scopeRelations(state.relationsCases)
+        .filter((r) => !r.archived && r.status === "received_for_sorting").length;
+      const receivedBtn = document.getElementById("btnRelationsReceived");
+      if (receivedBtn) {
+        receivedBtn.textContent = "إظهار المستلَم (" + receivedCount + ")";
+        receivedBtn.setAttribute("aria-expanded", String(relationsReceivedShown));
+      }
       const rawQ = String(document.getElementById("searchRelationsInput")?.value || "").trim();
       const q = rawQ.toLowerCase();
       const rows = !q ? all : all.filter((r) => {
@@ -4790,27 +5234,109 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         : `<tr><td colspan="7" style="text-align:center; color: var(--muted);">لا توجد تحويلات معلقة علاقات</td></tr>`;
       document.getElementById("relationsTableBody").innerHTML =
         rows
-          .map((r) => `
+          .map((r) => {
+            /* v60 — الشيت ما يصدّقش سطره لوحده: لو التحويل نفسه اتقفل، ده بيبان فورًا */
+            const linked = state.transfers.find(function (t) {
+              return (r.transferId && sameId(t.id, r.transferId)) || (r.barcode && t.barcode === r.barcode);
+            });
+            const settledElsewhere = Boolean(linked) && linked.status === "delivered_to_sorting" && r.status !== "received_for_sorting";
+            const statusBadge = r.status === "received_for_sorting"
+              ? '<span class="badge b-green">تم الاستلام / الفرز</span>'
+              : settledElsewhere
+                ? '<span class="badge b-green">مستلم صحيح</span> <span class="badge b-amber">ملف العلاقات لسه مفتوح</span>'
+                : '<span class="badge b-amber">معلق علاقات</span>';
+            return `
             <tr>
               <td><strong>${escapeHtml(r.barcode)}</strong></td>
               <td>${escapeHtml(r.branchName || "-")}</td>
               <td>${escapeHtml(r.repName)}</td>
               <td>${escapeHtml(r.notes || "-")}</td>
-              <td><span class="badge ${r.status === "received_for_sorting" ? "b-green" : "b-amber"}">${r.status === "received_for_sorting" ? "تم الاستلام / الفرز" : "معلق علاقات"}</span></td>
+              <td>${statusBadge}</td>
               <td>${escapeHtml(r.openedAtText)}</td>
               <td>
                 ${
                   r.status !== "received_for_sorting"
-                    ? `<button type="button" class="btn-accent" style="padding: 4px 10px; font-size: 11px;" onclick="receiveRelationCase('${escapeHtml(r.id)}')">استلام وتسليم للفرز</button>`
+                    ? `<button type="button" class="btn-accent" style="padding: 4px 10px; font-size: 11px;" onclick="receiveRelationCase('${escapeHtml(r.id)}')">${settledElsewhere ? "قفل ملف العلاقات" : "استلام وتسليم للفرز"}</button>`
                     : `<span style="font-size: 11px; color: var(--muted);">تم التسليم</span>`
                 }
               </td>
             </tr>
-          `)
+          `;
+          })
           .join("") || emptyRow;
     }
 
     const relationReceiptsPending = new Set();
+    /* v60 — لا يفضل ملف علاقات مفتوح على تحويل اتقفل.
+       الإغلاق كتابة حقيقية على relations_cases، والتريجر المثبت هو اللي بيحدّث
+       التحويل ويضيف حدث الرحلة لما الملف بيتقفل (مش العكس)، فبنقفل الملف نفسه. */
+    async function closeOpenRelationsForTransfer(transferId, code, reasonText) {
+      const res = await sb.from("relations_cases")
+        .select("id,case_status,barcode_full,transfer_id")
+        .eq("barcode_full", code).order("opened_at", { ascending: false }).limit(10);
+      if (res.error) throw res.error;
+      const open = (res.data || []).filter(function (r) { return r.case_status !== "received_for_sorting"; });
+      if (!open.length) return [];
+      const user = getCurrentUser();
+      const now = nowIso();
+      const closed = [];
+      for (const row of open) {
+        await dbUpdate("relations_cases", row.id, {
+          case_status: "received_for_sorting",
+          received_at: now,
+          resolution_notes: reasonText || "أُغلق مع استلام التحويل كتحويل صحيح",
+          updated_by: user.id || null,
+          updated_at: now
+        });
+        const local = state.relationsCases.find(function (r) { return sameId(r.id, row.id); });
+        if (local) {
+          local.status = "received_for_sorting";
+          local.receivedAtText = nowFormatted();
+          local.receivedByName = user.fullName;
+          local.receivedBy = user.id || "";
+        }
+        closed.push(row.id);
+      }
+      return closed;
+    }
+
+    /* v61 — الاستثناء المفتوح على تحويل بيتسجل «مستلم صحيح» لازم يتقفل في نفس العملية.
+       مفيش حالة إغلاق غير الأرشفة، والتريجر بيطلب صلاحية archive.add وسبب جديد.
+       لو القفل فشل (صلاحية أو رفض من القاعدة) بنرمي خطأ عشان الشاشة تقول الحقيقتين:
+       الحالة اتغيّرت، وسطر الاستثناء لسه مفتوح. */
+    async function closeOpenExceptionsForTransfer(transferId, code, reasonText) {
+      const res = await sb.from("transfer_exceptions")
+        .select("id,barcode_full,transfer_id,is_archived")
+        .eq("barcode_full", code).order("approved_at", { ascending: false }).limit(10);
+      if (res.error) throw res.error;
+      const open = (res.data || []).filter(function (r) { return !r.is_archived; });
+      if (!open.length) return [];
+      const user = getCurrentUser();
+      const now = nowIso();
+      const closed = [];
+      for (const row of open) {
+        const local = state.exceptions.find(function (x) { return sameId(x.id, row.id); });
+        if (local && !canArchiveRow("exception", local)) {
+          throw new Error("سطر الاستثناء محتاج صلاحية أرشفة (archive.add) عشان يتقفل");
+        }
+        const reason = (reasonText || "أُغلق مع تسجيل التحويل مستلم صحيح") + " — " + nowFormatted();
+        await dbUpdate("transfer_exceptions", row.id, {
+          is_archived: true,
+          archive_reason: reason,
+          updated_by: user.id || null,
+          updated_at: now
+        });
+        if (local) {
+          local.archived = true;
+          local.archiveReason = reason;
+          local.archivedByName = user.fullName;
+          local.archivedAtText = nowFormatted();
+        }
+        closed.push(row.id);
+      }
+      return closed;
+    }
+
     window.receiveRelationCase = function (id) {
       const rel = state.relationsCases.find((r) => sameId(r.id, id));
       if (!rel) { showToast("مش لاقي حالة العلاقات دي في الصفحة. حدّث الصفحة وجرّب تاني"); return; }
@@ -4850,6 +5376,59 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     function canChangeDispatchBranch() {
       return isActiveAdmin() || hasPerm("dispatch.change_branch");
+    }
+
+    let exceptionsCompletedShown = false;
+    let relationsReceivedShown = false;
+
+    function renderExceptionsCompleted() {
+      const panel = document.getElementById("exceptionsCompletedPanel");
+      if (!panel) return;
+      panel.style.display = exceptionsCompletedShown ? "" : "none";
+      if (!exceptionsCompletedShown) return;
+      const body = document.getElementById("exceptionsCompletedBody");
+      const rows = scopeRows(state.exceptions || [], "approvedBy").filter(function (x) {
+        if (x.archived) return false;
+        const linked = state.transfers.find(function (t) {
+          return (x.transferId && sameId(t.id, x.transferId)) || (x.barcode && t.barcode === x.barcode);
+        });
+        return Boolean(linked) && linked.status === "delivered_to_sorting";
+      });
+      body.innerHTML = rows.length ? rows.map(function (x) {
+        const linked = state.transfers.find(function (t) {
+          return (x.transferId && sameId(t.id, x.transferId)) || (x.barcode && t.barcode === x.barcode);
+        });
+        const st = STATUS_LABELS[linked.status] || { text: linked.status, cls: "b-gray" };
+        return "<tr><td>" + escapeHtml(x.approvedAtText || "-") + "</td>" +
+          "<td><strong>" + escapeHtml(x.barcode || "-") + "</strong></td>" +
+          "<td>" + escapeHtml(x.branchName || "-") + "</td>" +
+          "<td>" + escapeHtml(x.grantedBy || "-") + "</td>" +
+          "<td><span class=\"badge " + st.cls + "\">" + escapeHtml(st.text) + "</span> <span class=\"badge b-amber\">الاستثناء مكتمل</span></td>" +
+          "<td>" + escapeHtml(x.notes || "-") + "</td>" +
+          "<td><button type=\"button\" class=\"btn-warning\" style=\"padding:4px 9px;font-size:11px;\" onclick=\"archiveRecord('exception','" + escapeHtml(x.id) + "')\">أرشفة الكود</button></td></tr>";
+      }).join("") : '<tr><td colspan="7" style="text-align:center;color:var(--muted);">مفيش استثناءات مكتملة في نطاقك.</td></tr>';
+    }
+
+    function renderRelationsReceived() {
+      const panel = document.getElementById("relationsReceivedPanel");
+      if (!panel) return;
+      panel.style.display = relationsReceivedShown ? "" : "none";
+      if (!relationsReceivedShown) return;
+      const body = document.getElementById("relationsReceivedBody");
+      const rows = scopeRelations(state.relationsCases || []).filter(function (r) {
+        return !r.archived && r.status === "received_for_sorting";
+      });
+      body.innerHTML = rows.length ? rows.map(function (r) {
+        const linked = state.transfers.find(function (t) {
+          return (r.transferId && sameId(t.id, r.transferId)) || (r.barcode && t.barcode === r.barcode);
+        });
+        const st = linked ? (STATUS_LABELS[linked.status] || { text: linked.status, cls: "b-gray" }) : null;
+        return "<tr><td><strong>" + escapeHtml(r.barcode || "-") + "</strong></td>" +
+          "<td>" + escapeHtml(r.branchName || "-") + "</td>" +
+          "<td>" + escapeHtml(r.repName || "-") + "</td>" +
+          "<td><span class=\"badge b-green\">اتسلّم للفرز</span>" + (st ? " <span class=\"badge " + st.cls + "\">" + escapeHtml(st.text) + "</span>" : "") + "</td>" +
+          "<td>" + escapeHtml(r.openedAtText || "-") + "</td></tr>";
+      }).join("") : '<tr><td colspan="5" style="text-align:center;color:var(--muted);">مفيش ملفات علاقات مستلمة في نطاقك.</td></tr>';
     }
 
     function renderDispatchTable() {
@@ -5724,11 +6303,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             (a, idx) => `
               <tr>
                 <td>${escapeHtml(a.kind)}</td>
-                <td><strong>${escapeHtml(a.ref)}</strong></td>
+                <td><strong>${escapeHtml(a.ref)}</strong>${a.withRows ? `<div style="font-size:11px;color:var(--muted);margin-top:2px;">${escapeHtml(a.withRows)}</div>` : ""}</td>
                 <td>${escapeHtml(a.reason)}</td>
                 <td>${escapeHtml(a.by)}</td>
                 <td>${escapeHtml(a.at)}</td>
-                <td><div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;"><button type="button" class="btn-accent" style="padding:4px 8px;font-size:11px;" onclick="restoreArchived(${idx})" ${canRestoreArchived(a) ? "" : "disabled"}>إخراج من الأرشيف</button><button type="button" class="btn-danger" style="padding:4px 8px;font-size:11px;" onclick="deleteArchived(${idx})">حذف</button></div></td>
+                <td>${a.orphan
+                  ? '<span style="font-size:11px;color:var(--muted);">بيتصحح بسكربت المطابقة</span>'
+                  : `<div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;"><button type="button" class="btn-accent" style="padding:4px 8px;font-size:11px;" onclick="restoreArchived(${idx})" ${canRestoreArchived(a) ? "" : "disabled"}>إخراج من الأرشيف</button><button type="button" class="btn-danger" style="padding:4px 8px;font-size:11px;" onclick="deleteArchived(${idx})">حذف</button></div>`}</td>
               </tr>
             `
           )
@@ -6190,9 +6771,15 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return canUseArchiveRow(policy, row, false);
     }
 
-    window.restoreArchived = function (idx) { restoreArchiveEntry(state.archivedItems[idx]); };
+    window.restoreArchived = function (idx) { restoreWholeCode(state.archivedItems[idx]); };
 
     function restoreArchiveEntry(entry) {
+      restoreWholeCode(entry);
+      return;
+    }
+
+    /* v63 — إخراج سطر واحد: مش مستخدمة بعد قاعدة «الكود كله»، ومحفوظة كمرجع. */
+    function restoreSingleRowLegacy(entry) {
       if (!entry) return;
       if (!canRestoreArchived(entry)) { showToast("ليست لديك صلاحية إخراج هذا السجل من الأرشيف"); return; }
       const policy = Object.values(ARCHIVE_UI_POLICY).find((rule) => rule.table === entry.table);
@@ -6203,8 +6790,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         showToast("إخراج الإنزال يحتاج ترحيل الأرشيف v46 لحفظ السبب. لم يتغيّر السجل.");
         return;
       }
-      const reason = archiveReasonInput(true);
-      if (reason === null) return;
+      const kind = Object.keys(ARCHIVE_UI_POLICY).find((key) => ARCHIVE_UI_POLICY[key].table === entry.table) || "";
+      const note = archiveNoteInput(true);
+      if (note === null) return;
+      const reason = composeArchiveReason(kind, item, note, true);
       const user = getCurrentUser();
       const now = nowIso();
       // أعمدة الإخراج على transfer_errors وbranch_dispatches يضيفها سكربت v45 قبل استخدام الواجهة.
@@ -6221,13 +6810,52 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           item.unarchiveReason = reason;
           item.unarchivedAt = now;
           item.unarchivedByName = user.fullName;
-          addAuditLog("الأرشيف", "إخراج سجل من الأرشيف - السبب: " + reason, entry.ref, "-");
+          /* v69 — اتشال سطر المراجعة: أعمدة الإخراج على الصف + حدث UNARCHIVED
+             اللي بيكتبه تريجر الجدول نفسه. */
           state.archivedItems = buildArchiveList();
           saveState(); renderAll(); showToast("تم إخراج السجل من الأرشيف");
         } catch (error) { showWriteIssue(screen, writeIssueText("إخراج السجل من الأرشيف",error)); }
         finally { archiveWritesPending.delete(pendingKey); }
       });
     };
+
+    /* v66 — حذف كود مؤرشف بقى حذف الكود كله في كتابة واحدة مؤكدة: التحويل وسطوره
+       (أخطاء، علاقات، استثناءات، إنزال) وحركات تاريخه. قبل كده كان بيشيل صف التحويل
+       لوحده ويسيب باقي السطور معلقة على تحويل مش موجود. */
+    const CODE_CHILD_DELETES = [
+      ["transfer_errors", "acc_n"],
+      ["relations_cases", "barcode_full"],
+      ["transfer_exceptions", "barcode_full"],
+      ["branch_dispatches", "barcode_full"],
+      ["transfer_lifecycle_events", "barcode_full"]
+    ];
+
+    function deleteArchivedCode(entry, reason) {
+      const code = String(entry.ref || "");
+      const transferId = entry.rawId;
+      if (!code || transferId == null) { showToast("الكود غير معروف — مفيش حذف"); return; }
+      showWriteIssue("admin","");
+      enqueueWrite("حذف الكود من الأرشيف " + code, async () => {
+        try {
+          for (const pair of CODE_CHILD_DELETES) {
+            await dbDeleteWhere(pair[0], pair[1], [code]);
+          }
+          await dbDeleteIds("transfers", [transferId]);
+        } catch (error) {
+          showToast("فشل حذف الكود — لسه في الأرشيف. " + pgErrorText(error));
+          throw error;
+        }
+        state.transfers = state.transfers.filter(x => !sameId(x.id, transferId));
+        state.errors = state.errors.filter(x => String(x.accN || "") !== code);
+        state.relationsCases = state.relationsCases.filter(x => String(x.barcode || "") !== code);
+        state.exceptions = state.exceptions.filter(x => String(x.barcode || "") !== code);
+        state.dispatches = state.dispatches.filter(x => String(x.barcode || "") !== code);
+        state.lifecycle = state.lifecycle.filter(x => String(x.barcode || "") !== code);
+        addAuditLog("الأرشيف","حذف الكود من الأرشيف - السبب: "+reason,code,"-");
+        state.archivedItems = buildArchiveList();
+        saveState(); renderAll(); showToast("تم حذف الكود وسطوره من الأرشيف");
+      });
+    }
 
     window.deleteArchived = function (idx) {
       if (!hasPerm("archive.delete") && !isActiveAdmin()) { showToast("الحذف من الأرشيف متاح لمدير النظام أو صاحب الصلاحية فقط"); return; }
@@ -6236,13 +6864,15 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if(reason===null)return;
       if(!reason.trim()){showToast("يجب كتابة سبب الحذف");return;}
       if(prompt(`اكتب كلمة حذف لتأكيد حذف ${entry.ref}:`)!=="حذف"){showToast("لم يتم تأكيد الحذف");return;}
-      if(entry.table==="transfers") state.transfers=state.transfers.filter(x=>x.id!==entry.rawId);
-      else if(entry.table==="transfer_errors") state.errors=state.errors.filter(x=>x.id!==entry.rawId);
-      else if(entry.table==="branch_dispatches") state.dispatches=state.dispatches.filter(x=>x.id!==entry.rawId);
-      enqueueWrite("حذف السجل من الأرشيف " + entry.ref, () => dbDeleteIds(entry.table, [entry.rawId]));
-      addAuditLog("الأرشيف","حذف سجل من الأرشيف - السبب: "+reason,entry.ref,"-");
-      state.archivedItems = buildArchiveList();
-      saveState(); renderAll(); showToast("تم حذف السجل من الأرشيف");
+      if (entry.table === "transfers") { deleteArchivedCode(entry, reason); return; }
+      enqueueWrite("حذف السجل من الأرشيف " + entry.ref, async () => {
+        await dbDeleteIds(entry.table, [entry.rawId]);
+        if(entry.table==="transfer_errors") state.errors=state.errors.filter(x=>x.id!==entry.rawId);
+        else if(entry.table==="branch_dispatches") state.dispatches=state.dispatches.filter(x=>x.id!==entry.rawId);
+        addAuditLog("الأرشيف","حذف سجل من الأرشيف - السبب: "+reason,entry.ref,"-");
+        state.archivedItems = buildArchiveList();
+        saveState(); renderAll(); showToast("تم حذف السجل من الأرشيف");
+      });
     };
 
     function syncBranchLookupFields(){
@@ -6282,6 +6912,92 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       }
     }
     const pendingLookupCreates = new Set();
+
+    /* ============================================================
+       v70 — مطابقة أنواع الأخطاء المكتوبة بالايد مع القائمة المرجعية.
+       الهدف: ما يتعملش نوع جديد بنفس الاسم بكتابة مختلفة (تشكيل، همزات،
+       تاء مربوطة، مسافات، حروف كبيرة/صغيرة)، وما يتضافش نوع قريب جدًا
+       من موجود من غير ما صاحبه يشوف الاسم الموجود.
+       ============================================================ */
+    function normalizeLookupText(value) {
+      return String(value || "")
+        .replace(/[\u064B-\u0652\u0670\u0640]/g, "")
+        .replace(/[أإآٱ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه")
+        .replace(/[^\p{L}\p{N}]+/gu, " ")
+        .trim().toLowerCase();
+    }
+    function lookupSimilarity(a, b) {
+      const x = normalizeLookupText(a), y = normalizeLookupText(b);
+      if (!x || !y) return 0;
+      const m = x.length, n = y.length;
+      const row = new Array(n + 1);
+      for (let j = 0; j <= n; j++) row[j] = j;
+      for (let i = 1; i <= m; i++) {
+        let prev = row[0]; row[0] = i;
+        for (let j = 1; j <= n; j++) {
+          const tmp = row[j];
+          row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (x[i - 1] === y[j - 1] ? 0 : 1));
+          prev = tmp;
+        }
+      }
+      return 1 - row[n] / Math.max(m, n);
+    }
+    function findMistakeMatch(value) {
+      const list = (state.lookups && state.lookups.mistakes) || [];
+      const raw = String(value || "").trim();
+      if (!raw) return null;
+      const exact = list.find((m) => String(m).trim() === raw);
+      if (exact) return { kind: "exact", value: exact };
+      const norm = normalizeLookupText(raw);
+      const same = list.find((m) => normalizeLookupText(m) === norm);
+      if (same) return { kind: "same", value: same };
+      let best = null, bestScore = 0;
+      list.forEach((m) => {
+        const score = lookupSimilarity(raw, m);
+        if (score > bestScore) { bestScore = score; best = m; }
+      });
+      if (best && bestScore >= 0.85 && norm.length >= 4) return { kind: "close", value: best, score: bestScore };
+      return null;
+    }
+    function setErrMistakeHint(text, tone) {
+      const el = document.getElementById("errMistakeHint");
+      if (!el) return;
+      el.textContent = text || "";
+      el.hidden = !text;
+      el.style.color = tone === "err" ? "var(--danger, #b3261e)" : "var(--muted)";
+    }
+    function updateMistakeHint() {
+      const field = document.getElementById("errMistakeSelect");
+      if (!field) return;
+      const raw = field.value.trim();
+      if (!raw) { setErrMistakeHint(""); return; }
+      const match = findMistakeMatch(raw);
+      if (match && match.kind === "exact") { setErrMistakeHint(""); return; }
+      setErrMistakeHint("يمكنك كتابة الخطأ كما تريد أو اختيار اقتراح من القائمة. لن يُضاف تلقائيًا لأنواع الأخطاء.");
+    }
+    /* نفس آلية لوحة الأدمن: نفس الجدول، نفس الصلاحية، ونفس سطر المراجعة. */
+    function addMistakeToList(value) {
+      return new Promise((resolve, reject) => {
+        const spec = lookupSpec("mistake", value);
+        if (!spec) { reject(new Error("نوع القائمة غير معروف")); return; }
+        spec.value = value;
+        const key = "mistake:" + value;
+        if (pendingLookupCreates.has(key)) { resolve(null); return; }
+        pendingLookupCreates.add(key);
+        enqueueWrite("إضافة نوع خطأ للقائمة المرجعية", async () => {
+          try {
+            const saved = await dbInsert(spec.table, spec.row);
+            publishSavedLookup(spec, saved);
+            addAuditLog("الإدارة", "إضافة عنصر للقائمة", "-", value);
+            saveState(); renderAll();
+            resolve(saved);
+          } catch (error) {
+            reject(error);
+            throw error;
+          } finally { pendingLookupCreates.delete(key); }
+        });
+      });
+    }
     async function importLookupExcel(){
       const importType=document.getElementById("lookupImportType").value;
       if(!canWriteLookup(importType)){showToast("ليس لديك صلاحية استيراد عناصر لهذه القائمة");return;}
@@ -6344,6 +7060,20 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     let cleanupSelection = [];
     let cleanupExported = false;
+    /* v66 — النسخة الاحتياطية الكاملة اللي اتحملت في الجلسة دي. الحذف ما يبدأش من غيرها.
+       العلم بيرجع فاضي مع إعادة تحميل الصفحة، فالشرط بيتحقق في كل جلسة عمل. */
+    let sessionBackupTakenAt = null;
+    function cleanupBackupNoteText() {
+      return sessionBackupTakenAt
+        ? "نسخة احتياطية كاملة اتحملت في الجلسة دي (" + formatTimestamp(sessionBackupTakenAt.toISOString()) + "). التنظيف مسموح."
+        : "مفيش نسخة احتياطية كاملة في الجلسة دي. نزّل نسخة من صفحة «النسخ الاحتياطي» قبل التنظيف — الحذف مش هيشتغل قبلها.";
+    }
+    function renderCleanupBackupNote() {
+      const el = document.getElementById("cleanupBackupNote");
+      if (!el) return;
+      el.textContent = cleanupBackupNoteText();
+      el.style.color = sessionBackupTakenAt ? "var(--muted)" : "var(--warning)";
+    }
     let selectedRestoreBackup = null;
 
     function getStateBytes() { return new Blob([JSON.stringify(state)]).size; }
@@ -6624,6 +7354,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (!requirePerm("admin.backup_download")) return;
       const payload={app:"TransferManagement",version:1,createdAt:new Date().toISOString(),state};
       downloadFileBlob(`transfer_system_full_backup_${todayCairoStr()}.json`,JSON.stringify(payload,null,2),"application/json;charset=utf-8");
+      sessionBackupTakenAt = new Date(); renderCleanupBackupNote();
       addAuditLog("النسخ الاحتياطي","تحميل نسخة احتياطية كاملة","-","-"); saveState(); showToast("تم تحميل النسخة الاحتياطية الكاملة");
     }
     async function chooseRestoreBackup(file) {
@@ -6899,6 +7630,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       cleanupSelection=state.transfers.filter(t=>{const d=toCairoDateStr(t.createdAt);return d>=from&&d<=to&&(!status||t.status===status);}); cleanupExported=false;
       const ids=new Set(cleanupSelection.map(t=>t.barcode)); const movements=state.lifecycle.filter(e=>ids.has(e.barcode)).length;
       document.getElementById("cleanupPreview").innerHTML=`تم العثور على <strong>${cleanupSelection.length}</strong> كود، مرتبطة بـ <strong>${movements}</strong> حركة. يجب تحميل الكشف قبل الحذف.`;
+      renderCleanupBackupNote();
     }
     function exportCleanupBackup() {
       if (!requirePerm("admin.cleanup_preview")) return;
@@ -6911,20 +7643,44 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     function deleteCleanupData() {
       if (!requirePerm("admin.cleanup", "ليس لديك صلاحية حذف البيانات")) return;
       if(!cleanupSelection.length){showToast("لا توجد بيانات محددة");return;} if(!cleanupExported){showToast("يجب تحميل كشف البيانات قبل الحذف");return;}
+      /* v66 — التنظيف بيمسح أكواد وحركات، فما يبدأش غير بعد نسخة احتياطية كاملة في الجلسة دي.
+         الحذف اللي بيتمسح معاه تاريخ الفترة لازم يبقى له أصل يرجع له. */
+      if(!sessionBackupTakenAt){
+        const note="مفيش نسخة احتياطية كاملة في الجلسة دي. نزّل نسخة من صفحة «النسخ الاحتياطي» الأول، وبعدها ارجع للتنظيف. مفيش أي حاجة اتشغلت.";
+        const box=document.getElementById("cleanupPreview"); if(box) box.textContent=note;
+        renderCleanupBackupNote(); showToast(note); return;
+      }
       const reason=prompt("اكتب سبب تنظيف البيانات:"); if(reason===null)return; if(!reason.trim()){showToast("يجب كتابة سبب التنظيف");return;}
       if(prompt(`اكتب كلمة حذف لتأكيد حذف ${cleanupSelection.length} كود:`)!=="حذف"){showToast("لم يتم تأكيد الحذف");return;}
       const ids=new Set(cleanupSelection.map(t=>t.id)),codes=new Set(cleanupSelection.map(t=>t.barcode));
-      const idList=[...ids], codeList=[...codes];
-      state.transfers=state.transfers.filter(t=>!ids.has(t.id)); state.lifecycle=state.lifecycle.filter(x=>!codes.has(x.barcode)); state.dispatches=state.dispatches.filter(x=>!codes.has(x.barcode)); state.exceptions=state.exceptions.filter(x=>!codes.has(x.barcode)); state.relationsCases=state.relationsCases.filter(x=>!codes.has(x.barcode));
+      const idList=[...ids], codeList=[...codes], removedCount=cleanupSelection.length;
+      showWriteIssue("admin","");
+      /* v66 — مفيش شاشة ولا سطر مراجعة قبل تأكيد القاعدة. لو أي خطوة اترفضت،
+         الأكواد تفضل زي ما هي على الشاشة والسبب يظهر في مكانه. */
       enqueueWrite(`تنظيف ${idList.length} كود من قاعدة البيانات`, async () => {
-        await dbUpdateWhere("transfer_errors","transfer_id",idList,{transfer_id:null});
-        await dbDeleteWhere("transfer_lifecycle_events","barcode_full",codeList);
-        await dbDeleteWhere("branch_dispatches","barcode_full",codeList);
-        await dbDeleteWhere("transfer_exceptions","barcode_full",codeList);
-        await dbDeleteWhere("relations_cases","barcode_full",codeList);
-        await dbDeleteIds("transfers",idList);
+        try {
+          await dbUpdateWhere("transfer_errors","transfer_id",idList,{transfer_id:null});
+          await dbDeleteWhere("transfer_lifecycle_events","barcode_full",codeList);
+          await dbDeleteWhere("branch_dispatches","barcode_full",codeList);
+          await dbDeleteWhere("transfer_exceptions","barcode_full",codeList);
+          await dbDeleteWhere("relations_cases","barcode_full",codeList);
+          await dbDeleteIds("transfers",idList);
+        } catch (error) {
+          const box=document.getElementById("cleanupPreview");
+          if(box) box.textContent="فشل التنظيف — مفيش أي كود اتشال. " + pgErrorText(error);
+          throw error;
+        }
+        state.transfers=state.transfers.filter(t=>!ids.has(t.id));
+        state.lifecycle=state.lifecycle.filter(x=>!codes.has(x.barcode));
+        state.dispatches=state.dispatches.filter(x=>!codes.has(x.barcode));
+        state.exceptions=state.exceptions.filter(x=>!codes.has(x.barcode));
+        state.relationsCases=state.relationsCases.filter(x=>!codes.has(x.barcode));
+        addAuditLog("تنظيف البيانات",`حذف ${removedCount} كود - السبب: ${reason}`,"-","-");
+        cleanupSelection=[];cleanupExported=false;saveState();renderAll();loadStorageStats();
+        const box=document.getElementById("cleanupPreview");
+        if(box) box.textContent="اكتملت عملية التنظيف بنجاح.";
+        showToast("تم حذف البيانات المحددة");
       });
-      addAuditLog("تنظيف البيانات",`حذف ${cleanupSelection.length} كود - السبب: ${reason}`,"-","-"); cleanupSelection=[];cleanupExported=false;saveState();renderAll();loadStorageStats();document.getElementById("cleanupPreview").textContent="اكتملت عملية التنظيف بنجاح.";showToast("تم حذف البيانات المحددة");
     }
 
     function bindEvents() {
@@ -7002,6 +7758,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         if (bad) { receiptIssues({barcodeInput:bad}); return; }
         document.getElementById("panelException").classList.remove("open");
         document.getElementById("panelRelations").classList.add("open");
+        receiptIssue("relRepSelect", state.lookups.relationsReps.length ? "" :
+          "لا يوجد مسؤول علاقات مسجل. أضف مسؤولاً من لوحة الأدمن قبل تعليق التحويل.");
       });
 
       document.getElementById("btnCancelRelationsPanel").addEventListener("click", () => {
@@ -7053,7 +7811,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       document.getElementById("btnCloseCodeTimeline").addEventListener("click", () => window.closeCodeTimeline());
       document.getElementById("searchRelationsInput").addEventListener("input", renderRelationsTable);
 
-      document.getElementById("btnAddErrorRow").addEventListener("click", () => {
+      document.getElementById("btnAddErrorRow").addEventListener("click", async () => {
         if (!requirePerm("errors.add", "ليس لديك صلاحية تسجيل الأخطاء")) {
           return;
         }
@@ -7065,13 +7823,21 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         const accN = document.getElementById("errAccN").value.trim();
         const patientName = document.getElementById("errPatientName").value.trim();
         const contract = document.getElementById("errContract").value.trim();
-        const mistake = document.getElementById("errMistakeSelect").value;
+        const mistakeTyped = document.getElementById("errMistakeSelect").value.trim();
         const notes = document.getElementById("errNotes").value.trim();
 
         if (!accN || !patientName || !contract) {
           showToast("أكمل حقول Acc.N و Patient Name و Contract");
           return;
         }
+        if (!mistakeTyped) {
+          showToast("اكتب أو اختر نوع الخطأ");
+          document.getElementById("errMistakeSelect").focus();
+          return;
+        }
+        // The error description can be typed freely; suggestions are optional.
+        // Do not add user-entered descriptions to the global error catalog.
+        const mistake = mistakeTyped;
 
         const user = getCurrentUser();
         const now = nowIso();
@@ -7102,6 +7868,22 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         showWriteIssue("errors", "");
         enqueueWrite("حفظ سجل الخطأ " + accN, async () => {
           try {
+          if(pendingErrorDraft && pendingErrorDraft.code===accN && !linkedTransfer){
+            const d=pendingErrorDraft;
+            if(d.actorId!==user.id||!hasPerm('transfer.receive'))throw new Error('صلاحية الاستلام مطلوبة');
+            if(String(d.parsed.branchCode)!==String(bCode))throw new Error('فرع الخطأ لا يطابق فرع التحويل');
+            const res=await sb.rpc('alfa_receive_pending_error',{
+              p_barcode:accN,p_method:d.method,p_branch:Number(d.parsed.branchCode),
+              p_branch_name:d.parsed.rawBranchName,p_year:Number(d.parsed.year),
+              p_month:Number(d.parsed.month),p_seq:String(d.parsed.seq),
+              p_patient:patientName,p_contract:contract,p_mistake:mistake,p_required:notes
+            });
+            if(res.error)throw res.error;
+            pendingErrorDraft=null;
+            await loadEverything();
+            ['errAccN','errPatientName','errContract','errMistakeSelect','errNotes'].forEach(id=>document.getElementById(id).value='');
+            renderAll();showToast('تم تسجيل الاستلام والخطأ معًا');return;
+          }
           const saved = await dbInsert("transfer_errors", {
           id: errorRecord.id,
           transfer_id: errorRecord.transferId,
@@ -7136,6 +7918,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         document.getElementById("errPatientName").value = "";
         document.getElementById("errContract").value = "";
         document.getElementById("errNotes").value = "";
+        document.getElementById("errMistakeSelect").value = "";
+        setErrMistakeHint("");
 
         saveState();
         renderAll();
@@ -7145,6 +7929,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         });
       });
 
+      document.getElementById("errMistakeSelect").addEventListener("input", updateMistakeHint);
       document.getElementById("filterErrorBranch").addEventListener("change", renderErrorsTable);
       document.getElementById("btnPrintBranchErrors").addEventListener("click", () => {
         if (requirePerm("errors.export_sheet", "ليس لديك صلاحية طباعة شيت الأخطاء")) printSelectedBranchErrors();
@@ -7683,8 +8468,28 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (!body) return;
       const input = document.getElementById("exceptionsSearchInput");
       const q = String(input ? input.value : "").trim().toLowerCase();
-      const rows = scopeRows(state.exceptions || [], "approvedBy")
-        .filter((x) => !x.archived)
+      /* v64 — الجدول بيعرض المفتوح بس: سطر تحويله اتسجل مستلم صحيح بقى «مكتمل»،
+         ومكانه لوحة «إظهار المكتمل» تحت. مفيش سطر مكتمل بيعدّي كأنه شغل مفتوح. */
+      const allRows = scopeRows(state.exceptions || [], "approvedBy").filter((x) => !x.archived);
+      const linkedOf = function (x) {
+        return state.transfers.find(function (t) {
+          return (x.transferId && sameId(t.id, x.transferId)) || (x.barcode && t.barcode === x.barcode);
+        }) || null;
+      };
+      const completedRows = allRows.filter(function (x) {
+        const linked = linkedOf(x);
+        return Boolean(linked) && linked.status === "delivered_to_sorting";
+      });
+      const openRows = allRows.filter(function (x) {
+        const linked = linkedOf(x);
+        return !(Boolean(linked) && linked.status === "delivered_to_sorting");
+      });
+      const completedBtn = document.getElementById("btnExceptionsCompleted");
+      if (completedBtn) {
+        completedBtn.textContent = "إظهار المكتمل (" + completedRows.length + ")";
+        completedBtn.setAttribute("aria-expanded", String(exceptionsCompletedShown));
+      }
+      const rows = openRows
         .filter((x) => {
           if (!q) return true;
           return [x.barcode, x.branchName, x.grantedBy, x.internalResp, x.notes, x.approvedByName]
@@ -7692,8 +8497,22 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         });
       const countEl = document.getElementById("exceptionsCount");
       if (countEl) countEl.textContent = rows.length;
+      renderExceptionsCompleted();
       body.innerHTML = rows.length
-        ? rows.map((x) => `<tr>
+        ? rows.map((x) => {
+            /* v61 — السجل ما يصدّقش سطره لوحده: بيعرض حالة التحويل الحقيقية،
+               والاستثناء اللي تحويله اتقفل بيتقفل بزرار أرشفة صريح (كتابة حقيقية بسبب). */
+            const linked = linkedOf(x);
+            const st = linked ? (STATUS_LABELS[linked.status] || { text: linked.status, cls: "b-gray" }) : null;
+            const settled = Boolean(linked) && linked.status === "delivered_to_sorting";
+            const statusCell = st
+              ? `<span class="badge ${st.cls}">${escapeHtml(st.text)}</span>` + (settled ? ` <span class="badge b-amber">الاستثناء مكتمل</span>` : "")
+              : '<span style="font-size:11px;color:var(--muted);">التحويل غير موجود في الصفحة</span>';
+            const canClose = settled && canArchiveRow("exception", x);
+            const actionCell = settled
+              ? `<button type="button" class="btn-warning" style="padding:4px 9px;font-size:11px;" ${canClose ? "" : "disabled"} title="${canClose ? "أرشفة الكود كله مع بياناته" : "الأرشفة متاحة لسجلاتك أو حسب صلاحية الأرشفة"}" onclick="archiveRecord('exception','${escapeHtml(x.id)}')">أرشفة الكود</button>`
+              : '<span style="font-size:11px;color:var(--muted);">مفتوح</span>';
+            return `<tr>
             <td>${escapeHtml(x.approvedAtText || x.createdAt || "-")}</td>
             <td>${escapeHtml(x.barcode || "-")}</td>
             <td>${escapeHtml(x.branchName || "-")}</td>
@@ -7701,8 +8520,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             <td>${escapeHtml(x.internalResp || "-")}</td>
             <td>${escapeHtml(x.notes || "-")}</td>
             <td>${escapeHtml(x.approvedByName || "-")}</td>
-          </tr>`).join("")
-        : `<tr><td colspan="7" style="text-align:center;color:var(--muted);">لا توجد استثناءات مسجلة</td></tr>`;
+            <td>${statusCell}</td>
+            <td>${actionCell}</td>
+          </tr>`;
+          }).join("")
+        : `<tr><td colspan="9" style="text-align:center;color:var(--muted);">لا توجد استثناءات مسجلة</td></tr>`;
     }
 
     function renderAll() {
@@ -7719,6 +8541,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       renderReports();
       renderAdminPanels();
       renderOperationalArchives();
+      bindOpenListSwitches();
+      renderRelationsReceived();
     }
 
     /* v42 — أي خطأ برمجي أو وعد مرفوض مكنش متمسك بيظهر برسالة عربي بدل ما الزرار "مبيعملش حاجة".
