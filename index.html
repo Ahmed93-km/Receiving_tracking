@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v79-report-details-company" />
+    <meta name="alfa-ui-build" content="v81-intake-keyboard-flow" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -138,6 +138,20 @@
     .btn-info { background: var(--info); color: #fff; }
     .btn-light { background: #e2e8f0; color: #0f172a; }
     .btn-outline { background: transparent; border: 1px solid currentColor; color: inherit; }
+
+    /* v81 — علامة واضحة لمكان التركيز في شاشة الاستلام: المستخدم لازم يشوف
+       الأزرار اللي اتنقل لها المؤشر قبل ما يدوس إنتر. */
+    #screen-receiving .action-bar button:focus {
+      outline: 3px solid var(--primary, #0f4c81);
+      outline-offset: 3px;
+      transition: none;
+    }
+    #barcodeInput:focus, #receiptNotes:focus {
+      outline: 2px solid var(--primary, #0f4c81);
+      outline-offset: 1px;
+      border-color: var(--primary, #0f4c81);
+      transition: none;
+    }
 
     .layout {
       display: grid;
@@ -619,6 +633,8 @@
     .receipt-existing[hidden] { display: none; }
     .receipt-field-issue { display:block; color:var(--danger); font-size:12px; font-weight:700; overflow-wrap:anywhere; }
     .receipt-field-issue[hidden] { display:none; }
+    .lookup-typed-hint { display:block; color:var(--muted); font-size:12px; margin-top:4px; overflow-wrap:anywhere; }
+    .lookup-typed-hint[hidden] { display:none; }
     [aria-invalid="true"] { border-color:var(--danger); }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
@@ -741,6 +757,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             </div>
           </div>
 
+          <div class="field" style="margin-top:10px;">
+            <label for="receiptNotes">ملاحظات على الاستلام (اختياري)</label>
+            <input type="text" id="receiptNotes" maxlength="200" placeholder="أي ملاحظة تخص الكود ده — هتظهر في سجل التحويلات وفي تاريخ الكود..." />
+          </div>
+
           <p id="receiptExistingNotice" class="receipt-existing" role="status" aria-live="polite" hidden></p>
 
           <div id="receiptHoldBox" class="receipt-hold" role="status" aria-live="polite" hidden>
@@ -769,7 +790,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             <div class="grid-2">
               <div class="field">
                 <label for="relRepSelect">اسم مسؤول العلاقات العامة</label>
-                <select id="relRepSelect" aria-describedby="relRepSelectIssue"></select><small id="relRepSelectIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
+                <input type="text" id="relRepSelect" list="relationsRepsDatalist" autocomplete="off" placeholder="اكتب اسم مسؤول العلاقات أو اختر من الاقتراحات" aria-describedby="relRepSelectHint relRepSelectIssue" />
+                <small id="relRepSelectHint" class="lookup-typed-hint" aria-live="polite" hidden></small>
+                <small id="relRepSelectIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
               </div>
               <div class="field">
                 <label for="relNotesInput">شروط / ملاحظات الإضافة</label>
@@ -871,6 +894,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           </div>
           <datalist id="contractsDatalist"></datalist>
           <datalist id="mistakesDatalist"></datalist>
+          <datalist id="relationsRepsDatalist"></datalist>
           <datalist id="editMistakesDatalist"></datalist>
           <button type="button" id="btnAddErrorRow" class="btn-danger">إضافة للسجل وشيت الأخطاء</button>
         </div>
@@ -1584,7 +1608,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       <div id="modalRelationsFields" class="sub-panel">
         <div class="field">
           <label for="modalRelRep">مسؤول العلاقات العامة</label>
-          <select id="modalRelRep" aria-describedby="modalRelRepIssue"></select><small id="modalRelRepIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
+          <input type="text" id="modalRelRep" list="relationsRepsDatalist" autocomplete="off" aria-describedby="modalRelRepHint modalRelRepIssue" /><small id="modalRelRepHint" class="lookup-typed-hint" aria-live="polite" hidden></small><small id="modalRelRepIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
         </div>
         <div class="field">
           <label for="modalRelNotes">شروط / ملاحظات معلق العلاقات</label>
@@ -2418,6 +2442,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       hideBoot();
       if (!eventsBound) { bindEvents(); eventsBound = true; }
       renderAll();
+      if (activeScreen === "receiving") focusBarcodeField(true);
       if (loadErrors.length) showLoadErrors();
       if (branchesFallbackUsed) showToast("جدول الفروع في قاعدة البيانات فارغ — يتم استخدام قائمة الفروع المضمنة مؤقتًا");
       if (lookupsFallbackUsed.length) {
@@ -2653,6 +2678,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           cancelledByName: nameOf(r.cancelled_by),
           relationsRepName: r.relations_rep_name || "",
           relationsNotes: r.relations_notes || "",
+          receiptNotes: r.receipt_notes || "",
           exceptionGrantedBy: r.exception_granted_by || "",
           exceptionNotes: r.exception_notes || ""
         }, r);
@@ -3267,6 +3293,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         btn.addEventListener("click", () => {
           activeScreen = btn.dataset.nav;
           renderAll();
+          if (activeScreen === "receiving") focusBarcodeField(true);
         });
       });
 
@@ -3304,13 +3331,19 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         (b) => `<option value="${formatBranch3(b.code)} - ${escapeHtml(b.name)}">`
       ).join("");
 
-      const repOptions = state.lookups.relationsReps
-        .map((r) => `<option value="${escapeHtml(r)}">${escapeHtml(r)}</option>`)
+      /* v82 — اسم مسؤول العلاقات بقى كتابة أو اختيار: القائمة المرجعية بتغذّي
+         الاقتراحات تحت الخانة، والاسم الجديد بيتسجل زي ما هو من غير ما يتضاف
+         للقائمة المرجعية لوحده. */
+      document.getElementById("relationsRepsDatalist").innerHTML = state.lookups.relationsReps
+        .map((r) => `<option value="${escapeHtml(r)}"></option>`)
         .join("");
-      const repOptionsOrHint = repOptions ||
-        '<option value="" disabled selected>لا يوجد مسؤولون مسجلون — أضفهم من لوحة الأدمن</option>';
-      document.getElementById("relRepSelect").innerHTML = repOptionsOrHint;
-      document.getElementById("modalRelRep").innerHTML = repOptionsOrHint;
+      const repPlaceholder = state.lookups.relationsReps.length
+        ? "اكتب اسم مسؤول العلاقات أو اختر من الاقتراحات"
+        : "لا يوجد مسؤولون مسجلون — اكتب الاسم وهيتسجل زي ما هو";
+      ["relRepSelect", "modalRelRep"].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) el.placeholder = repPlaceholder;
+      });
 
       /* v70 — خانة نوع الخطأ بقت اختيار أو كتابة: القائمة المرجعية بتغذّي الاقتراحات،
          واللي مش موجود بيتضاف لنفس القائمة عند الحفظ لو الحساب معاه صلاحيتها. */
@@ -3661,7 +3694,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         if (!values.exceptionNotes) fields[n] = "اكتب ملاحظات الاستثناء.";
         return Object.keys(fields).length ? fields : make(n,"راجع اسم مانح الاستثناء والملاحظات؛ قاعدة البيانات لم تقبل البيانات.");
       }
-      if (msg.includes("يجب إدخال اسم مسؤول العلاقات العامة")) return make(modal ? "modalRelRep" : "relRepSelect","اختر مسؤول العلاقات العامة.");
+      if (msg.includes("يجب إدخال اسم مسؤول العلاقات العامة")) return make(modal ? "modalRelRep" : "relRepSelect","اكتب أو اختر مسؤول العلاقات العامة.");
       if (msg.includes("يجب كتابة سبب الإلغاء")) return make("modalCancelReason","اكتب سبب الإلغاء.");
       if (msg.includes("transfers_code_year_check") || msg.includes("transfers_code_month_check")) return make(target,"سنة أو شهر الكود مش مقبول في قاعدة البيانات. راجع السنة والشهر الظاهرين قبل الحفظ.");
       if (error?.code === "23505") return make(target,"السجل موجود بالفعل. راجع سجل الاستلام.");
@@ -3676,6 +3709,55 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const res=await sb.rpc('alfa_resolve_pending_error',{p_transfer_id:Number(realIdOf(id))});
       if(res.error)throw res.error;
       await loadEverything();renderAll();
+    }
+    /* ============================================================
+       v81 — تدفق الكيبورد في شاشة الاستلام:
+       المؤشر بيرجع لخانة الباركود في الأوقات اللي المفروض يكون فيها فيها،
+       وأول ما الكود يتقرأ بينط على أزرار الحالة من غير ما يختار حاجة.
+       مفيش سحب للتركيز من أي خانة المستخدم بيكتب فيها.
+       ============================================================ */
+    const SCANNER_ENTER_WINDOW_MS = 400;
+    const BARCODE_JUMP_DELAY_MS = 250;
+    let lastBarcodeInputAt = 0;
+    let barcodeJumpTimer = null;
+
+    function focusBarcodeField(force) {
+      if (activeScreen !== "receiving") return;
+      const field = document.getElementById("barcodeInput");
+      if (!field || field.disabled) return;
+      const el = document.activeElement;
+      const tag = (el && el.tagName) || "";
+      const typing = tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA";
+      if (!force && typing && el !== field) return;
+      try { field.focus({ preventScroll: true }); } catch (_) { field.focus(); }
+    }
+
+    function jumpToReceiptActions() {
+      if (activeScreen !== "receiving") return;
+      const btn = document.getElementById("btnValidSorting");
+      if (!btn || btn.disabled) return;
+      try { btn.focus({ preventScroll: true }); } catch (_) { btn.focus(); }
+    }
+
+    function scheduleReceiptActionJump() {
+      if (barcodeJumpTimer) clearTimeout(barcodeJumpTimer);
+      barcodeJumpTimer = setTimeout(function () {
+        barcodeJumpTimer = null;
+        if (activeScreen !== "receiving") return;
+        const field = document.getElementById("barcodeInput");
+        if (!field || document.activeElement !== field) return;
+        if (!parseCode(field.value).valid) return;
+        jumpToReceiptActions();
+      }, BARCODE_JUMP_DELAY_MS);
+    }
+
+    /* v80 — لو القاعدة ما فيهاش عمود receipt_notes، بنتعلم مرة واحدة وبنبطل
+       نبعته، والاستلام بيكمل عادي. */
+    let receiptNotesUnsupported = false;
+    function isMissingReceiptNotesColumn(error) {
+      const code = String((error && error.code) || "");
+      const msg = String((error && error.message) || "");
+      return (code === "PGRST204" || code === "42703") && /receipt_notes/.test(msg);
     }
     const receivingInProgress = new Set();
     const receivingNeedsConfirmation = new Map();
@@ -3708,7 +3790,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         if (!extra.exceptionGrantedBy) issues.excGrantedBy = "اكتب اسم مانح الاستثناء.";
         if (!extra.exceptionNotes) issues.excNotes = "اكتب ملاحظات الاستثناء.";
       }
-      if (status === "pending_relations" && !extra.relationsRep) issues.relRepSelect = "اختر مسؤول العلاقات العامة.";
+      if (status === "pending_relations" && !extra.relationsRep) issues.relRepSelect = "اكتب أو اختر مسؤول العلاقات العامة.";
       if (!receiptIssues(issues)) return null;
 
       if (!STATUS_LABELS[status]) {
@@ -3760,16 +3842,22 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const parsed = parseCode(code);
       const user = getCurrentUser();
       const method = document.getElementById("entryMethodSelect").value;
+      /* v80 — ملاحظة الاستلام: بتتقرا مرة واحدة قبل أي كتابة، وبتتخزن في
+         transfers.receipt_notes (لو العمود موجود) وفي حدث الاستلام كمان. */
+      const receiptNotes = String((document.getElementById("receiptNotes") || {}).value || "").trim().slice(0, 200);
 
       if (status === "pending_error") {
         pendingErrorDraft = {code, parsed, method, actorId:user.id};
         prefillErrorForm(code);
         activeScreen = "errors";
         document.getElementById("barcodeInput").value = "";
+        if (receiptNotes) document.getElementById("receiptNotes").value = "";
         updateParsedPreview();
         saveState();
         renderAll();
-        showToast("تم نقل الكود إلى قائمة الأخطاء لإكمال البيانات");
+        showToast(receiptNotes
+          ? "تم نقل الكود إلى قائمة الأخطاء — الملاحظة مش بتتحفظ في المسار ده، اكتبها في خانة المطلوب / ملاحظات هناك"
+          : "تم نقل الكود إلى قائمة الأخطاء لإكمال البيانات");
         return null;
       }
 
@@ -3788,7 +3876,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         receivedByName: user.fullName,
         createdAt: now,
         createdAtText: nowFormatted(),
-        archived: false
+        archived: false,
+        receiptNotes: receiptNotes || ""
       };
 
       const transferRow = {
@@ -3819,6 +3908,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         transferRow.exception_granted_by = extra.exceptionGrantedBy.trim();
         transferRow.exception_notes = extra.exceptionNotes.trim();
       }
+      /* v80 — العمود receipt_notes مش موجود في النسخ القديمة من القاعدة.
+         بنبعته بس لو فيه ملاحظة، ولو القاعدة رفضته بنعيد الحفظ من غيره
+         ونقول للمستخدم بصراحة إن الملاحظة مش هتتحفظ. الاستلام نفسه ما يفشلش. */
+      if (receiptNotes && !receiptNotesUnsupported) transferRow.receipt_notes = receiptNotes;
 
       receivingInProgress.add(code);
       showToast("جارٍ حفظ التحويل " + code + "…");
@@ -3830,7 +3923,17 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         try {
           let id;
           try {
-            const saved = await dbInsert("transfers", transferRow);
+            let saved;
+            try {
+              saved = await dbInsert("transfers", transferRow);
+            } catch (notesError) {
+              if (transferRow.receipt_notes && isMissingReceiptNotesColumn(notesError)) {
+                receiptNotesUnsupported = true;
+                delete transferRow.receipt_notes;
+                showWriteIssue("receiving", "التحويل هيتسجل عادي، لكن الملاحظة مش هتتحفظ لأن عمود receipt_notes مش موجود في قاعدة البيانات. شغّل ملف إضافة العمود لو محتاج الملاحظة.");
+                saved = await dbInsert("transfers", transferRow);
+              } else throw notesError;
+            }
             id = isPositiveDbInteger(saved?.id) ? saved.id : await confirmedLifecycleTransferId(transfer, code);
           } catch (saveError) {
             if (saveError && saveError.code === "23505") {
@@ -3872,7 +3975,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             }
           }
           saveConfirmedReceiptDetails(status, transfer, transferRow, extra, user, method);
+          const notesField = document.getElementById("receiptNotes");
+          if (notesField && notesField.value.trim() === receiptNotes) notesField.value = "";
           saveState(); renderAll();
+          focusBarcodeField(true);
         } finally { receivingInProgress.delete(code); updateReceiptProgress(); }
       });
       return null;
@@ -3880,8 +3986,12 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     function saveConfirmedReceiptDetails(status, transfer, transferRow, extra, user, method) {
       const code = transfer.barcode;
+      /* v80 — الملاحظة بتتكتب في حدث الاستلام كمان، فبتظهر في تاريخ الكود
+         حتى لو عمود القاعدة لسه ما اتضافش. */
+      const receiptNote = (transfer && transfer.receiptNotes) || "";
+      const noteText = receiptNote ? " | ملاحظة: " + receiptNote : "";
       if (status === "delivered_to_sorting") {
-        addLifecycleEvent(code, "RECEIVED_VALID", "استلام تحويل صحيح وتسليمه للفرز", `طريقة الإدخال: ${method}`, transfer.branchName);
+        addLifecycleEvent(code, "RECEIVED_VALID", "استلام تحويل صحيح وتسليمه للفرز", `طريقة الإدخال: ${method}${noteText}`, transfer.branchName);
         addAuditLog("الاستلام", "استلام تحويل وتسليمه للفرز", code, transfer.branchName);
         showToast("تم اعتماد الحالة وإضافة الكود للسجل");
       } else if (status === "pending_relations") {
@@ -3904,7 +4014,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         };
         enqueueWrite("حفظ معلق العلاقات " + code, async () => {
           let saved;
-          try { saved = await dbInsert("relations_cases", {
+          try { saved = await insertRelationsCaseWithRep({
           id: relCase.id,
           transfer_id: transfer.id,
           barcode_full: code,
@@ -3931,7 +4041,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           code,
           "RECEIVED_PENDING_RELATIONS",
           "تعليق التحويل للعلاقات العامة",
-          `المسؤول: ${extra.relationsRep}${extra.relationsNotes ? " | شروط/ملاحظات: " + extra.relationsNotes : ""}`,
+          `المسؤول: ${extra.relationsRep}${extra.relationsNotes ? " | شروط/ملاحظات: " + extra.relationsNotes : ""}${noteText}`,
           transfer.branchName
         );
         addAuditLog("الاستلام", "تعليق تحويل للعلاقات العامة", code, transfer.branchName);
@@ -3984,7 +4094,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           code,
           "RECEIVED_EXCEPTION",
           "قبول التحويل كاستثناء وتسليمه للفرز",
-          `مانح الاستثناء: ${extra.exceptionGrantedBy} | مسؤول الشركة: ${extra.exceptionInternalResp}${extra.exceptionNotes ? " | شروط: " + extra.exceptionNotes : ""}`,
+          `مانح الاستثناء: ${extra.exceptionGrantedBy} | مسؤول الشركة: ${extra.exceptionInternalResp}${extra.exceptionNotes ? " | شروط: " + extra.exceptionNotes : ""}${noteText}`,
           transfer.branchName
         );
         addAuditLog("الاستلام", "قبول تحويل كاستثناء", code, transfer.branchName);
@@ -4022,6 +4132,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       document.getElementById("modalBarcodeLabel").textContent = item.barcode;
       document.getElementById("modalNewStatus").value = item.status;
       document.getElementById("modalRelNotes").value = "";
+      const repField = document.getElementById("modalRelRep");
+      if (repField) { repField.value = ""; updateRelationsRepHint("modalRelRep"); }
       document.getElementById("modalExcGrantedBy").value = "";
       document.getElementById("modalExcInternalResp").value = "";
       document.getElementById("modalExcNotes").value = "";
@@ -4077,6 +4189,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       document.getElementById("modalBarcodeLabel").textContent = err.accN + " · " + (err.branch || "-");
       document.getElementById("modalNewStatus").value = "pending_error";
       document.getElementById("modalRelNotes").value = "";
+      const repField = document.getElementById("modalRelRep");
+      if (repField) { repField.value = ""; updateRelationsRepHint("modalRelRep"); }
       document.getElementById("modalExcGrantedBy").value = "";
       document.getElementById("modalExcInternalResp").value = "";
       document.getElementById("modalExcNotes").value = "";
@@ -4137,7 +4251,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       }
       const val = (fid) => document.getElementById(fid).value.trim();
       const issues = {};
-      if (nextStatus === "pending_relations" && !val("modalRelRep")) issues.modalRelRep = "اختر مسؤول العلاقات العامة.";
+      if (nextStatus === "pending_relations" && !val("modalRelRep")) issues.modalRelRep = "اكتب أو اختر مسؤول العلاقات العامة.";
       if (nextStatus === "accepted_exception") {
         if (!val("modalExcGrantedBy")) issues.modalExcGrantedBy = "اكتب اسم مانح الاستثناء.";
         if (!val("modalExcNotes")) issues.modalExcNotes = "اكتب ملاحظات الاستثناء.";
@@ -4213,7 +4327,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         return;
       }
       if (nextStatus === "pending_relations") {
-        const repName = val("modalRelRep"), relNotes = val("modalRelNotes");
+        const repName = resolveRelationsRepName(val("modalRelRep")), relNotes = val("modalRelNotes");
         try {
           const relRow = {
             id: uuid(), transfer_id: newId, barcode_full: err.accN,
@@ -4224,7 +4338,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             opened_by: user.id || null, opened_at: now, is_archived: false,
             updated_by: user.id || null, updated_at: now
           };
-          const relSaved = await dbInsert("relations_cases", relRow);
+          const relSaved = await insertRelationsCaseWithRep(relRow);
           state.relationsCases.unshift({
             id: (relSaved && relSaved.id) || relRow.id, transferId: newId, barcode: err.accN,
             branchName: err.branch || "", repName, notes: relNotes, status: "pending",
@@ -4282,7 +4396,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         receivedByName: user.fullName,
         archived: false,
         deliveredAtText: nextStatus === "delivered_to_sorting" ? formatTimestamp(now) : "",
-        relationsRepName: nextStatus === "pending_relations" ? val("modalRelRep") : "",
+        relationsRepName: nextStatus === "pending_relations" ? resolveRelationsRepName(val("modalRelRep")) : "",
         exceptionGrantedBy: nextStatus === "accepted_exception" ? val("modalExcGrantedBy") : "",
         cancelReason: nextStatus === "cancelled" ? val("modalCancelReason") : "",
         cancelledByName: nextStatus === "cancelled" ? user.fullName : ""
@@ -4346,7 +4460,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       RECEIPT_FIELDS.filter(id => id.startsWith("modal")).forEach(id => receiptIssue(id,""));
       const val = (id) => document.getElementById(id).value.trim();
       const issues = {};
-      if (nextStatus === "pending_relations" && !val("modalRelRep")) issues.modalRelRep = "اختر مسؤول العلاقات العامة.";
+      if (nextStatus === "pending_relations" && !val("modalRelRep")) issues.modalRelRep = "اكتب أو اختر مسؤول العلاقات العامة.";
       if (nextStatus === "accepted_exception") {
         if (!val("modalExcGrantedBy")) issues.modalExcGrantedBy = "اكتب اسم مانح الاستثناء.";
         if (!val("modalExcNotes")) issues.modalExcNotes = "اكتب ملاحظات الاستثناء.";
@@ -4405,13 +4519,14 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
          وسطر الاستثناء بيفضل مفتوح مع الكود ومكتوب عليه «الاستثناء مكتمل» من حالة التحويل. */
 
       if (nextStatus === "pending_relations") {
-        const repName = document.getElementById("modalRelRep").value;
+        const repName = resolveRelationsRepName(document.getElementById("modalRelRep").value);
         const notes = document.getElementById("modalRelNotes").value.trim();
         if (!repName) {
-          showToast("اختر مسؤول العلاقات العامة");
+          showToast("اكتب أو اختر مسؤول العلاقات العامة");
           return;
         }
         item.status = nextStatus;
+        item.relationsRepName = repName;
         const relCase = {
           id: uuid(),
           transferId: item.id,
@@ -4431,7 +4546,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         closeStatusEditModal(); renderAll();
         enqueueWrite("حفظ معلق العلاقات " + item.barcode, async () => {
           let saved;
-          try { saved = await dbInsert("relations_cases", {
+          try { saved = await insertRelationsCaseWithRep({
           id: relCase.id,
           transfer_id: item.id,
           barcode_full: item.barcode,
@@ -4987,7 +5102,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
                 <td><strong>${escapeHtml(t.barcode)}</strong></td>
                 <td>${escapeHtml(t.branchName || "-")}</td>
                 <td>${escapeHtml(t.year)} / ${escapeHtml(t.month)}</td>
-                <td><span class="badge ${st.cls}">${escapeHtml(st.text)}</span>${statusNote ? `<div style="font-size:10px;color:var(--muted);margin-top:3px;">${escapeHtml(statusNote)}</div>` : ""}</td>
+                <td><span class="badge ${st.cls}">${escapeHtml(st.text)}</span>${statusNote ? `<div style="font-size:10px;color:var(--muted);margin-top:3px;">${escapeHtml(statusNote)}</div>` : ""}${t.receiptNotes ? `<div style="font-size:10px;color:var(--primary);margin-top:3px;">ملاحظة: ${escapeHtml(t.receiptNotes)}</div>` : ""}</td>
                 <td title="استلمه ${escapeHtml(t.receivedByName || "-")} بتاريخ ${escapeHtml(t.createdAtText || "-")}">${escapeHtml(t.receivedByName)}</td>
                 <td>${escapeHtml(t.createdAtText)}</td>
                 <td>
@@ -7320,6 +7435,68 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (match && match.kind === "exact") { setErrMistakeHint(""); return; }
       setErrMistakeHint("يمكنك كتابة الخطأ كما تريد أو اختيار اقتراح من القائمة. لن يُضاف تلقائيًا لأنواع الأخطاء.");
     }
+    /* ============================================================
+       v82 — اسم مسؤول العلاقات العامة: كتابة أو اختيار.
+       اللي بيكتبه بيتسجل زي ما هو، ومفيش تحويل تلقائي لاسم تاني إلا لو
+       نفس الاسم باختلاف الهمزات/التاء المربوطة/المسافات — وقتها بنستخدم
+       صيغة القائمة الموجودة عشان مايتعملش سطرين لنفس الشخص.
+       ============================================================ */
+    function resolveRelationsRepName(value) {
+      const raw = String(value || "").trim();
+      if (!raw) return "";
+      const list = (state.lookups && state.lookups.relationsReps) || [];
+      const exact = list.find((r) => String(r).trim() === raw);
+      if (exact) return exact;
+      const norm = normalizeLookupText(raw);
+      const same = list.find((r) => normalizeLookupText(r) === norm);
+      if (same) return same;
+      return raw;
+    }
+    function relationsRepHintFor(value) {
+      const raw = String(value || "").trim();
+      const list = (state.lookups && state.lookups.relationsReps) || [];
+      if (!raw) return "";
+      if (list.some((r) => String(r).trim() === raw)) return "من قائمة المسؤولين المسجلين.";
+      const norm = normalizeLookupText(raw);
+      const same = list.find((r) => normalizeLookupText(r) === norm);
+      if (same) return "الاسم ده مسجل بصيغة «" + same + "» — هيتسجل بالصيغة المسجلة.";
+      let best = null, bestScore = 0;
+      list.forEach((r) => { const score = lookupSimilarity(raw, r); if (score > bestScore) { bestScore = score; best = r; } });
+      if (best && bestScore >= 0.85 && norm.length >= 4) {
+        return "قريب من «" + best + "» — لو هو، اختاره من الاقتراحات عشان مايتعملش اسم تاني.";
+      }
+      return "اسم جديد: هيتسجل زي ما كتبته، ومش هيتضاف لقائمة المسؤولين لوحده.";
+    }
+    function updateRelationsRepHint(id) {
+      const field = document.getElementById(id);
+      const hint = document.getElementById(id + "Hint");
+      if (!field || !hint) return;
+      const text = relationsRepHintFor(field.value);
+      hint.textContent = text || "";
+      hint.hidden = !text;
+    }
+    /* القاعدة بترفض سطر العلاقات من غير رقم مسؤول: بنضيف الاسم للقائمة
+       المرجعية مرة واحدة بنفس آلية لوحة الأدمن، وبنجرب الحفظ تاني. */
+    function relationsRepLinkError(error) {
+      const text = [error && error.code, error && error.message, error && error.details, error && error.hint].join(" ");
+      return /rep_id/i.test(String(text)) && /23502|23503|null value|foreign key|violates/i.test(String(text));
+    }
+    async function insertRelationsCaseWithRep(row) {
+      try {
+        return await dbInsert("relations_cases", row);
+      } catch (error) {
+        const repName = String((row && row.rep_name) || "").trim();
+        if (!repName || !relationsRepLinkError(error) || !canWriteLookup("relations_rep")) throw error;
+        const spec = lookupSpec("relations_rep", repName);
+        const savedRep = await dbInsert(spec.table, spec.row);
+        spec.value = repName;
+        publishSavedLookup(spec, savedRep);
+        addAuditLog("الإدارة", "إضافة مسؤول علاقات من شاشة الاستلام", "-", repName);
+        row.rep_id = savedRep.id;
+        return await dbInsert("relations_cases", row);
+      }
+    }
+
     /* نفس آلية لوحة الأدمن: نفس الجدول، نفس الصلاحية، ونفس سطر المراجعة. */
     function addMistakeToList(value) {
       return new Promise((resolve, reject) => {
@@ -8047,18 +8224,56 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       });
 
       const bcInput = document.getElementById("barcodeInput");
-      bcInput.addEventListener("input", updateParsedPreview);
+      bcInput.addEventListener("input", () => {
+        lastBarcodeInputAt = Date.now();
+        updateParsedPreview();
+        scheduleReceiptActionJump();
+      });
       RECEIPT_FIELDS.forEach(id => {
         const field = document.getElementById(id);
         ["input","change"].forEach(event => field.addEventListener(event, () => receiptIssue(id,"")));
       });
+      /* v81 — إنتر في خانة الباركود:
+         - لو جاي مع الماسح نفسه (في نفس لحظة الإدخال) ما بيقبلش حاجة، بينط بس
+           على أزرار الحالة، عشان المسح لوحده ما يسجلش استلام من غير اختيار.
+         - لو الكود مستقر (المستخدم هو اللي داس) بيقبل «تحويل صحيح» على طول. */
       bcInput.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") {
-          e.preventDefault();
-          updateParsedPreview();
-          showToast("تم تفكيك الكود - اختر الحالة لتأكيد الإضافة");
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        updateParsedPreview();
+        const raw = bcInput.value.trim();
+        if (!raw) return;
+        const bad = receiptCodeIssue(raw);
+        if (bad) { receiptIssues({ barcodeInput: bad }); return; }
+        const settled = Date.now() - lastBarcodeInputAt > SCANNER_ENTER_WINDOW_MS;
+        if (settled) {
+          if (barcodeJumpTimer) { clearTimeout(barcodeJumpTimer); barcodeJumpTimer = null; }
+          jumpToReceiptActions();
+          document.getElementById("btnValidSorting").click();
+          return;
         }
+        if (barcodeJumpTimer) { clearTimeout(barcodeJumpTimer); barcodeJumpTimer = null; }
+        jumpToReceiptActions();
+        showToast("تم تفكيك الكود — اختر الحالة، أو دوس إنتر تاني لتحويل صحيح");
       });
+
+      /* v81 — لو المسح غلط وقرر يمسح كود تاني وهو واقف على الأزرار:
+         أول رقم بيرجّع التركيز للخانة ويكمّل فيه، بدل ما يضيع. */
+      const receiptActions = document.querySelector("#screen-receiving .action-bar");
+      if (receiptActions) {
+        receiptActions.addEventListener("keydown", (e) => {
+          if (e.ctrlKey || e.metaKey || e.altKey) return;
+          if (!e.key || e.key.length !== 1 || !/[0-9]/.test(e.key)) return;
+          e.preventDefault();
+          /* المسح الجديد بيبدأ من الأول: الكود القديم اللي لسه ما اتقبلش بيتشال. */
+          bcInput.value = "";
+          bcInput.focus();
+          bcInput.value += e.key;
+          lastBarcodeInputAt = Date.now();
+          updateParsedPreview();
+          scheduleReceiptActionJump();
+        });
+      }
 
       const errAccInput = document.getElementById("errAccN");
       document.getElementById("errBranchSelect").addEventListener("change", () => {
@@ -8103,12 +8318,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         if (bad) { receiptIssues({barcodeInput:bad}); return; }
         document.getElementById("panelException").classList.remove("open");
         document.getElementById("panelRelations").classList.add("open");
-        receiptIssue("relRepSelect", state.lookups.relationsReps.length ? "" :
-          "لا يوجد مسؤول علاقات مسجل. أضف مسؤولاً من لوحة الأدمن قبل تعليق التحويل.");
+        receiptIssue("relRepSelect", "");
+        updateRelationsRepHint("relRepSelect");
       });
 
       document.getElementById("btnCancelRelationsPanel").addEventListener("click", () => {
         document.getElementById("panelRelations").classList.remove("open");
+        focusBarcodeField(true);
       });
 
       document.getElementById("btnAcceptException").addEventListener("click", () => {
@@ -8120,12 +8336,19 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
       document.getElementById("btnCancelExceptionPanel").addEventListener("click", () => {
         document.getElementById("panelException").classList.remove("open");
+        focusBarcodeField(true);
       });
 
       document.getElementById("btnSaveRelations").addEventListener("click", () => {
-        const rep = document.getElementById("relRepSelect").value;
+        const rep = resolveRelationsRepName(document.getElementById("relRepSelect").value);
         const notes = document.getElementById("relNotesInput").value.trim();
-        confirmAndAddTransfer("pending_relations", { relationsRep: rep.trim(), relationsNotes: notes });
+        confirmAndAddTransfer("pending_relations", { relationsRep: rep, relationsNotes: notes });
+      });
+
+      /* v82 — سطر توضيحي تحت خانة الاسم في اللوحة وفي نافذة تعديل الحالة */
+      ["relRepSelect", "modalRelRep"].forEach((id) => {
+        const field = document.getElementById(id);
+        if (field) field.addEventListener("input", () => updateRelationsRepHint(id));
       });
 
       document.getElementById("btnSaveException").addEventListener("click", () => {
