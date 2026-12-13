@@ -3739,6 +3739,34 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       try { btn.focus({ preventScroll: true }); } catch (_) { btn.focus(); }
     }
 
+    /* ============================================================
+       v83 — الأسهم بتتنقل بين أزرار الصف، وإنتر بينفّذ اللي واقف عليه.
+       الصف مرتّب من اليمين للشمال، فالسهم الشمال بيروح للزر اللي على الشمال
+       (اللي بعده في الترتيب)، واليمين بيرجع. آخر زر بيرجع لأول زر.
+       لو التركيز في خانة كتابة، الأسهم بتتحرك جوه الخانة زي الطبيعي.
+       ============================================================ */
+    function actionBarButtons(bar) {
+      return Array.prototype.slice.call(bar.querySelectorAll("button")).filter(function (b) {
+        return !b.disabled && b.offsetParent !== null;
+      });
+    }
+    function installActionBarArrows(bar) {
+      if (!bar || bar.dataset.arrowNav === "1") return;
+      bar.dataset.arrowNav = "1";
+      bar.addEventListener("keydown", function (e) {
+        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+        const buttons = actionBarButtons(bar);
+        if (buttons.length < 2) return;
+        const current = buttons.indexOf(document.activeElement);
+        if (current === -1) return;
+        e.preventDefault();
+        const step = e.key === "ArrowLeft" ? 1 : -1;
+        const next = (current + step + buttons.length) % buttons.length;
+        buttons[next].focus();
+      });
+    }
+
     function scheduleReceiptActionJump() {
       if (barcodeJumpTimer) clearTimeout(barcodeJumpTimer);
       barcodeJumpTimer = setTimeout(function () {
@@ -8274,6 +8302,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           scheduleReceiptActionJump();
         });
       }
+
+      /* v83 — نفس التنقل بالأسهم في صف الحالة وصفوف اللوحات (الملاحظات/الاستثناءات) */
+      document.querySelectorAll("#screen-receiving .action-bar").forEach(installActionBarArrows);
 
       const errAccInput = document.getElementById("errAccN");
       document.getElementById("errBranchSelect").addEventListener("change", () => {
