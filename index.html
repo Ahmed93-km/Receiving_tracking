@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v74-manual-error-resolve" />
+    <meta name="alfa-ui-build" content="v75-manual-error-status" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -1575,6 +1575,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           <option value="accepted_exception">قبول كاستثناء (تسجيل شروط الاستثناء)</option>
           <option value="cancelled">ملغي (مع تسجيل السبب)</option>
         </select><small id="modalNewStatusIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
+        <p id="modalManualNote" hidden style="margin:8px 0 0; font-size:12px; line-height:20px; color:var(--warning, #b45309);">
+          السطر ده مسجل كخطأ بالايد ومفيش تحويل مربوط بيه. لما تعتمد الحالة، هيتعمل استلام للكود بالحالة اللي اخترتها باسمك،
+          وسطر الخطأ هيتزامن معاه (بيتقفل لو الحالة «تحويل صحيح»، وبيفضل مفتوح في الحالات التانية زي أي سطر خطأ مربوط بتحويل).
+        </p>
       </div>
 
       <div id="modalRelationsFields" class="sub-panel">
@@ -4011,6 +4015,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       }
       statusEditOrigin = origin || null;
       editingTransferId = id;
+      statusEditManualErrorId = null;
+      const manualNote = document.getElementById("modalManualNote");
+      if (manualNote) manualNote.hidden = true;
+      resetStatusModalControls();
       document.getElementById("modalBarcodeLabel").textContent = item.barcode;
       document.getElementById("modalNewStatus").value = item.status;
       document.getElementById("modalRelNotes").value = "";
@@ -4023,11 +4031,62 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       document.getElementById("statusEditModal").classList.add("open");
     };
 
+    /* v75 — الاعتماد بيقفل كل أزرار النافذة وقت الكتابة؛ لازم ترجع تفتح في كل
+       مرة النافذة تفتح، وإلا زرار الاعتماد يفضل مقفول بعد أول تغيير ناجح. */
+    function resetStatusModalControls() {
+      document.querySelectorAll("#statusEditModal input, #statusEditModal select, #statusEditModal button")
+        .forEach(function (el) { el.disabled = false; });
+    }
+
     function closeStatusEditModal() {
       editingTransferId = null;
       statusEditOrigin = null;
+      statusEditManualErrorId = null;
+      const manualNote = document.getElementById("modalManualNote");
+      if (manualNote) manualNote.hidden = true;
+      resetStatusModalControls();
       document.getElementById("statusEditModal").classList.remove("open");
     }
+
+    /* v75 — تغيير حالة سطر خطأ مسجل بالايد.
+       السطر ده مالوش تحويل، والحالة المطلوبة هي حالة تحويل. فالاختيار المؤكد
+       بيعمل استلام للكود (نفس أعمدة الاستلام اللي شاشة الاستلام بتكتبها) ويربط
+       سطر الخطأ بيه. مفيش أي كتابة قبل ما يدوس «اعتماد الحالة»، ومفيش أي حاجة
+       بتتعمل وقت رسم الشاشة. */
+    let statusEditManualErrorId = null;
+
+    window.openManualErrorStatusModal = function (errId) {
+      const err = (state.errors || []).find((e) => sameId(e.id, errId));
+      if (!err) { showToast("مش لاقي السجل ده في الصفحة. حدّث الصفحة وجرّب تاني"); return; }
+      if (errorIsClosed(err)) { showToast("السجل مقفول خلاص ومينفعش تتغير حالته"); return; }
+      if (!hasPerm("transfer.receive")) { showToast("تغيير الحالة بيعمل استلام للكود، ومحتاج صلاحية الاستلام"); return; }
+      const parsed = parseCode(err.accN);
+      if (!parsed.valid) { showToast("الكود ده مش مقروء (فرع/سنة/شهر/تسلسل)، فمش ممكن يتعمل له تحويل. صحّح الكود الأول."); return; }
+      if (String(parsed.branchCode) !== String(err.branchCode)) {
+        showToast("فرع الكود (" + parsed.branchCode + ") مختلف عن فرع سطر الخطأ (" + err.branchCode + "). أرشف السطر وأضفه تاني بالفرع الصح.");
+        return;
+      }
+      if (state.transfers.some((t) => t.barcode === err.accN)) {
+        showToast("فيه تحويل بنفس الكود على الصفحة. حدّث الصفحة وجرّب تاني");
+        return;
+      }
+      statusEditManualErrorId = err.id;
+      editingTransferId = null;
+      statusEditOrigin = null;
+      resetStatusModalControls();
+      document.getElementById("modalBarcodeLabel").textContent = err.accN + " · " + (err.branch || "-");
+      document.getElementById("modalNewStatus").value = "pending_error";
+      document.getElementById("modalRelNotes").value = "";
+      document.getElementById("modalExcGrantedBy").value = "";
+      document.getElementById("modalExcInternalResp").value = "";
+      document.getElementById("modalExcNotes").value = "";
+      document.getElementById("modalCancelReason").value = "";
+      RECEIPT_FIELDS.filter((fid) => fid.startsWith("modal")).forEach((fid) => receiptIssue(fid, ""));
+      const manualNote = document.getElementById("modalManualNote");
+      if (manualNote) manualNote.hidden = false;
+      syncModalConditionalFields();
+      document.getElementById("statusEditModal").classList.add("open");
+    };
 
     /* v70 — بعد تغيير حالة التحويل من شيت أخطاء الفروع، سطر الخطأ يتبع التحويل في
        الحالتين اللي التطبيق بيعرفهم أصلاً (نفس قاعدة زر «تم الحل»):
@@ -4054,7 +4113,193 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       err.deliveredStatus = shouldResolve ? "تم التسليم" : "معلق";
     }
 
+    async function confirmManualErrorStatus() {
+      const err = (state.errors || []).find((e) => sameId(e.id, statusEditManualErrorId));
+      if (!err) { window.closeStatusEditModal(); return; }
+      if (errorIsClosed(err)) { receiptIssues({ modalNewStatus: "السجل مقفول خلاص ومينفعش تتغير حالته." }); return; }
+      const nextStatus = document.getElementById("modalNewStatus").value;
+      if (!STATUS_LABELS[nextStatus]) { receiptIssues({ modalNewStatus: "اختر حالة صحيحة." }); return; }
+      if (nextStatus === "pending_error") {
+        receiptIssues({ modalNewStatus: "السطر ده مسجل كخطأ بالفعل. اختر حالة مختلفة، أو استخدم «تم الحل»." });
+        return;
+      }
+      if (!hasPerm("transfer.receive")) { receiptIssues({ modalNewStatus: "تغيير الحالة بيعمل استلام للكود، ومحتاج صلاحية الاستلام." }); return; }
+      if (nextStatus === "cancelled" && !hasPerm("transfer.cancel")) { receiptIssues({ modalNewStatus: "إلغاء التحويل يتطلب صلاحية مستقلة." }); return; }
+      const parsed = parseCode(err.accN);
+      if (!parsed.valid) { receiptIssues({ modalNewStatus: "الكود مش مقروء (فرع/سنة/شهر/تسلسل)، فمش ممكن يتعمل له تحويل." }); return; }
+      if (String(parsed.branchCode) !== String(err.branchCode)) {
+        receiptIssues({ modalNewStatus: "فرع الكود (" + parsed.branchCode + ") مختلف عن فرع سطر الخطأ (" + err.branchCode + "). أرشف السطر وأضفه تاني بالفرع الصح." });
+        return;
+      }
+      if (state.transfers.some((t) => t.barcode === err.accN)) {
+        receiptIssues({ modalNewStatus: "فيه تحويل بنفس الكود على الصفحة. حدّث الصفحة وجرّب تاني." });
+        return;
+      }
+      const val = (fid) => document.getElementById(fid).value.trim();
+      const issues = {};
+      if (nextStatus === "pending_relations" && !val("modalRelRep")) issues.modalRelRep = "اختر مسؤول العلاقات العامة.";
+      if (nextStatus === "accepted_exception") {
+        if (!val("modalExcGrantedBy")) issues.modalExcGrantedBy = "اكتب اسم مانح الاستثناء.";
+        if (!val("modalExcNotes")) issues.modalExcNotes = "اكتب ملاحظات الاستثناء.";
+      }
+      if (nextStatus === "cancelled" && !val("modalCancelReason")) issues.modalCancelReason = "اكتب سبب الإلغاء.";
+      if (!receiptIssues(issues)) return;
+      const button = document.getElementById("btnConfirmStatusModal");
+      if (button && button.disabled) return;
+      const controls = [...document.querySelectorAll("#statusEditModal input, #statusEditModal select, #statusEditModal button")].filter((el) => !el.disabled);
+      controls.forEach((el) => { el.disabled = true; });
+      const user = getCurrentUser();
+      const now = nowIso();
+      const closesError = nextStatus === "delivered_to_sorting";
+      const transferRow = {
+        id: uuid(),
+        barcode_full: err.accN,
+        entry_method: "manual",
+        branch_code: String(err.branchCode),
+        branch_name: err.branch || null,
+        code_year: parsed.year || null,
+        code_month: Number(parsed.month) || null,
+        sequence_no: parsed.seq || null,
+        status: nextStatus,
+        received_by: user.id || null,
+        received_at: now,
+        updated_by: user.id || null,
+        updated_at: now,
+        is_archived: false
+      };
+      if (nextStatus === "delivered_to_sorting") {
+        transferRow.delivered_to_sorting_by = user.id || null;
+        transferRow.delivered_to_sorting_at = now;
+      }
+      if (nextStatus === "pending_relations") {
+        transferRow.relations_rep_name = val("modalRelRep");
+        transferRow.relations_notes = val("modalRelNotes") || null;
+      }
+      if (nextStatus === "accepted_exception") {
+        transferRow.exception_granted_by = val("modalExcGrantedBy");
+        transferRow.exception_notes = val("modalExcNotes");
+      }
+      if (nextStatus === "cancelled") {
+        transferRow.cancel_reason = val("modalCancelReason");
+        transferRow.cancelled_at = now;
+        transferRow.cancelled_by = user.id || null;
+      }
+      showWriteIssue(activeScreen, "");
+      let newId = null;
+      try {
+        const saved = await dbInsert("transfers", transferRow);
+        newId = isPositiveDbInteger(saved && saved.id) ? saved.id : null;
+      } catch (error) {
+        controls.forEach((el) => { el.disabled = false; });
+        receiptIssue("modalNewStatus", writeIssueText("إنشاء استلام من سطر الخطأ", error));
+        return;
+      }
+      if (!newId) {
+        try {
+          newId = await confirmedLifecycleTransferId({ id: transferRow.id, receivedBy: user.id, createdAt: now }, err.accN);
+        } catch (_) { newId = null; }
+      }
+      try {
+        await dbUpdate("transfer_errors", err.id, {
+          transfer_id: newId,
+          is_resolved: closesError,
+          resolved_at: closesError ? now : null,
+          updated_by: user.id || null,
+          updated_at: now
+        });
+      } catch (error) {
+        controls.forEach((el) => { el.disabled = false; });
+        receiptIssue("modalNewStatus", "الاستلام اتعمل، لكن سطر الخطأ ما اتزامنش. عدّله من شيت الأخطاء. " + pgErrorText(error));
+        return;
+      }
+      if (nextStatus === "pending_relations") {
+        const repName = val("modalRelRep"), relNotes = val("modalRelNotes");
+        try {
+          const relRow = {
+            id: uuid(), transfer_id: newId, barcode_full: err.accN,
+            branch_code: String(err.branchCode), branch_name: err.branch || null,
+            code_year: parsed.year || null, code_month: Number(parsed.month) || null,
+            rep_id: lookupIds.relationsReps[repName] || null, rep_name: repName,
+            follow_up_notes: relNotes || null, case_status: "pending",
+            opened_by: user.id || null, opened_at: now, is_archived: false,
+            updated_by: user.id || null, updated_at: now
+          };
+          const relSaved = await dbInsert("relations_cases", relRow);
+          state.relationsCases.unshift({
+            id: (relSaved && relSaved.id) || relRow.id, transferId: newId, barcode: err.accN,
+            branchName: err.branch || "", repName, notes: relNotes, status: "pending",
+            openedAtText: formatTimestamp(now), archived: false
+          });
+        } catch (error) {
+          showWriteIssue(activeScreen, "الاستلام اتعمل، لكن ملف العلاقات ما اتأكدش. راجع شيت العلاقات. " + pgErrorText(error));
+        }
+      }
+      if (nextStatus === "accepted_exception") {
+        const grantedBy = val("modalExcGrantedBy"), internalResp = val("modalExcInternalResp"), excNotes = val("modalExcNotes");
+        try {
+          const excRow = {
+            id: uuid(), transfer_id: newId, barcode_full: err.accN,
+            branch_code: String(err.branchCode), branch_name: err.branch || null,
+            code_year: parsed.year || null, code_month: Number(parsed.month) || null,
+            granted_by_name: grantedBy, internal_responsible_name: internalResp || null,
+            exception_notes: excNotes || null, approved_by: user.id || null,
+            approved_at: now, is_archived: false,
+            updated_by: user.id || null, updated_at: now
+          };
+          const excSaved = await dbInsert("transfer_exceptions", excRow);
+          state.exceptions.unshift({
+            id: (excSaved && excSaved.id) || excRow.id, transferId: newId, barcode: err.accN,
+            branchName: err.branch || "", grantedBy, internalResp, notes: excNotes,
+            approvedByName: user.fullName, approvedAtText: formatTimestamp(now), archived: false
+          });
+        } catch (error) {
+          showWriteIssue(activeScreen, "الاستلام اتعمل، لكن سطر الاستثناء ما اتأكدش. راجع سجل الاستثناءات. " + pgErrorText(error));
+        }
+      }
+      const eventByStatus = {
+        delivered_to_sorting: ["RECEIVED_VALID", "استلام تحويل صحيح وتسليمه للفرز"],
+        pending_relations: ["RECEIVED_PENDING_RELATIONS", "تعليق التحويل للعلاقات العامة"],
+        accepted_exception: ["RECEIVED_EXCEPTION", "قبول التحويل كاستثناء وتسليمه للفرز"],
+        cancelled: ["CANCELLED", "إلغاء التحويل"]
+      };
+      const ev = eventByStatus[nextStatus];
+      if (ev) {
+        addLifecycleEvent(err.accN, ev[0], ev[1],
+          "من سطر خطأ مسجل بالايد — تصحيح تصنيف (سجّله: " + (err.createdByName || "-") + ")", err.branch);
+        addAuditLog("الأخطاء", "تغيير حالة سطر خطأ مسجل بالايد إلى " + STATUS_LABELS[nextStatus].text, err.accN, err.branch);
+      }
+      const localTransfer = {
+        id: newId || transferRow.id,
+        barcode: err.accN,
+        branchCode: Number(err.branchCode),
+        branchName: err.branch || "",
+        year: parsed.year,
+        month: parsed.month,
+        status: nextStatus,
+        createdAt: now,
+        createdAtText: formatTimestamp(now),
+        receivedBy: user.id,
+        receivedByName: user.fullName,
+        archived: false,
+        deliveredAtText: nextStatus === "delivered_to_sorting" ? formatTimestamp(now) : "",
+        relationsRepName: nextStatus === "pending_relations" ? val("modalRelRep") : "",
+        exceptionGrantedBy: nextStatus === "accepted_exception" ? val("modalExcGrantedBy") : "",
+        cancelReason: nextStatus === "cancelled" ? val("modalCancelReason") : "",
+        cancelledByName: nextStatus === "cancelled" ? user.fullName : ""
+      };
+      state.transfers.unshift(localTransfer);
+      err.transferId = localTransfer.id;
+      err.resolved = closesError;
+      err.resolvedAt = closesError ? now : "";
+      err.deliveredStatus = closesError ? "تم التسليم" : "معلق";
+      saveState();
+      renderAll();
+      window.closeStatusEditModal();
+      showToast("اتعمل استلام للكود بحالة «" + STATUS_LABELS[nextStatus].text + "» وسطر الخطأ اتزامن");
+    }
+
     async function confirmStatusModal() {
+      if (statusEditManualErrorId != null) { await confirmManualErrorStatus(); return; }
       if (!editingTransferId) return;
       const item = state.transfers.find((t) => sameId(t.id, editingTransferId));
       const requestedStatus = document.getElementById("modalNewStatus").value;
@@ -4704,6 +4949,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
                  نفس فحص الصلاحية، ونفس الكتابة. السطر ده مالوش تحويل،
                  فمفيش زرار حالة تحويل ومفيش أي إيهام بإن فيه. */
               const canResolveError = !errorIsClosed(e) && hasPerm("transfer.resolve_pending");
+              /* v75 — الحالة هنا بقت ممكنة: الاعتماد بيعمل استلام للكود بالحالة المختارة. */
+              const canChangeStatus = !errorIsClosed(e) && hasPerm("transfer.receive");
+              const statusTitle = errorIsClosed(e)
+                ? "السجل مقفول خلاص"
+                : (canChangeStatus
+                    ? "تغيير حالة السطر: بيعمل استلام للكود بالحالة اللي تختارها (مفيش تحويل مربوط بيه دلوقتي)"
+                    : "تغيير الحالة بيعمل استلام للكود، ومحتاج صلاحية الاستلام");
               const resolveTitle = errorIsClosed(e)
                 ? "السجل مقفول خلاص"
                 : (canResolveError ? "قفل سجل الخطأ — نفس زرار «تم الحل» في شيت الأخطاء" : "محتاج صلاحية حل التحويلات المعلقة");
@@ -4719,6 +4971,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
                 <td title="${escapeHtml(e.createdByName || "-")}">${escapeHtml(e.createdByName || "-")}</td>
                 <td>${escapeHtml(e.createdAtText || "-")}</td>
                 <td style="white-space:nowrap;">
+                  <button type="button" class="btn-info" style="padding: 4px 8px; font-size: 11px;" title="${statusTitle}" onclick="openManualErrorStatusModal('${escapeHtml(e.id)}')" ${canChangeStatus ? "" : "disabled"}>تعديل الحالة</button>
                   <button type="button" class="btn-light" style="padding: 4px 8px; font-size: 11px;" title="${editTitle}" onclick="editErrorPrompt('${escapeHtml(e.id)}')" ${editable ? "" : "disabled"}>تعديل الخطأ</button>
                   <button type="button" class="btn-primary" style="padding: 4px 8px; font-size: 11px;" title="${resolveTitle}" onclick="markErrorDeliveredAndArchive('${escapeHtml(e.id)}')" ${canResolveError ? "" : "disabled"}>تم الحل</button>
                 </td>
@@ -4819,7 +5072,12 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           : (canEditStatus
               ? "تعديل حالة التحويل المرتبط بالكود — نفس نافذة شاشة الاستلام"
               : "التعديل متاح في نفس اليوم، أو لتصحيح الحالة المعلقة حسب الصلاحية");
-        const statusBtn = `<button type="button" class="btn-info" style="padding:4px 9px;font-size:11px;" ${canEditStatus ? "" : "disabled"} title="${statusTitle}" onclick="openStatusEditModal('${escapeHtml(linkedTransfer ? linkedTransfer.id : "")}','errors')">تعديل الحالة</button>`;
+        /* v75 — سطر الخطأ اليدوي ملهوش تحويل، فزرار الحالة بيفتح نفس نافذة الحالة
+           بس بمسار الاستلام: الاعتماد بيعمل تحويل بالحالة المختارة ويربط السطر بيه.
+           نفس الزرار في سجل التحويلات، فالشارة والحالة مش هتختلف بين الشاشتين. */
+        const statusBtn = linkedTransfer
+          ? `<button type="button" class="btn-info" style="padding:4px 9px;font-size:11px;" ${canEditStatus ? "" : "disabled"} title="${statusTitle}" onclick="openStatusEditModal('${escapeHtml(linkedTransfer.id)}','errors')">تعديل الحالة</button>`
+          : `<button type="button" class="btn-info" style="padding:4px 9px;font-size:11px;" ${(!closed && hasPerm("transfer.receive")) ? "" : "disabled"} title="${closed ? "السجل مقفول خلاص" : (hasPerm("transfer.receive") ? "تغيير حالة السطر: بيعمل استلام للكود بالحالة اللي تختارها" : "تغيير الحالة بيعمل استلام للكود، ومحتاج صلاحية الاستلام")}" onclick="openManualErrorStatusModal('${escapeHtml(e.id)}')">تعديل الحالة</button>`;
         const resolveBtn = `<button type="button" class="btn-primary" style="padding:4px 9px;font-size:11px;" ${(!closed && canResolve) ? "" : "disabled"} title="${resolveTitle}" onclick="markErrorDeliveredAndArchive('${e.id}')">تم الحل</button>`;
         return `<tr><td>${escapeHtml(String(e.branchCode))}</td><td><strong>${escapeHtml(e.accN)}</strong></td>` +
           `<td>${escapeHtml(e.patientName)}</td><td>${escapeHtml(e.contract)}</td><td>${escapeHtml(e.mistake)}</td>` +
