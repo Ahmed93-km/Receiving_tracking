@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v98-modal-arrow-nav" />
+    <meta name="alfa-ui-build" content="v99-transfer-case-click-bind" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -6003,6 +6003,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const originalBranchName = transfer.branchName
         || ((BRANCHES.find((b) => String(b.code) === originalBranchCode) || {}).name || "");
       const targetBranchName = `${targetObj.name} (${formatBranch3(targetObj.code)})`;
+      try {
       enqueueWrite("إنزال التحويل " + err.accN + " للفرع", async () => {
         try {
           const saved = await dbInsert("branch_dispatches", {
@@ -6061,10 +6062,16 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           showToast("تم تحويل الحالة وإنزالها للفرع");
         } catch (error) {
           transferCaseIssue(writeIssueText("تم تحويل الحالة", error));
+          showWriteIssue("errors", writeIssueText("تم تحويل الحالة", error));
         } finally {
           if (btn) btn.disabled = false;
         }
       });
+      } catch (queueError) {
+        /* v99 — لو الطابور نفسه رفض المهمة، الزرار مايفضلش مقفول من غير سبب */
+        if (btn) btn.disabled = false;
+        transferCaseIssue(writeIssueText("تم تحويل الحالة", queueError));
+      }
     };
 
     /* v50: full existing history RPC only for active admin; other roles use RLS-loaded rows. */
@@ -9571,6 +9578,12 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (confirmResolveBtn) confirmResolveBtn.addEventListener("click", () => { window.confirmErrorResolved(); });
       const cancelResolveBtn = document.getElementById("btnCancelResolve");
       if (cancelResolveBtn) cancelResolveBtn.addEventListener("click", () => { window.closeResolveConfirm(); });
+      /* v99 — النافذة دي كانت مربوطة بالكيبورد بس (Enter/Esc)، وزرار الماوس
+         مكانش ليه أي مستمع فالدوسة مكانت بتعمل حاجة. اتصلحوا هنا. */
+      const confirmTransferCaseBtn = document.getElementById("btnConfirmTransferCase");
+      if (confirmTransferCaseBtn) confirmTransferCaseBtn.addEventListener("click", () => { window.confirmTransferCase(); });
+      const cancelTransferCaseBtn = document.getElementById("btnCancelTransferCase");
+      if (cancelTransferCaseBtn) cancelTransferCaseBtn.addEventListener("click", () => { window.closeTransferCaseModal(); });
       document.getElementById("btnRefreshMonitor").addEventListener("click", renderAdminPanels);
       const refreshStorageBtn = document.getElementById("btnRefreshStorage");
       if (refreshStorageBtn) refreshStorageBtn.addEventListener("click", () => { loadStorageStats(); });
