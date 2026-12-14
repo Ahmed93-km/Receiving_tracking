@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v96-errors-search-and-resolve-keys" />
+    <meta name="alfa-ui-build" content="v97-transfer-case-to-branch" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -1623,6 +1623,32 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       <div class="action-bar" style="margin-top:14px;">
         <button type="button" class="btn-primary" id="btnConfirmResolve">موافق</button>
         <button type="button" class="btn-light" id="btnCancelResolve">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- v97 — تم تحويل الحالة: إنزال الكود للفرع وقفل سجل الخطأ في خطوة واحدة -->
+  <div id="transferCaseModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:520px;" role="dialog" aria-modal="true" aria-labelledby="transferCaseTitle">
+      <div class="card-title">
+        <span id="transferCaseTitle">تم تحويل الحالة وإنزالها للفرع</span>
+        <span class="pill" style="background: var(--bg); color: var(--text);" id="transferCaseWho">-</span>
+      </div>
+      <p id="transferCaseText" style="margin:0 0 10px;font-size:13px;line-height:22px;color:var(--muted);">
+        الكود هيتنزل للفرع المختار ويتسجل في «سجل إنزال التحويلات للفروع»، وسجل الخطأ هيتقفل كـ«تم تحويل الحالة».
+      </p>
+      <div class="field">
+        <label for="transferCaseBranch">الفرع اللي هيتنزل له</label>
+        <select id="transferCaseBranch"></select>
+      </div>
+      <div class="field" style="margin-top:10px;">
+        <label for="transferCaseNotes">ملاحظات الإنزال (اختياري)</label>
+        <input type="text" id="transferCaseNotes" placeholder="اختياري..." />
+      </div>
+      <p id="transferCaseIssue" class="receipt-field-issue" role="status" hidden style="margin-top:10px;"></p>
+      <div class="action-bar" style="margin-top:14px;">
+        <button type="button" class="btn-primary" id="btnConfirmTransferCase">موافق</button>
+        <button type="button" class="btn-light" id="btnCancelTransferCase">إلغاء</button>
       </div>
     </div>
   </div>
@@ -5586,12 +5612,20 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           ? `<button type="button" class="btn-info" style="padding:4px 9px;font-size:11px;" ${canEditStatus ? "" : "disabled"} title="${statusTitle}" onclick="openStatusEditModal('${escapeHtml(linkedTransfer.id)}','errors')">تعديل الحالة</button>`
           : `<button type="button" class="btn-info" style="padding:4px 9px;font-size:11px;" ${(!closed && hasPerm("transfer.receive")) ? "" : "disabled"} title="${closed ? "السجل مقفول خلاص" : (hasPerm("transfer.receive") ? "تغيير حالة السطر: بيعمل استلام للكود بالحالة اللي تختارها" : "تغيير الحالة بيعمل استلام للكود، ومحتاج صلاحية الاستلام")}" onclick="openManualErrorStatusModal('${escapeHtml(e.id)}')">تعديل الحالة</button>`;
         const resolveBtn = `<button type="button" class="btn-primary" style="padding:4px 9px;font-size:11px;" ${(!closed && canResolve) ? "" : "disabled"} title="${resolveTitle}" onclick="markErrorDeliveredAndArchive('${e.id}')">تم الحل</button>`;
+        /* v97 — مسار تاني جنب «تم الحل»: إنزال الكود للفرع وقفل الخطأ كـ«تم تحويل الحالة». */
+        const canTransferCase = !closed && hasPerm("dispatch.create");
+        const transferCaseTitle = closed
+          ? "السجل مقفول خلاص"
+          : (hasPerm("dispatch.create")
+              ? "إنزال الكود للفرع وتسجيله في سجل الإنزال، وقفل السجل كـ«تم تحويل الحالة»"
+              : "محتاج صلاحية إنزال التحويلات");
+        const transferCaseBtn = `<button type="button" class="btn-info" style="padding:4px 9px;font-size:11px;" ${canTransferCase ? "" : "disabled"} title="${transferCaseTitle}" onclick="openTransferCaseModal('${e.id}')">تم تحويل الحالة</button>`;
         return `<tr><td>${escapeHtml(String(e.branchCode))}</td><td><strong>${escapeHtml(e.accN)}</strong></td>` +
           `<td>${escapeHtml(e.patientName)}</td><td>${escapeHtml(e.contract)}</td><td>${escapeHtml(e.mistake)}</td>` +
           `<td>${escapeHtml(e.notes || "-")}</td><td>${status}` +
           (transferStatusText ? `<div style="font-size:10px;color:var(--muted);margin-top:3px;">حالة التحويل: ${escapeHtml(transferStatusText)}</div>` : "") +
           `</td>` +
-          `<td style="white-space:nowrap;">${editBtn} ${resolveBtn} ${statusBtn} <button type="button" class="btn-warning" data-error-archive="${escapeHtml(e.id)}" ${canArchiveRow("error", e) ? "" : "disabled"}>أرشفة</button></td></tr>`;
+          `<td style="white-space:nowrap;">${editBtn} ${resolveBtn} ${transferCaseBtn} ${statusBtn} <button type="button" class="btn-warning" data-error-archive="${escapeHtml(e.id)}" ${canArchiveRow("error", e) ? "" : "disabled"}>أرشفة</button></td></tr>`;
       }).join("");
       /* v93 — نفس قاعدة الطباعة والنسخ: عمود اسم المريض يظهر بس لو فيه
          سطر ظاهر واحد فيه اسم. القرار بيتحسب من جديد مع كل رسم، فالفلتر
@@ -5842,6 +5876,195 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         const ok = document.getElementById("btnConfirmResolve");
         if (ok) { try { ok.focus(); } catch (e) {} }
       }, 30);
+    };
+
+    /* ============================================================
+       v97 — «تم تحويل الحالة»: إنزال الكود للفرع + قفل سجل الخطأ في خطوة واحدة.
+       نفس مسار شاشة الإنزال بالحرف: نفس الصلاحية (dispatch.create)، نفس شرط
+       وجود تحويل غير مؤرشف، نفس الحالات المسموحة، نفس جدول branch_dispatches،
+       ونفس حدث دورة الحياة اللي بيظهر في تاريخ الكود. الفرق الوحيد إن
+       المستخدم مش لازم يروح للشاشة ويكتب الكود تاني.
+       ============================================================ */
+    let transferCaseTargetId = null;
+    let transferCaseOpener = null;
+
+    function transferCaseIssue(message) {
+      const el = document.getElementById("transferCaseIssue");
+      if (!el) return;
+      el.textContent = message || "";
+      el.hidden = !message;
+    }
+
+    function linkedTransferForError(err) {
+      if (!err) return null;
+      return state.transfers.find((t) => err.transferId && sameId(t.id, err.transferId) && !t.archived)
+        || state.transfers.find((t) => t.barcode === err.accN && !t.archived)
+        || null;
+    }
+
+    function bindTransferCaseKeys() {
+      const modal = document.getElementById("transferCaseModal");
+      if (!modal || modal.dataset.keysBound) return;
+      modal.dataset.keysBound = "1";
+      document.addEventListener("keydown", function (e) {
+        if (!modal.classList.contains("open")) return;
+        if (e.key === "Escape") { e.preventDefault(); window.closeTransferCaseModal(); return; }
+        if (e.key === "Enter") {
+          const el = document.activeElement;
+          if (el && (el.tagName === "BUTTON" || el.tagName === "SELECT") && modal.contains(el)) return;
+          e.preventDefault();
+          window.confirmTransferCase();
+          return;
+        }
+        if (e.key === "Tab") {
+          const ok = document.getElementById("btnConfirmTransferCase");
+          const cancel = document.getElementById("btnCancelTransferCase");
+          const btns = [ok, cancel].filter(Boolean);
+          if (btns.length < 2) return;
+          if (e.shiftKey && document.activeElement === btns[0]) { e.preventDefault(); btns[btns.length - 1].focus(); }
+          else if (!e.shiftKey && document.activeElement === btns[btns.length - 1]) { e.preventDefault(); btns[0].focus(); }
+        }
+      });
+      modal.addEventListener("click", function (e) {
+        if (e.target === modal) window.closeTransferCaseModal();
+      });
+    }
+
+    window.openTransferCaseModal = function (id) {
+      const err = state.errors.find((x) => sameId(x.id, id));
+      if (!err) { showToast("مش لاقي سجل الخطأ ده في الصفحة. حدّث الصفحة وجرّب تاني"); return; }
+      if (!requirePerm("dispatch.create", "ليس لديك صلاحية إنزال التحويلات")) return;
+      if (errorIsClosed(err)) { showToast("السجل ده مقفول خلاص ومينفعش يتحول تاني"); return; }
+      const transfer = linkedTransferForError(err);
+      if (!transfer) {
+        showToast("السطر ده مش مربوط بتحويل في سجل الاستلام، والإنزال محتاج تحويل موجود — استخدم «تعديل الحالة» الأول.");
+        return;
+      }
+      if (!["cancelled", "pending_error", "pending_relations"].includes(transfer.status)) {
+        showToast("الإنزال متاح للتحويل الملغي أو معلق الخطأ أو معلق العلاقات فقط.");
+        return;
+      }
+      transferCaseTargetId = err.id;
+      document.getElementById("transferCaseWho").textContent = err.accN + " · " + (err.branch || "-");
+      const select = document.getElementById("transferCaseBranch");
+      select.innerHTML = BRANCHES.map((b) => `<option value="${escapeHtml(String(b.code))}">${escapeHtml(formatBranch3(b.code) + " - " + b.name)}</option>`).join("");
+      const originalCode = transfer.branchCode == null ? "" : String(transfer.branchCode);
+      if (originalCode && BRANCHES.some((b) => String(b.code) === originalCode)) select.value = originalCode;
+      document.getElementById("transferCaseNotes").value = "";
+      transferCaseIssue("");
+      transferCaseOpener = document.activeElement;
+      document.getElementById("transferCaseModal").classList.add("open");
+      bindTransferCaseKeys();
+      setTimeout(function () {
+        const ok = document.getElementById("btnConfirmTransferCase");
+        if (ok) { try { ok.focus(); } catch (e) {} }
+      }, 30);
+    };
+
+    window.closeTransferCaseModal = function () {
+      transferCaseTargetId = null;
+      const modal = document.getElementById("transferCaseModal");
+      if (modal) modal.classList.remove("open");
+      const back = transferCaseOpener;
+      transferCaseOpener = null;
+      if (back && document.contains(back)) { try { back.focus(); } catch (e) {} }
+    };
+
+    window.confirmTransferCase = function () {
+      const err = state.errors.find((x) => sameId(x.id, transferCaseTargetId));
+      if (!err) { window.closeTransferCaseModal(); return; }
+      if (!requirePerm("dispatch.create", "ليس لديك صلاحية إنزال التحويلات")) return;
+      if (errorIsClosed(err)) { transferCaseIssue("السجل ده مقفول خلاص."); return; }
+      const transfer = linkedTransferForError(err);
+      if (!transfer) { transferCaseIssue("مفيش تحويل مربوط بالكود ده في سجل الاستلام، فالإنزال مش ممكن من هنا."); return; }
+      if (!["cancelled", "pending_error", "pending_relations"].includes(transfer.status)) {
+        transferCaseIssue("حالة التحويل الحالية مش بتسمح بالإنزال.");
+        return;
+      }
+      const targetCodeRaw = String(document.getElementById("transferCaseBranch").value || "");
+      const targetObj = BRANCHES.find((b) => String(b.code) === targetCodeRaw);
+      if (!targetObj) { transferCaseIssue("اختر الفرع المستهدف."); return; }
+      const targetCode = targetObj.code;
+      const originalBranchCode = transfer.branchCode == null ? "" : String(transfer.branchCode);
+      if (String(targetCode) !== String(originalBranchCode) && !hasPerm("dispatch.change_branch")) {
+        transferCaseIssue("تغيير الفرع المستهدف محتاج صلاحية تغيير الفرع المستهدف.");
+        return;
+      }
+      const already = (state.dispatches || []).some((d) => !d.archived
+        && String(d.barcode) === String(err.accN)
+        && String(d.targetBranchCode) === String(targetCode));
+      if (already) { transferCaseIssue("الكود ده متنزل للفرع ده قبل كده."); return; }
+      const btn = document.getElementById("btnConfirmTransferCase");
+      if (btn && btn.disabled) return;
+      if (btn) btn.disabled = true;
+      const notes = document.getElementById("transferCaseNotes").value.trim();
+      const user = getCurrentUser();
+      const now = nowIso();
+      const originalBranchName = transfer.branchName
+        || ((BRANCHES.find((b) => String(b.code) === originalBranchCode) || {}).name || "");
+      const targetBranchName = `${targetObj.name} (${formatBranch3(targetObj.code)})`;
+      enqueueWrite("إنزال التحويل " + err.accN + " للفرع", async () => {
+        try {
+          const saved = await dbInsert("branch_dispatches", {
+            id: uuid(),
+            transfer_id: transfer.id || null,
+            barcode_full: err.accN,
+            original_branch_code: originalBranchCode || null,
+            original_branch_name: originalBranchName || null,
+            target_branch_code: String(targetCode),
+            target_branch_name: targetBranchName,
+            branch_was_modified: String(targetCode) !== String(originalBranchCode),
+            dispatched_by: user.id || null,
+            dispatched_at: now,
+            notes: notes || null,
+            is_archived: false,
+            updated_by: user.id || null,
+            updated_at: now
+          });
+          state.dispatches.unshift({
+            id: (saved && saved.id) || uuid(),
+            transferId: transfer.id || null,
+            barcode: err.accN,
+            patientName: err.patientName || "",
+            contractName: err.contract || "",
+            originalBranchCode,
+            originalBranchName,
+            targetBranchCode: String(targetCode),
+            targetBranchName,
+            notes,
+            dispatchedBy: user.id || "",
+            dispatchedByName: user.fullName || "-",
+            createdAt: now,
+            dispatchedAtText: nowFormatted(),
+            archived: false
+          });
+          addLifecycleEvent(
+            err.accN,
+            "DISPATCHED_TO_BRANCH",
+            "تم تحويل الحالة وإنزالها للفرع",
+            `الفرع: ${targetBranchName}${notes ? " | ملاحظات: " + notes : ""}`,
+            targetBranchName
+          );
+          addAuditLog("الأخطاء", "تم تحويل الحالة وإنزالها للفرع", err.accN, targetBranchName);
+          await dbUpdate("transfer_errors", err.id, {
+            is_resolved: true,
+            resolved_at: now,
+            updated_by: user.id || null,
+            updated_at: now
+          });
+          err.resolved = true;
+          err.resolvedAt = now;
+          err.deliveredStatus = "تم الحل";
+          saveState();
+          renderAll();
+          window.closeTransferCaseModal();
+          showToast("تم تحويل الحالة وإنزالها للفرع");
+        } catch (error) {
+          transferCaseIssue(writeIssueText("تم تحويل الحالة", error));
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      });
     };
 
     /* v50: full existing history RPC only for active admin; other roles use RLS-loaded rows. */
