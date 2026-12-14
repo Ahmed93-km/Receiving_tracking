@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v90-list-scope-switch-optional-patient-name" />
+    <meta name="alfa-ui-build" content="v92-receiving-empty-state" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -870,9 +870,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         <div class="card">
           <div class="card-title">
             <span>سجل التحويلات المستلمة (كل الحالات)</span>
+            <span class="scope-switch">بتشوف: <select id="scopeSel-receiving" data-scope-key="receiving" onchange="setScopeChoice('receiving', this.value)"><option value="own">سجلي</option><option value="all">كل السجلات</option></select></span>
             <input type="text" id="searchTransfersInput" placeholder="بحث برقم الكود أو الفرع..." style="max-width: 260px;" />
               <button type="button" class="btn-light" data-archive-view="transfer" aria-expanded="false">سجل أرشيف التحويلات</button>
           </div>
+          <p class="muted" id="scopeNote-receiving" style="margin:0 0 10px;font-size:12px;">السجل ده بيعرض التحويلات اللي استلمتها إنت بس، والأخطاء اليدوية اللي سجلتها — شغل باقي المراجعين موجود في التقارير.</p>
           <p id="receiptProgress" role="status" hidden style="font-size:12px;color:var(--muted);overflow-wrap:anywhere;"></p>
           <div class="table-wrap">
             <table>
@@ -3050,14 +3052,16 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     /* ============================================================
        v90 — نطاق القائمة: «سجلي» أو «كل السجلات».
-       خمس قوائم بس: سجل المراجعة، شيت الأخطاء (+أرشيفه)، سجل متابعة
+       خمس قوائم: سجل المراجعة، شيت الأخطاء (+أرشيفه)، سجل متابعة
        الأخطاء، معلقات العلاقات (+المستلَم)، سجل الاستثناءات (+المكتمل).
+       v91 — بقت ستة: اتضاف سجل التحويلات المستلمة في شاشة الاستلام
+       (الجدول بس، فورم الاستلام نفسه فضل مشترك زي ما هو).
        كل قائمة ليها اختيار فوقها، بيفتح على «سجلي» دايمًا، ولو المستخدم
        غيّره لـ«كل السجلات» بيفضل كده لنفس المستخدم على نفس الجهاز لحد
        ما يرجّعه. التقارير والبحث بالكود مالهمش اختيار وبيشوفوا كل حاجة.
        ده عرض بس: مفيش أي قراءة أو كتابة في القاعدة اتغيرت.
        ============================================================ */
-    const SCOPE_LISTS = ["audit", "errors", "errorlog", "relations", "exceptions"];
+    const SCOPE_LISTS = ["audit", "errors", "errorlog", "relations", "exceptions", "receiving"];
     const SCOPE_NOTES = {
       audit: {
         own: "الشاشة بتعرض حركاتك إنت بس — شغل باقي المستخدمين موجود في التقارير.",
@@ -3078,6 +3082,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       exceptions: {
         own: "السجل ده بيعرض استثناءاتك إنت بس — شغل باقي المراجعين موجود في التقارير.",
         all: "السجل ده بيعرض كل الاستثناءات المسجلة."
+      },
+      receiving: {
+        own: "السجل ده بيعرض التحويلات اللي استلمتها إنت بس، والأخطاء اليدوية اللي سجلتها — شغل باقي المراجعين موجود في التقارير.",
+        all: "السجل ده بيعرض كل التحويلات المستلمة عند كل المراجعين."
       }
     };
 
@@ -5362,7 +5370,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     }
 
     function renderTransfersTable() {
-      const q = (document.getElementById("searchTransfersInput").value || "").trim().toLowerCase();
+      const rawQ = (document.getElementById("searchTransfersInput").value || "").trim();
+      const q = rawQ.toLowerCase();
       /* v71 — السجل ده مش مقصور على اللي استلمته انت ولا على حالة معينة: كل تحويل
          غير مؤرشف بيظهر هنا بأي حالة ومهما كان اللي استلمه (الاستلام من شاشة الأخطاء
          أو العلاقات أو الاستثناءات كله بيظهر). الأرشيف ليه سجله لوحده،
@@ -5384,8 +5393,35 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         })
         .filter(function (e) { return hits(e.accN, e.branch); })
         .map((e) => ({ kind: "manualError", at: e.createdAt || "", row: e }));
-      const rows = transferRows.concat(manualRows)
+      /* v91 — نفس قاعدة باقي القوائم: «سجلي» = التحويلات اللي استلمتها إنت
+         والأخطاء اليدوية اللي سجلتها، و«كل السجلات» = كل اللي وصل للصفحة.
+         السطر اليدوي مالوش تحويل، فمالكه هنا هو اللي سجّله. */
+      const allRows = transferRows.concat(manualRows)
         .sort((a, b) => String(b.at).localeCompare(String(a.at)));
+      const receivingAll = scopeChoice("receiving") === "all";
+      const rows = receivingAll
+        ? allRows
+        : allRows.filter((item) => (item.kind === "manualError"
+            ? ownRows([item.row], "createdBy").length === 1
+            : ownRows([item.row], "receivedBy").length === 1));
+
+      /* v92 — رسالة الجدول الفاضي بتتكلم عن الجدول ده بالظبط: النطاق الحالي
+         والبحث الحالي. ولو البحث مالوش نتيجة في «سجلي» بتقول كام سطر مطابق
+         بره النطاق، عشان يبان إن فيه حاجة مستخبية مش إن الجدول بايظ. */
+      const scopeLabel = receivingAll ? "كل السجلات" : "سجلي";
+      let emptyText;
+      if (q) {
+        emptyText = `مفيش تحويل مطابق لـ «${rawQ}» في «${scopeLabel}».`;
+        if (!receivingAll && allRows.length) {
+          const n = allRows.length;
+          const nText = n === 1 ? "سطر واحد مطابق" : (n === 2 ? "سطرين مطابقين" : `${n} سطور مطابقة`);
+          emptyText += ` فيه ${nText} في «كل السجلات».`;
+        }
+      } else {
+        emptyText = receivingAll
+          ? "مفيش أي تحويل مستلم في السجل."
+          : "مفيش تحويلات مستلمة باسمك في السجل. حوّل على «كل السجلات» لو عايز تشوف شغل باقي المراجعين.";
+      }
 
       document.getElementById("transfersTableBody").innerHTML =
         rows
@@ -5446,7 +5482,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
               </tr>
             `;
           })
-          .join("") || `<tr><td colspan="7" style="text-align:center; color: var(--muted);">لا توجد تحويلات مستلمة في السجل — المؤرشف منها في «سجل أرشيف التحويلات».</td></tr>`;
+          .join("") || `<tr><td colspan="7" style="text-align:center; color: var(--muted);">${escapeHtml(emptyText)}</td></tr>`;
     }
 
     function getFilteredErrorsForSelectedBranch() {
