@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v93-hide-empty-patient-column" />
+    <meta name="alfa-ui-build" content="v96-errors-search-and-resolve-keys" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -950,6 +950,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             <span>شيت أخطاء الفروع</span>
             <div class="branch-actions-bar">
               <span class="scope-switch">بتشوف: <select id="scopeSel-errors" data-scope-key="errors" onchange="setScopeChoice('errors', this.value)"><option value="own">سجلي</option><option value="all">كل السجلات</option></select></span>
+              <input type="text" id="searchErrorsInput" placeholder="بحث بالكود أو اسم المريض أو الفرع..." style="max-width: 240px;" autocomplete="off" oninput="renderErrorsTable()" />
               <select id="filterErrorBranch" style="max-width: 240px;"></select>
               <button type="button" class="btn-light" data-archive-view="error" aria-expanded="false">سجل أرشيف الأخطاء المحلولة والمؤرشفة</button>
               <button type="button" id="btnPrintBranchErrors" class="btn-info" style="padding:7px 12px;font-size:12px;">طباعة</button>
@@ -1611,9 +1612,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
   </div>
 
   <div id="resolveConfirmModal" class="modal-backdrop">
-    <div class="modal-box" style="max-width:460px;">
+    <div class="modal-box" style="max-width:460px;" role="dialog" aria-modal="true" aria-labelledby="resolveConfirmTitle">
       <div class="card-title">
-        <span>تأكيد تم الحل</span>
+        <span id="resolveConfirmTitle">تأكيد تم الحل</span>
         <span class="pill" style="background: var(--bg); color: var(--text);" id="resolveConfirmWho">-</span>
       </div>
       <p id="resolveConfirmText" style="margin:0;font-size:13px;line-height:22px;color:var(--muted);">
@@ -5494,8 +5495,18 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     function getFilteredErrorsForSelectedBranch() {
       const branchFilter = document.getElementById("filterErrorBranch").value;
+      /* v96 — خانة بحث في الشيت. نفس أعمدة الجدول اللي بتهم المستخدم:
+         الكود، اسم المريض، التعاقد، نوع الخطأ، المطلوب، الفرع، واللي سجّله. */
+      const searchEl = document.getElementById("searchErrorsInput");
+      const q = String(searchEl ? searchEl.value : "").trim().toLowerCase();
+      const hitSearch = (e) => !q || [
+        e.accN, e.patientName, e.contract, e.mistake, e.notes,
+        e.branch, e.branchCode, e.createdByName
+      ].map((v) => String(v == null ? "" : v)).join(" ").toLowerCase().indexOf(q) !== -1;
       /* الشيت هو شغل مفتوح: اللي اتحل أو اتأرشف مش بيظهر فيه (بيظهر في التقارير) */
-      const rows = screenRows(state.errors, "createdBy", "errors").filter((e) => !e.archived && !e.resolved && (!branchFilter || String(e.branchCode) === String(branchFilter)));
+      const rows = screenRows(state.errors, "createdBy", "errors")
+        .filter((e) => !e.archived && !e.resolved && (!branchFilter || String(e.branchCode) === String(branchFilter)))
+        .filter(hitSearch);
       const bObj = BRANCHES.find((b) => Number(b.code) === Number(branchFilter));
       const branchLabel = branchFilter
         ? (bObj ? `${bObj.name} (${formatBranch3(bObj.code)})` : `فرع ${branchFilter}`)
@@ -5536,6 +5547,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     function renderErrorsTable() {
       const { rows } = getFilteredErrorsForSelectedBranch();
+      const searchEl = document.getElementById("searchErrorsInput");
+      const rawQ = String(searchEl ? searchEl.value : "").trim();
+      const q = rawQ.toLowerCase();
+      const branchFilter = (document.getElementById("filterErrorBranch") || {}).value || "";
       const canResolve = hasPerm("transfer.resolve_pending");
       const body = rows.map(e => {
         const closed = errorIsClosed(e);
@@ -5584,8 +5599,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const errorsHasName = errorSheetShape(rows).hasAnyName;
       const errorsTable = document.getElementById("errorsSheetTable");
       if (errorsTable) errorsTable.classList.toggle("no-patient", !errorsHasName);
+      const errorsEmpty = q
+        ? `مفيش خطأ مطابق لـ «${rawQ}»${branchFilter ? " في الفرع المختار" : ""}${scopeChoice("errors") === "all" ? "" : " في «سجلي»"}.`
+        : "لا توجد أخطاء مسجلة";
       document.getElementById("errorsTableBody").innerHTML = body ||
-        `<tr><td colspan="${errorsHasName ? 8 : 7}" style="text-align:center;color:var(--muted);">لا توجد أخطاء مسجلة</td></tr>`;
+        `<tr><td colspan="${errorsHasName ? 8 : 7}" style="text-align:center;color:var(--muted);">${escapeHtml(errorsEmpty)}</td></tr>`;
       document.querySelectorAll("#errorsTableBody [data-error-archive]").forEach(b => b.addEventListener("click", () => archiveRecord("error", b.dataset.errorArchive)));
     }
 
@@ -5767,6 +5785,38 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     /* v35 — ضغطة «تم الحل» بتفتح تأكيد بسيط (موافق / إلغاء) وبس.
        الإلغاء مابيعملش أي حاجة ويسيب الصف زي ما هو. */
     let resolveConfirmId = null;
+    /* v96 — نافذة تأكيد «تم الحل»: Enter = موافق، Esc = إلغاء، Tab بين الزرارين،
+       والضغط على الخلفية يلغي. التركيز بيرجع للزرار اللي فتح النافذة. */
+    let resolveConfirmOpener = null;
+
+    function bindResolveConfirmKeys() {
+      const modal = document.getElementById("resolveConfirmModal");
+      if (!modal || modal.dataset.keysBound) return;
+      modal.dataset.keysBound = "1";
+      document.addEventListener("keydown", function (e) {
+        if (!modal.classList.contains("open")) return;
+        if (e.key === "Escape") { e.preventDefault(); window.closeResolveConfirm(); return; }
+        if (e.key === "Enter") {
+          const el = document.activeElement;
+          /* لو التركيز على زرار جوه النافذة، المتصفح نفسه هيضغطه */
+          if (el && el.tagName === "BUTTON" && modal.contains(el)) return;
+          e.preventDefault();
+          window.confirmErrorResolved();
+          return;
+        }
+        if (e.key === "Tab") {
+          const ok = document.getElementById("btnConfirmResolve");
+          const cancel = document.getElementById("btnCancelResolve");
+          const btns = [ok, cancel].filter(Boolean);
+          if (btns.length < 2) return;
+          if (e.shiftKey && document.activeElement === btns[0]) { e.preventDefault(); btns[btns.length - 1].focus(); }
+          else if (!e.shiftKey && document.activeElement === btns[btns.length - 1]) { e.preventDefault(); btns[0].focus(); }
+        }
+      });
+      modal.addEventListener("click", function (e) {
+        if (e.target === modal) window.closeResolveConfirm();
+      });
+    }
 
     window.markErrorDeliveredAndArchive = function (id) {
       const err = state.errors.find((x) => sameId(x.id, id));
@@ -5785,7 +5835,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           ? "الكود ده هيتحول إلى مستلم صحيح، وسجل الخطأ هيتقفل ومش هينفع يتعدل بعد كده."
           : "مفيش تحويل مربوط بالكود ده، فسجل الخطأ هو اللي هيتقفل بس ومش هينفع يتعدل بعده. التحويل نفسه مش هيتغير لأنه مش موجود.";
       }
+      resolveConfirmOpener = document.activeElement;
       document.getElementById("resolveConfirmModal").classList.add("open");
+      bindResolveConfirmKeys();
+      setTimeout(function () {
+        const ok = document.getElementById("btnConfirmResolve");
+        if (ok) { try { ok.focus(); } catch (e) {} }
+      }, 30);
     };
 
     /* v50: full existing history RPC only for active admin; other roles use RLS-loaded rows. */
@@ -5862,6 +5918,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       resolveConfirmId = null;
       const modal = document.getElementById("resolveConfirmModal");
       if (modal) modal.classList.remove("open");
+      const back = resolveConfirmOpener;
+      resolveConfirmOpener = null;
+      if (back && document.contains(back)) { try { back.focus(); } catch (e) {} }
     };
 
     /* v74 — قفل خطأ مسجل بالايد من غير تحويل مربوط.
