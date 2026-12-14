@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v97-transfer-case-to-branch" />
+    <meta name="alfa-ui-build" content="v98-modal-arrow-nav" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -8961,6 +8961,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
       /* v83 — نفس التنقل بالأسهم في صف الحالة وصفوف اللوحات (الملاحظات/الاستثناءات) */
       document.querySelectorAll("#screen-receiving .action-bar").forEach(installActionBarArrows);
+      /* v98 — نفس التنقل جوه كل النوافذ كمان (تم الحل، تم تحويل الحالة، الصلاحيات،
+         الأرشيف، تعديل الخطأ، وغيرها). الأسهم بتتنقل بين أزرار النافذة بس،
+         ولو التركيز جوه خانة نص أو قائمة الأسهم بتفضل شغالة عادي جوه الخانة
+         (نفس قاعدة v83)، وEnter بينفّذ الزرار اللي عليه التركيز. */
+      document.querySelectorAll(".modal-backdrop .action-bar").forEach(installActionBarArrows);
 
       const errAccInput = document.getElementById("errAccN");
       document.getElementById("errBranchSelect").addEventListener("change", () => {
