@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v92-receiving-empty-state" />
+    <meta name="alfa-ui-build" content="v93-hide-empty-patient-column" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -107,6 +107,13 @@
     }
 
     /* v90 — اختيار نطاق القائمة فوق كل شيت: «سجلي» أو «كل السجلات» */
+    /* v93 — نفس قاعدة النسخ، بس على الجدول اللي على الشاشة: لو كل السطور
+       الظاهرة مفيهاش اسم مريض، عمود «اسم المريض» كله يختفي. */
+    #errorsSheetTable.no-patient th:nth-child(3),
+    #errorsSheetTable.no-patient td:nth-child(3),
+    #errorLogTable.no-patient th:nth-child(3),
+    #errorLogTable.no-patient td:nth-child(3) { display: none; }
+
     .scope-switch {
       display: inline-flex;
       align-items: center;
@@ -951,7 +958,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           </div>
           <p class="muted" id="scopeNote-errors" style="margin:0 0 10px;font-size:12px;">الشيت ده بيعرض أخطاءك إنت بس — شغل باقي المراجعين موجود في التقارير.</p>
           <div class="table-wrap">
-            <table>
+            <table id="errorsSheetTable">
               <thead>
                 <tr>
                   <th>كود الفرع</th><th>الكود الكامل ACC</th><th>اسم المريض</th><th>الشركة</th><th>الخطأ</th><th>المطلوب</th><th>الحالة</th><th>إجراءات</th>
@@ -987,7 +994,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             <input id="searchErrorLogInput" type="text" placeholder="مثال: 2452612001 أو 245 أو اسم المريض" autocomplete="off" oninput="renderErrorLogTable()" />
           </div>
           <div style="overflow-x:auto;">
-            <table>
+            <table id="errorLogTable">
               <thead>
                 <tr>
                   <th>التاريخ والوقت</th>
@@ -5571,8 +5578,14 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           `</td>` +
           `<td style="white-space:nowrap;">${editBtn} ${resolveBtn} ${statusBtn} <button type="button" class="btn-warning" data-error-archive="${escapeHtml(e.id)}" ${canArchiveRow("error", e) ? "" : "disabled"}>أرشفة</button></td></tr>`;
       }).join("");
+      /* v93 — نفس قاعدة الطباعة والنسخ: عمود اسم المريض يظهر بس لو فيه
+         سطر ظاهر واحد فيه اسم. القرار بيتحسب من جديد مع كل رسم، فالفلتر
+         بالفرع أو تغيير النطاق بيعيد حسابه. */
+      const errorsHasName = errorSheetShape(rows).hasAnyName;
+      const errorsTable = document.getElementById("errorsSheetTable");
+      if (errorsTable) errorsTable.classList.toggle("no-patient", !errorsHasName);
       document.getElementById("errorsTableBody").innerHTML = body ||
-        `<tr><td colspan="8" style="text-align:center;color:var(--muted);">لا توجد أخطاء مسجلة</td></tr>`;
+        `<tr><td colspan="${errorsHasName ? 8 : 7}" style="text-align:center;color:var(--muted);">لا توجد أخطاء مسجلة</td></tr>`;
       document.querySelectorAll("#errorsTableBody [data-error-archive]").forEach(b => b.addEventListener("click", () => archiveRecord("error", b.dataset.errorArchive)));
     }
 
@@ -8840,10 +8853,19 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             const d=pendingErrorDraft;
             if(d.actorId!==user.id||!hasPerm('transfer.receive'))throw new Error('صلاحية الاستلام مطلوبة');
             if(String(d.parsed.branchCode)!==String(bCode))throw new Error('فرع الخطأ لا يطابق فرع التحويل');
+            /* v93 — دالة القاعدة بتستقبل السنة بخانتين (0..99)، وparseCode بيرجّع
+               السنة كاملة (2026). قبل كده كان بيتبعت 2026 فالطلب بيترفض
+               بـ«الباركود أو الفترة غير صحيح». بنحوّلها لخانتين هنا. */
+            const rpcYear=Number(String(d.parsed.year).slice(-2));
+            const rpcMonth=Number(d.parsed.month);
+            const rpcSeq=String(d.parsed.seq==null?"":d.parsed.seq);
+            if(!d.parsed.valid||!(rpcYear>=0&&rpcYear<=99)||!(rpcMonth>=1&&rpcMonth<=12)||!/^[0-9]+$/.test(rpcSeq)){
+              throw new Error('تعذر قراءة فترة الكود '+accN+' — راجع الكود أو سجّل الخطأ من غير استلام');
+            }
             const res=await sb.rpc('alfa_receive_pending_error',{
               p_barcode:accN,p_method:d.method,p_branch:Number(d.parsed.branchCode),
-              p_branch_name:d.parsed.rawBranchName,p_year:Number(d.parsed.year),
-              p_month:Number(d.parsed.month),p_seq:String(d.parsed.seq),
+              p_branch_name:d.parsed.rawBranchName,p_year:rpcYear,
+              p_month:rpcMonth,p_seq:rpcSeq,
               p_patient:patientName,p_contract:contract,p_mistake:mistake,p_required:notes
             });
             if(res.error)throw res.error;
@@ -9403,6 +9425,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       });
       const shown = matched.slice(0, ERROR_LOG_RENDER_CAP);
 
+      /* v93 — نفس قاعدة شيت الأخطاء على سجل المتابعة: عمود اسم المريض
+         يختفي لو كل السطور الظاهرة مفيهاش اسم. */
+      const logHasName = shown.some(function (r) { return String(r.patientName || "").trim() !== ""; });
+      const logCols = logHasName ? 7 : 6;
+      const logTableEl = document.getElementById("errorLogTable");
+      if (logTableEl) logTableEl.classList.toggle("no-patient", !logHasName);
+
       const countEl = document.getElementById("errorLogCount");
       if (countEl) countEl.textContent = String(matched.length);
       const hintEl = document.getElementById("errorLogHint");
@@ -9414,8 +9443,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       }
 
       const emptyRow = q
-        ? `<tr><td colspan="7" style="text-align:center;color:var(--muted);">مفيش أي حركة مطابقة لـ «${escapeHtml(rawQ)}»</td></tr>`
-        : `<tr><td colspan="7" style="text-align:center;color:var(--muted);">مفيش أي حركة مسجلة على الأخطاء لسه</td></tr>`;
+        ? `<tr><td colspan="${logCols}" style="text-align:center;color:var(--muted);">مفيش أي حركة مطابقة لـ «${escapeHtml(rawQ)}»</td></tr>`
+        : `<tr><td colspan="${logCols}" style="text-align:center;color:var(--muted);">مفيش أي حركة مسجلة على الأخطاء لسه</td></tr>`;
 
       body.innerHTML = shown.length
         ? shown.map(function (r) {
