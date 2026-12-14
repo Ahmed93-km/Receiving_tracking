@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v99-transfer-case-click-bind" />
+    <meta name="alfa-ui-build" content="v101-errors-row-selection" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -109,10 +109,22 @@
     /* v90 — اختيار نطاق القائمة فوق كل شيت: «سجلي» أو «كل السجلات» */
     /* v93 — نفس قاعدة النسخ، بس على الجدول اللي على الشاشة: لو كل السطور
        الظاهرة مفيهاش اسم مريض، عمود «اسم المريض» كله يختفي. */
-    #errorsSheetTable.no-patient th:nth-child(3),
-    #errorsSheetTable.no-patient td:nth-child(3),
+    /* v101 — عمود التحديد اتحط أول شيت الأخطاء، فاسم المريض بقى العمود الرابع
+       في الشيت ده بس. سجل متابعة الأخطاء زي ما هو (العمود التالت). */
+    #errorsSheetTable.no-patient th:nth-child(4),
+    #errorsSheetTable.no-patient td:nth-child(4),
     #errorLogTable.no-patient th:nth-child(3),
     #errorLogTable.no-patient td:nth-child(3) { display: none; }
+
+    /* v101 — عمود التحديد: علامة على كل سطر بتحدد إذا كان هيتنسخ مع «نسخ الجدول».
+       السطر اللي مش متحدد بيفضل ظاهر على الشاشة بكل بياناته، بس باهت شوية عشان
+       يبان إنه مش هيتنسخ. التحديد مش بيتحفظ ولا بيعيش بعد الرسم. */
+    #errorsSheetTable th.err-tick,
+    #errorsSheetTable td.err-tick { width: 34px; min-width: 34px; text-align: center; padding: 6px 4px; }
+    #errorsSheetTable th.err-tick input,
+    #errorsSheetTable td.err-tick input { margin: 0; vertical-align: middle; }
+    #errorsSheetTable tr.err-unselected td:not(.err-tick) { opacity: .5; }
+    .tick-count { font-size: 11px; font-weight: 700; color: var(--muted); white-space: nowrap; }
 
     .scope-switch {
       display: inline-flex;
@@ -955,6 +967,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
               <button type="button" class="btn-light" data-archive-view="error" aria-expanded="false">سجل أرشيف الأخطاء المحلولة والمؤرشفة</button>
               <button type="button" id="btnPrintBranchErrors" class="btn-info" style="padding:7px 12px;font-size:12px;">طباعة</button>
               <button type="button" id="btnCopyErrorsForMail" class="btn-primary" style="padding:7px 12px;font-size:12px;">نسخ الجدول</button>
+              <span class="tick-count" id="errTickCount"></span>
             </div>
           </div>
           <p class="muted" id="scopeNote-errors" style="margin:0 0 10px;font-size:12px;">الشيت ده بيعرض أخطاءك إنت بس — شغل باقي المراجعين موجود في التقارير.</p>
@@ -962,6 +975,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             <table id="errorsSheetTable">
               <thead>
                 <tr>
+                  <th class="err-tick"><input type="checkbox" id="errSelectAll" checked title="تحديد الكل — بيحدد أو يشيل تحديد كل التحويلات الظاهرة" aria-label="تحديد كل التحويلات الظاهرة" /></th>
                   <th>كود الفرع</th><th>الكود الكامل ACC</th><th>اسم المريض</th><th>الشركة</th><th>الخطأ</th><th>المطلوب</th><th>الحالة</th><th>إجراءات</th>
                 </tr>
               </thead>
@@ -5620,7 +5634,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
               ? "إنزال الكود للفرع وتسجيله في سجل الإنزال، وقفل السجل كـ«تم تحويل الحالة»"
               : "محتاج صلاحية إنزال التحويلات");
         const transferCaseBtn = `<button type="button" class="btn-info" style="padding:4px 9px;font-size:11px;" ${canTransferCase ? "" : "disabled"} title="${transferCaseTitle}" onclick="openTransferCaseModal('${e.id}')">تم تحويل الحالة</button>`;
-        return `<tr><td>${escapeHtml(String(e.branchCode))}</td><td><strong>${escapeHtml(e.accN)}</strong></td>` +
+        /* v101 — علامة التحديد أول السطر. كل سطر بيبدأ متحدد مع كل رسم. */
+        return `<tr data-error-row="${escapeHtml(e.id)}"><td class="err-tick"><input type="checkbox" data-error-tick="${escapeHtml(e.id)}" checked title="متحدد للنسخ — شيل العلامة لو مش عايز السطر ده في «نسخ الجدول»" aria-label="تحديد السطر للنسخ" /></td><td>${escapeHtml(String(e.branchCode))}</td><td><strong>${escapeHtml(e.accN)}</strong></td>` +
           `<td>${escapeHtml(e.patientName)}</td><td>${escapeHtml(e.contract)}</td><td>${escapeHtml(e.mistake)}</td>` +
           `<td>${escapeHtml(e.notes || "-")}</td><td>${status}` +
           (transferStatusText ? `<div style="font-size:10px;color:var(--muted);margin-top:3px;">حالة التحويل: ${escapeHtml(transferStatusText)}</div>` : "") +
@@ -5637,8 +5652,31 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         ? `مفيش خطأ مطابق لـ «${rawQ}»${branchFilter ? " في الفرع المختار" : ""}${scopeChoice("errors") === "all" ? "" : " في «سجلي»"}.`
         : "لا توجد أخطاء مسجلة";
       document.getElementById("errorsTableBody").innerHTML = body ||
-        `<tr><td colspan="${errorsHasName ? 8 : 7}" style="text-align:center;color:var(--muted);">${escapeHtml(errorsEmpty)}</td></tr>`;
+        `<tr><td colspan="${errorsHasName ? 9 : 8}" style="text-align:center;color:var(--muted);">${escapeHtml(errorsEmpty)}</td></tr>`;
       document.querySelectorAll("#errorsTableBody [data-error-archive]").forEach(b => b.addEventListener("click", () => archiveRecord("error", b.dataset.errorArchive)));
+      /* v101 — ربط عمود التحديد بعد كل رسم: علامة السطر، وعلامة العنوان اللي
+         بتحدد أو تشيل تحديد كل السطور الظاهرة. مفيش تخزين: الرسم الجديد بيبدأ
+         والكل متحدد، فأي فلتر أو بحث بيرجّع السطور اللي بتظهر متحددة. */
+      document.querySelectorAll("#errorsTableBody [data-error-tick]").forEach((box) => {
+        box.addEventListener("change", () => {
+          const row = box.closest("tr");
+          if (row) row.classList.toggle("err-unselected", !box.checked);
+          syncErrorSelectAll();
+        });
+      });
+      const selectAllBox = document.getElementById("errSelectAll");
+      if (selectAllBox && !selectAllBox.dataset.bound) {
+        selectAllBox.dataset.bound = "1";
+        selectAllBox.addEventListener("change", () => {
+          document.querySelectorAll("#errorsTableBody [data-error-tick]").forEach((box) => {
+            box.checked = selectAllBox.checked;
+            const row = box.closest("tr");
+            if (row) row.classList.toggle("err-unselected", !box.checked);
+          });
+          syncErrorSelectAll();
+        });
+      }
+      syncErrorSelectAll();
     }
 
     /* v90 — اسم المريض بقى اختياري في تسجيل الأخطاء، فقاعدة الطباعة والنسخ
@@ -5738,6 +5776,40 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       saveState();
     }
 
+    /* ============================================================
+       v101 — تحديد التحويلات اللي بتتنسخ من شيت أخطاء الفروع.
+       التحديد بيخص «نسخ الجدول» بس: النص المنسوخ وجدول HTML المنسوخ.
+       الشاشة والطباعة والتصدير بتفضل زي ما هي — كل السطور الظاهرة.
+       مفيش تخزين ولا حفظ: كل رسم بيبدأ وكل السطور متحددة، فنسخة اليوم
+       الافتراضية هي نفسها قبل التعديل بالحرف.
+       ============================================================ */
+    function errorTickBoxes() {
+      return Array.prototype.slice.call(document.querySelectorAll("#errorsTableBody [data-error-tick]"));
+    }
+
+    /* علامة العنوان بتتبع السطور: كلهم متحددين = متحددة، ولا واحد = فاضية،
+       وخليط = مربع نص-تحديد. والعداد جنب «نسخ الجدول» بيقول الكام من الكام. */
+    function syncErrorSelectAll() {
+      const boxes = errorTickBoxes();
+      const ticked = boxes.filter((b) => b.checked).length;
+      const head = document.getElementById("errSelectAll");
+      if (head) {
+        head.checked = boxes.length > 0 && ticked === boxes.length;
+        head.indeterminate = ticked > 0 && ticked < boxes.length;
+        head.disabled = boxes.length === 0;
+      }
+      const counter = document.getElementById("errTickCount");
+      if (counter) counter.textContent = boxes.length ? `متحدد للنسخ: ${ticked} من ${boxes.length}` : "";
+    }
+
+    /* بترجع null لما ميكونش فيه عمود تحديد في الصفحة (شيت فاضي)، وساعتها
+       النسخ بيمشي على كل السطور زي الأول. */
+    function tickedErrorIds() {
+      const boxes = errorTickBoxes();
+      if (!boxes.length) return null;
+      return new Set(boxes.filter((b) => b.checked).map((b) => String(b.getAttribute("data-error-tick"))));
+    }
+
     async function copySelectedBranchErrorsForMail() {
       const { rows, branchLabel } = getFilteredErrorsForSelectedBranch();
       if (!rows.length) {
@@ -5745,9 +5817,20 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         return;
       }
 
+      /* v101 — بننسخ السطور المتحددة بس. لو مفيش ولا سطر متحدد بنرفض النسخ
+         برسالة واضحة بدل ما ننسخ جدول فاضي. */
+      const tickedIds = tickedErrorIds();
+      const picked = tickedIds === null ? rows : rows.filter((e) => tickedIds.has(String(e.id)));
+      if (!picked.length) {
+        showToast("مفيش أي تحويل متحدد — علّم على تحويل واحد على الأقل (أو علّم على «تحديد الكل») وبعدين انسخ الجدول");
+        return;
+      }
+
+      /* أعمدة النسخ بتتحسب من السطور الظاهرة على الشاشة زي قبل كده بالحرف،
+         فشيل علامة سطر مش بيغيّر شكل الأعمدة، بيشيل السطر بس. */
       const shape = errorSheetShape(rows);
       const headers = shape.headers;
-      const dataRows = rows.map((e) => errorSheetCells(e, shape.hasAnyName, "-"));
+      const dataRows = picked.map((e) => errorSheetCells(e, shape.hasAnyName, "-"));
 
       const plainLines = [
         headers.join("\t"),
@@ -5808,9 +5891,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       }
 
       if (copied) {
-        addAuditLog("الأخطاء", `نسخ جدول الأخطاء والعناوين للميل (${branchLabel})`, "-", String(rows.length));
+        addAuditLog("الأخطاء", `نسخ جدول الأخطاء والعناوين للميل (${branchLabel})`, "-", String(picked.length));
         saveState();
-        showToast(`تم نسخ العناوين وبيانات ${rows.length} خطأ (${branchLabel}) للصق في الميل`);
+        const skipped = rows.length - picked.length;
+        showToast(`تم نسخ العناوين وبيانات ${picked.length} خطأ (${branchLabel}) للصق في الميل`
+          + (skipped ? ` — ${skipped} سطر مش متحدد اتشال من النسخ` : ""));
       } else {
         showToast("تعذر النسخ التلقائي من المتصفح");
       }
@@ -5902,6 +5987,29 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         || null;
     }
 
+    /* v100 — الإنزال ممكن ينجح والقفل يفشل (أو الشبكة تقطع بعد الإنزال).
+       عشان كده قبل أي إنزال جديد بندوّر على سطر إنزال مطابق: محليًا الأول،
+       وبعدين في القاعدة نفسها، عشان ما يتكتبش سطرين لنفس الكود ونفس الفرع. */
+    async function findExistingDispatch(barcode, targetCode) {
+      const local = (state.dispatches || []).find(function (d) {
+        return !d.archived && String(d.barcode) === String(barcode) && String(d.targetBranchCode) === String(targetCode);
+      });
+      if (local) return local;
+      try {
+        const res = await sb.from("branch_dispatches").select("id")
+          .eq("barcode_full", String(barcode))
+          .eq("target_branch_code", String(targetCode))
+          .eq("is_archived", false)
+          .limit(1);
+        if (res && !res.error && Array.isArray(res.data) && res.data.length) {
+          return { id: res.data[0].id, fromDb: true };
+        }
+      } catch (e) {
+        console.warn("[app] تعذر البحث عن سطر إنزال سابق", e);
+      }
+      return null;
+    }
+
     function bindTransferCaseKeys() {
       const modal = document.getElementById("transferCaseModal");
       if (!modal || modal.dataset.keysBound) return;
@@ -5990,10 +6098,6 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         transferCaseIssue("تغيير الفرع المستهدف محتاج صلاحية تغيير الفرع المستهدف.");
         return;
       }
-      const already = (state.dispatches || []).some((d) => !d.archived
-        && String(d.barcode) === String(err.accN)
-        && String(d.targetBranchCode) === String(targetCode));
-      if (already) { transferCaseIssue("الكود ده متنزل للفرع ده قبل كده."); return; }
       const btn = document.getElementById("btnConfirmTransferCase");
       if (btn && btn.disabled) return;
       if (btn) btn.disabled = true;
@@ -6006,7 +6110,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       try {
       enqueueWrite("إنزال التحويل " + err.accN + " للفرع", async () => {
         try {
-          const saved = await dbInsert("branch_dispatches", {
+          /* v100 — لو فيه إنزال مطابق بالفعل، منكتبش واحد تاني ونكمّل القفل */
+          const existingDispatch = await findExistingDispatch(err.accN, String(targetCode));
+          const saved = existingDispatch ? { id: existingDispatch.id } : await dbInsert("branch_dispatches", {
             id: uuid(),
             transfer_id: transfer.id || null,
             barcode_full: err.accN,
@@ -6022,7 +6128,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             updated_by: user.id || null,
             updated_at: now
           });
-          state.dispatches.unshift({
+          if (!existingDispatch) state.dispatches.unshift({
             id: (saved && saved.id) || uuid(),
             transferId: transfer.id || null,
             barcode: err.accN,
@@ -6039,14 +6145,22 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             dispatchedAtText: nowFormatted(),
             archived: false
           });
-          addLifecycleEvent(
-            err.accN,
-            "DISPATCHED_TO_BRANCH",
-            "تم تحويل الحالة وإنزالها للفرع",
-            `الفرع: ${targetBranchName}${notes ? " | ملاحظات: " + notes : ""}`,
-            targetBranchName
-          );
-          addAuditLog("الأخطاء", "تم تحويل الحالة وإنزالها للفرع", err.accN, targetBranchName);
+          /* الحركة في تاريخ الكود وسجل النشاط مش شرط لنجاح القفل: لو فشلت
+             بنكمل ونقفل الخطأ، وأي فشل فيها بيتسجل في الكونسول. */
+          try {
+            if (!existingDispatch) {
+              addLifecycleEvent(
+                err.accN,
+                "DISPATCHED_TO_BRANCH",
+                "تم تحويل الحالة وإنزالها للفرع",
+                `الفرع: ${targetBranchName}${notes ? " | ملاحظات: " + notes : ""}`,
+                targetBranchName
+              );
+              addAuditLog("الأخطاء", "تم تحويل الحالة وإنزالها للفرع", err.accN, targetBranchName);
+            }
+          } catch (historyError) {
+            console.warn("[app] تعذر تسجيل حركة التحويل", historyError);
+          }
           await dbUpdate("transfer_errors", err.id, {
             is_resolved: true,
             resolved_at: now,
@@ -6059,7 +6173,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           saveState();
           renderAll();
           window.closeTransferCaseModal();
-          showToast("تم تحويل الحالة وإنزالها للفرع");
+          showToast(existingDispatch
+            ? "الإنزال كان مسجل قبل كده — وسجل الخطأ اتقفل"
+            : "تم تحويل الحالة وإنزالها للفرع");
         } catch (error) {
           transferCaseIssue(writeIssueText("تم تحويل الحالة", error));
           showWriteIssue("errors", writeIssueText("تم تحويل الحالة", error));
