@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v110-code-profile" />
+    <meta name="alfa-ui-build" content="v113-multi-report" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -1413,6 +1413,12 @@
     .content:has(#screen-exceptions:not([style*="none"])) {
       min-width: 0;
     }
+
+    /* v111 — زرار مسح التقارير المحفوظة: لازم يختفي فعلاً لما مفيش تقارير
+       (ستايل الأزرار بيفرض display فبيتغلب على hidden) */
+    #screen-cashreview #cashClearSavedBtn[hidden] {
+      display: none !important;
+    }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
@@ -1716,12 +1722,18 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             والنقدي والآجل من الملف نفسه — مفيش لصق ومفيش أعمدة تتظبط بالإيد. الملف بيتقرا في المتصفح بس
             ومش بيتحمّل على أي سيرفر.
           </p>
-          <input type="file" id="cashReportFile" accept=".xls,.xlsx" style="display: none;" />
+          <!-- v113 — اختيار أكتر من تقرير مرة واحدة -->
+          <input type="file" id="cashReportFile" accept=".xls,.xlsx" multiple style="display: none;" />
           <div class="cash-bar">
             <button type="button" class="btn-primary" id="cashPickReportBtn">اختَر ملف التقرير</button>
             <span class="cash-note" id="cashReportName"></span>
             <select id="cashReportSel" style="max-width: 340px;" title="التقارير المرفوعة في الصفحة دي"></select>
+            <!-- v111 — التقارير محفوظة على الجهاز، والزرار بيمسحها -->
+            <button type="button" class="btn-light" id="cashClearSavedBtn" hidden>امسح التقارير المحفوظة (0)</button>
           </div>
+          <p class="cash-note" id="cashSavedNote" hidden>التقارير محفوظة على الجهاز ده لحد ما تمسحها — مش بتروح لأي سيرفر.</p>
+          <!-- v113 — نتيجة قراءة مجموعة ملفات: المقروء والفاشل بأسمائه -->
+          <div id="cashReportsNote" hidden></div>
           <div id="cashReportInfo"></div>
         </div>
 
@@ -6045,7 +6057,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       errorBranchContext = {code:"", source:""};
       handleErrorCodeDetection(transfer);
       /* v110 — لو الكود في تقرير اليوم، اسم المريض والشركة بيوصلوا متعبّيين */
-      prefillErrorReportProfile(code);
+      prefillErrorReportProfile(code, { force: true });
     }
 
     function handleErrorCodeDetection(knownTransfer = null) {
@@ -11593,8 +11605,15 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       document.getElementById("errBranchSelect").addEventListener("change", () => {
         errorBranchContext = {code:errAccInput.value.trim(), source:"manual"};
       });
-      errAccInput.addEventListener("input", handleErrorCodeDetection);
-      errAccInput.addEventListener("change", handleErrorCodeDetection);
+      errAccInput.addEventListener("input", function () {
+        handleErrorCodeDetection();
+        /* v112 — الكود اتغيّر: تعبئة الكود القديم تتشال قبل أي تعبئة جديدة */
+        prefillErrorReportProfile(errAccInput.value);
+      });
+      errAccInput.addEventListener("change", function () {
+        handleErrorCodeDetection();
+        prefillErrorReportProfile(errAccInput.value);
+      });
       errAccInput.addEventListener("keydown", (e) => {
         if (e.key === "Enter") {
           e.preventDefault();
@@ -12590,6 +12609,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       cashState.decisions = {};
       cashState.reviewIdx = -1;
       cashState.matchNote = "";
+      /* v111 — تقرير جديد = قرارات جديدة، فالمحفوظ بيتفضى معاه */
+      cashPersistDecisions();
       if (!file) { renderCashScreen(); return; }
       if (!window.AlfaReport || typeof window.AlfaReport.readReport !== "function") {
         cashState.reportError = "محرّك قراءة التقرير مش محمّل في الصفحة. أعد تحميل الصفحة وجرّب تاني.";
@@ -12612,6 +12633,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           cashState.batchId = uuid();
           cashState.reports.push({ fileName: cashState.fileName, report: parsed, at: nowIso(), batchId: cashState.batchId });
           cashState.activeReport = cashState.reports.length - 1;
+          /* v111 — بنحفظ الملف نفسه على الجهاز عشان يفضل بعد إعادة التحميل */
+          cashPersistReport(cashState.reports[cashState.reports.length - 1], buf);
           /* الفرع الافتراضي في شاشة الاستلام = فرع التقرير */
           const repBranch = cashReportBranchOf({ fileName: cashState.fileName, report: parsed }).code;
           if (repBranch) cashState.ajelBranch = repBranch;
@@ -12814,6 +12837,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         next = list.findIndex(function (item) { return !cashState.decisions[cashDigits(item.code)]; });
       }
       cashState.reviewIdx = next < 0 ? cashState.reviewIdx : next;
+      /* v111 — القرار بيتحفظ على الجهاز عشان يفضل بعد إعادة التحميل (نفس اليوم بس) */
+      cashPersistDecisions();
       renderCashScreen();
       if (decisionState === "ok") showToast("اتسجل مستند صحيح نقدي — " + cashDisplayCode(d));
       else showToast("اترفض — " + cashDisplayCode(d));
@@ -12836,6 +12861,14 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const box = document.getElementById("cashReportInfo");
       if (!box) return;
       if (nameEl) nameEl.textContent = cashState.fileName || "";
+      cashUpdateSavedUi();
+      /* v113 — رسالة نتيجة قراءة مجموعة الملفات (المقروء والفاشل) */
+      const reportsNoteEl = document.getElementById("cashReportsNote");
+      if (reportsNoteEl) {
+        const msg = cashState.reportsNote || "";
+        reportsNoteEl.hidden = !msg;
+        reportsNoteEl.innerHTML = msg ? '<div class="cash-warn-box">' + msg + "</div>" : "";
+      }
       const repSel = document.getElementById("cashReportSel");
       if (repSel) {
         const list = cashState.reports || [];
@@ -13014,7 +13047,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (note) {
         note.textContent = m
           ? ("المراجعة شغالة على " + cashReviewList().length + " كود ليهم مستند. القرارات في الصفحة دي بس — مفيش حفظ في قاعدة البيانات.")
-          : "اختَر الفولدر واضغط «مطابقة الأكواد».";
+          : (cashRestoredDecisionCount > 0
+            ? ("فيه " + cashRestoredDecisionCount + " قرار محفوظ من الشغل ده على الجهاز — اختَر الفولدر واضغط «مطابقة الأكواد» وهيرجعوا على أكوادهم.")
+            : "اختَر الفولدر واضغط «مطابقة الأكواد».");
       }
       if (invalidNote) {
         const invalid = Number((r.stats || {}).invalidCodeRows || 0);
@@ -13819,8 +13854,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (pickBtn && fileInput) {
         pickBtn.addEventListener("click", function () { fileInput.click(); });
         fileInput.addEventListener("change", function () {
-          const f = fileInput.files && fileInput.files[0];
-          cashOnReportFile(f);
+          /* v113 — كل الملفات المختارة مرة واحدة */
+          const files = fileInput.files ? Array.prototype.slice.call(fileInput.files) : [];
+          fileInput.value = "";
+          cashOnReportFiles(files);
         });
       }
       const folderBtn = document.getElementById("cashPickFolderBtn");
@@ -13890,6 +13927,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const ajelSel = document.getElementById("ajelBranchSel");
       if (ajelSel) ajelSel.addEventListener("change", function () { cashSetAjelBranch(ajelSel.value); });
       bindBranchCombo();
+      /* v111 — التقارير المحفوظة على الجهاز بترجع أول ما الصفحة تفتح */
+      bindCashSavedUi();
+      cashRestorePromise = cashRestoreReports();
       const repSel = document.getElementById("cashReportSel");
       if (repSel) {
         repSel.addEventListener("change", function () {
@@ -14589,7 +14629,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
        v110 — بيانات الكود من تقرير اليوم تتنقل مع أي إجراء:
        الاسم والشركة بس. المبلغ ممنوع يتنقل أو يتخزن.
        المصدر هو نفس lookup عمود «بيانات الكود من التقرير».
+       v112 — التعبئة مرتبطة بالكود: لما الكود يتغيّر، اللي اتعبّى
+       للكود القديم بيتشال قبل ما نعبّي للجديد. اللي المستخدم كتبه
+       بإيده مش بنلمسه.
        ============================================================ */
+    let errorProfileCode = "";
+    let errorProfilePrefill = { name: "", contract: "" };
+
     function reportProfileForCode(code) {
       const digits = cashDigits(code);
       if (!digits) return null;
@@ -14602,15 +14648,371 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return { patientName: patientName, company: company };
     }
 
+    /* بنشيل اللي إحنا اللي كتبناه بس: لو المستخدم غيّر الخانة بإيده، سايبينها */
+    function clearErrorProfilePrefill() {
+      const nameEl = document.getElementById("errPatientName");
+      const contractEl = document.getElementById("errContract");
+      if (nameEl && errorProfilePrefill.name && String(nameEl.value || "") === errorProfilePrefill.name) nameEl.value = "";
+      if (contractEl && errorProfilePrefill.contract && String(contractEl.value || "") === errorProfilePrefill.contract) contractEl.value = "";
+      errorProfilePrefill = { name: "", contract: "" };
+    }
+
+    /* كود جديد جاي من شاشة الاستلام: الخانتين بيتفضوا خالص قبل أي تعبئة،
+       عشان بيانات الكود القديم ما تروحش مع الكود الجديد */
+    function clearErrorProfileFields() {
+      const nameEl = document.getElementById("errPatientName");
+      const contractEl = document.getElementById("errContract");
+      if (nameEl) nameEl.value = "";
+      if (contractEl) contractEl.value = "";
+      errorProfilePrefill = { name: "", contract: "" };
+    }
+
     /* الكود اللي جاي من التقرير بيوصل شاشة الأخطاء باسم المريض والشركة متعبّيين.
-       مش بنكتب فوق أي حاجة المستخدم كتبها بنفسه. */
-    function prefillErrorReportProfile(code) {
-      const profile = reportProfileForCode(code);
+       ولما الكود يتغيّر، تعبئة الكود القديم بتتشال الأول:
+       force = كود جاي من شاشة الاستلام → الخانتين يتفضوا.
+       من غير force (المستخدم بيعدّل الكود بإيده) → بنشيل اللي إحنا كتبناه بس. */
+    function prefillErrorReportProfile(code, options) {
+      const force = Boolean(options && options.force);
+      const key = String(code == null ? "" : code).trim();
+      if (key !== errorProfileCode) {
+        if (force) clearErrorProfileFields(); else clearErrorProfilePrefill();
+        errorProfileCode = key;
+      }
+      const profile = reportProfileForCode(key);
       if (!profile) return;
       const nameEl = document.getElementById("errPatientName");
       const contractEl = document.getElementById("errContract");
-      if (nameEl && profile.patientName && !String(nameEl.value || "").trim()) nameEl.value = profile.patientName;
-      if (contractEl && profile.company && !String(contractEl.value || "").trim()) contractEl.value = profile.company;
+      if (nameEl && profile.patientName && !String(nameEl.value || "").trim()) {
+        nameEl.value = profile.patientName;
+        errorProfilePrefill.name = profile.patientName;
+      }
+      if (contractEl && profile.company && !String(contractEl.value || "").trim()) {
+        contractEl.value = profile.company;
+        errorProfilePrefill.contract = profile.company;
+      }
+    }
+
+    /* ============================================================
+       v111 — التقارير المرفوعة بتفضل بعد إعادة تحميل الصفحة.
+       بتتخزن في IndexedDB على الجهاز ده بس: الملف الخام + الاسم +
+       التاريخ. مفيش أي رفع لأي سيرفر.
+       أول ما الصفحة تفتح بنقراها ونعيد تحليلها بنفس AlfaReport.readReport
+       ونبني reports / activeReport / فرع الاستلام زي ما كانوا.
+       وقرارات القبول/الرفض بتاعة نفس اليوم بتتخزن معاها، وبتتمسح
+       بنفس زرار المسح. قرار يوم قديم مش بيظهر خالص.
+       ============================================================ */
+    const CASH_IDB_NAME = "alfa-cash-reports";
+    const CASH_IDB_REPORTS = "reports";
+    const CASH_IDB_DECISIONS = "decisions";
+    let cashSavedReportsCount = 0;
+    /* v111 — عدد القرارات اللي رجعت من الجهاز ولسه محتاجة مطابقة عشان تظهر على الأكواد */
+    let cashRestoredDecisionCount = 0;
+
+    function cashIdbOpen() {
+      return new Promise(function (resolve, reject) {
+        if (!window.indexedDB) { reject(new Error("IndexedDB مش متاح في المتصفح ده")); return; }
+        const req = indexedDB.open(CASH_IDB_NAME, 1);
+        req.onupgradeneeded = function () {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(CASH_IDB_REPORTS)) db.createObjectStore(CASH_IDB_REPORTS, { keyPath: "id" });
+          if (!db.objectStoreNames.contains(CASH_IDB_DECISIONS)) db.createObjectStore(CASH_IDB_DECISIONS, { keyPath: "day" });
+        };
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror = function () { reject(req.error || new Error("تعذر فتح تخزين الجهاز")); };
+      });
+    }
+
+    function cashIdbAll(storeName) {
+      return cashIdbOpen().then(function (db) {
+        return new Promise(function (resolve, reject) {
+          const tx = db.transaction(storeName, "readonly");
+          const req = tx.objectStore(storeName).getAll();
+          req.onsuccess = function () { resolve(req.result || []); };
+          req.onerror = function () { reject(req.error); };
+          tx.oncomplete = function () { db.close(); };
+        });
+      });
+    }
+
+    function cashIdbPut(storeName, value) {
+      return cashIdbOpen().then(function (db) {
+        return new Promise(function (resolve, reject) {
+          const tx = db.transaction(storeName, "readwrite");
+          tx.objectStore(storeName).put(value);
+          tx.oncomplete = function () { db.close(); resolve(true); };
+          tx.onerror = function () { db.close(); reject(tx.error); };
+          tx.onabort = function () { db.close(); reject(tx.error); };
+        });
+      });
+    }
+
+    function cashIdbDelete(storeName, key) {
+      return cashIdbOpen().then(function (db) {
+        return new Promise(function (resolve, reject) {
+          const tx = db.transaction(storeName, "readwrite");
+          tx.objectStore(storeName).delete(key);
+          tx.oncomplete = function () { db.close(); resolve(true); };
+          tx.onerror = function () { db.close(); reject(tx.error); };
+        });
+      });
+    }
+
+    function cashIdbClear(storeName) {
+      return cashIdbOpen().then(function (db) {
+        return new Promise(function (resolve, reject) {
+          const tx = db.transaction(storeName, "readwrite");
+          tx.objectStore(storeName).clear();
+          tx.oncomplete = function () { db.close(); resolve(true); };
+          tx.onerror = function () { db.close(); reject(tx.error); };
+        });
+      });
+    }
+
+    function cashUpdateSavedUi() {
+      const btn = document.getElementById("cashClearSavedBtn");
+      const note = document.getElementById("cashSavedNote");
+      const n = Number(cashSavedReportsCount || 0);
+      if (btn) {
+        btn.hidden = n <= 0;
+        btn.textContent = "امسح التقارير المحفوظة (" + n + ")";
+      }
+      if (note) note.hidden = n <= 0;
+    }
+
+    /* بعد كل تقرير بيترفع: بنحفظ الملف الخام نفسه عشان نقدر نعيد تحليله */
+    async function cashPersistReport(entry, buffer) {
+      if (!entry || !buffer) return;
+      try {
+        await cashIdbPut(CASH_IDB_REPORTS, {
+          id: entry.batchId,
+          fileName: entry.fileName || "",
+          at: entry.at || nowIso(),
+          branchCode: (cashReportBranchOf(entry).code || ""),
+          buffer: buffer
+        });
+        const rows = await cashIdbAll(CASH_IDB_REPORTS);
+        cashSavedReportsCount = rows.length;
+      } catch (e) {
+        /* التخزين مش متاح (وضع خاص أو مساحة ممتلئة): الشغل بيكمل عادي */
+      }
+      cashUpdateSavedUi();
+    }
+
+    function cashTodayKey() {
+      try { return String(todayCairoStr() || ""); } catch (e) { return ""; }
+    }
+
+    async function cashPersistDecisions() {
+      const day = cashTodayKey();
+      if (!day) return;
+      try {
+        await cashIdbPut(CASH_IDB_DECISIONS, { day: day, decisions: cashState.decisions || {}, savedAt: nowIso() });
+      } catch (e) {}
+    }
+
+    /* قرارات نفس اليوم بس. أي قرار ليوم فات بيتشال، ومش بيترجع كأنه جديد. */
+    async function cashRestoreDecisions() {
+      let rows = [];
+      try { rows = await cashIdbAll(CASH_IDB_DECISIONS); } catch (e) { return; }
+      const day = cashTodayKey();
+      for (let i = 0; i < rows.length; i++) {
+        if (rows[i].day !== day) { try { await cashIdbDelete(CASH_IDB_DECISIONS, rows[i].day); } catch (e) {} }
+      }
+      const today = rows.find(function (r) { return r.day === day; });
+      if (!today || !today.decisions) return;
+      const known = {};
+      (cashState.reports || []).forEach(function (rep) {
+        (((rep.report || {}).codes) || []).forEach(function (c) { known[cashDigits(c)] = true; });
+      });
+      const next = {};
+      Object.keys(today.decisions).forEach(function (k) {
+        if (known[k]) next[k] = today.decisions[k];
+      });
+      cashState.decisions = next;
+      cashRestoredDecisionCount = Object.keys(next).length;
+    }
+
+    /* v113 — الوعد بيتسجل عشان أي رفع تقرير يستنى الرجوع من الجهاز يخلص
+       قبل ما يلمس القايمة (وإلا الرفع بيتلغى لو حصل في أول ثانية) */
+    let cashRestorePromise = Promise.resolve();
+
+    async function cashRestoreReports() {
+      let rows = [];
+      try { rows = await cashIdbAll(CASH_IDB_REPORTS); } catch (e) { return; }
+      if (!rows.length) { cashSavedReportsCount = 0; cashUpdateSavedUi(); return; }
+      rows.sort(function (a, b) { return String(a.at || "").localeCompare(String(b.at || "")); });
+      const restored = [];
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        try {
+          if (!window.AlfaReport || typeof window.AlfaReport.readReport !== "function" || typeof XLSX === "undefined") break;
+          const parsed = window.AlfaReport.readReport(row.buffer, window.XLSX);
+          if (!parsed || !parsed.ok) { try { await cashIdbDelete(CASH_IDB_REPORTS, row.id); } catch (e) {} continue; }
+          restored.push({ fileName: row.fileName || "تقرير محفوظ", report: parsed, at: row.at || nowIso(), batchId: row.id });
+        } catch (e) {
+          /* تقرير فشل تحليله بيتشال ومش بيوقف الصفحة */
+          try { await cashIdbDelete(CASH_IDB_REPORTS, row.id); } catch (err) {}
+        }
+      }
+      cashSavedReportsCount = restored.length;
+      if (restored.length) {
+        cashState.reports = restored;
+        const last = restored.length - 1;
+        cashState.activeReport = last;
+        cashState.report = restored[last].report;
+        cashState.fileName = restored[last].fileName;
+        cashState.batchId = restored[last].batchId;
+        const repBranch = cashReportBranchOf(restored[last]).code;
+        if (repBranch && !cashState.ajelBranch) cashState.ajelBranch = repBranch;
+      }
+      await cashRestoreDecisions();
+      renderCashScreen();
+      cashUpdateSavedUi();
+    }
+
+    window.cashClearSavedReports = async function () {
+      const n = Number(cashSavedReportsCount || 0);
+      if (n > 0 && typeof window.confirm === "function") {
+        const ok = window.confirm("تمسح " + n + " تقرير محفوظ على الجهاز؟ هتحتاج ترفعهم تاني.");
+        if (!ok) return;
+      }
+      try {
+        await cashIdbClear(CASH_IDB_REPORTS);
+        await cashIdbClear(CASH_IDB_DECISIONS);
+      } catch (e) {}
+      cashSavedReportsCount = 0;
+      cashRestoredDecisionCount = 0;
+      cashState.reports = [];
+      cashState.activeReport = -1;
+      cashState.report = null;
+      cashState.fileName = "";
+      cashState.match = null;
+      cashState.decisions = {};
+      cashState.reviewIdx = -1;
+      cashState.reportError = "";
+      cashState.matchNote = "";
+      renderCashScreen();
+      cashUpdateSavedUi();
+      showToast(n ? "اتمسح " + n + " تقرير محفوظ من الجهاز" : "مفيش تقارير محفوظة");
+    };
+
+    function bindCashSavedUi() {
+      const btn = document.getElementById("cashClearSavedBtn");
+      if (btn && !btn.dataset.bound) {
+        btn.dataset.bound = "1";
+        btn.addEventListener("click", function () { window.cashClearSavedReports(); });
+      }
+      cashUpdateSavedUi();
+    }
+
+    /* ============================================================
+       v113 — اختيار أكتر من تقرير مرة واحدة:
+       كل ملف بيتحلل لوحده، والنشط = آخر ملف ناجح، وفرع الاستلام يتبعه.
+       ملف فاشل بيتقال اسمه وسببه ومش بيوقف الباقي.
+       نفس اسم الملف لو اترفع تاني بيستبدل القديم (في القايمة وفي التخزين).
+       ============================================================ */
+    function cashArabicCount(n, one, two, many) {
+      if (n === 1) return one;
+      if (n === 2) return two;
+      return n + " " + many;
+    }
+
+    async function cashParseOneReport(file) {
+      if (!file) return { ok: false, error: "ملف غير صالح" };
+      if (!window.AlfaReport || typeof window.AlfaReport.readReport !== "function") {
+        return { ok: false, fatal: true, error: "محرّك قراءة التقرير مش محمّل في الصفحة. أعد تحميل الصفحة وجرّب تاني." };
+      }
+      if (typeof XLSX === "undefined") {
+        return { ok: false, fatal: true, error: "قارئ ملفات إكسل مش محمّل (مكتبة Excel من الشبكة). تحقق من الاتصال وأعد تحميل الصفحة." };
+      }
+      try {
+        const buf = await file.arrayBuffer();
+        const parsed = window.AlfaReport.readReport(buf, window.XLSX);
+        if (!parsed || !parsed.ok) {
+          return { ok: false, error: (parsed && parsed.error) || "مش قادر أقرا التقرير ده." };
+        }
+        return { ok: true, parsed: parsed, buffer: buf };
+      } catch (e) {
+        return { ok: false, error: "تعذر قراءة الملف: " + ((e && e.message) ? e.message : String(e)) };
+      }
+    }
+
+    async function cashOnReportFiles(files) {
+      /* استنى الرجوع من التخزين يخلص الأول، وإلا الرفع ممكن يتلغى */
+      try { await cashRestorePromise; } catch (e) {}
+      const list = Array.prototype.slice.call(files || []);
+      cashState.fileName = "";
+      cashState.report = null;
+      cashState.reportError = "";
+      cashState.reportsNote = "";
+      cashState.match = null;
+      cashState.decisions = {};
+      cashState.reviewIdx = -1;
+      cashState.matchNote = "";
+      /* v111 — تقرير جديد = قرارات جديدة، فالمحفوظ بيتفضى معاه */
+      cashPersistDecisions();
+      if (!list.length) { renderCashScreen(); return; }
+
+      if (!Array.isArray(cashState.reports)) cashState.reports = [];
+      const failed = [];
+      let okCount = 0;
+      let lastEntry = null;
+
+      for (let i = 0; i < list.length; i++) {
+        const file = list[i];
+        const name = (file && file.name) || "ملف بدون اسم";
+        const res = await cashParseOneReport(file);
+        if (!res.ok) {
+          failed.push({ name: name, error: res.error });
+          if (res.fatal) break;
+          continue;
+        }
+        const entry = { fileName: name, report: res.parsed, at: nowIso(), batchId: uuid() };
+        const idx = cashState.reports.findIndex(function (r) { return r.fileName === name; });
+        const old = idx >= 0 ? cashState.reports[idx] : null;
+        if (idx >= 0) cashState.reports[idx] = entry; else cashState.reports.push(entry);
+        /* نفس اسم الملف: بنكتب الجديد الأول وبعدين نشيل القديم من التخزين،
+           عشان الترتيب يبقى مضمون حتى لو الكتابة اتأخرت */
+        await cashPersistReport(entry, res.buffer);
+        if (old && old.batchId && old.batchId !== entry.batchId) {
+          try { await cashIdbDelete(CASH_IDB_REPORTS, old.batchId); } catch (e) {}
+          try {
+            const left = await cashIdbAll(CASH_IDB_REPORTS);
+            cashSavedReportsCount = left.length;
+            cashUpdateSavedUi();
+          } catch (e) {}
+        }
+        okCount++;
+        lastEntry = entry;
+      }
+
+      /* النشط = آخر ملف اتحلل بنجاح، وفرع الاستلام يتبعه */
+      if (lastEntry) {
+        cashState.activeReport = cashState.reports.indexOf(lastEntry);
+        cashState.report = lastEntry.report;
+        cashState.fileName = lastEntry.fileName;
+        cashState.batchId = lastEntry.batchId;
+        const repBranch = cashReportBranchOf(lastEntry).code;
+        if (repBranch) cashState.ajelBranch = repBranch;
+        cashState.ajelWarning = null;
+      }
+
+      const total = list.length;
+      if (failed.length) {
+        const summary = "اتقرأ " + cashArabicCount(okCount, "تقرير واحد", "تقريرين", "تقارير") + " من " + total +
+          " — " + cashArabicCount(failed.length, "ملف واحد", "ملفين", "ملفات") + " مش مقروءة";
+        const details = failed.map(function (f) {
+          return escapeHtml(f.name) + " — " + escapeHtml(f.error);
+        }).join("<br>");
+        cashState.reportsNote = escapeHtml(summary) +
+          '<div style="margin-top:6px;font-size:11px;line-height:1.9;">' + details + "</div>";
+        showToast(summary);
+      } else if (total > 1) {
+        showToast("اتقرأ " + cashArabicCount(okCount, "تقرير واحد", "تقريرين", "تقارير") + " من " + total);
+      }
+
+      renderCashScreen();
+      if (cashState.report && cashState.dirNames.length) await cashAutoPickBranchFolder();
     }
 
     function renderAll() {
