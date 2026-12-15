@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v102-cash-review" />
+    <meta name="alfa-ui-build" content="v107-receiving-stack" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -820,6 +820,469 @@
       color: var(--muted);
       font-weight: 400;
     }
+
+    /* ================= v102b — شريط الآجل في شاشة الاستلام ================= */
+    #screen-receiving #cashAjelCard {
+      padding: 10px 14px;
+    }
+    #screen-receiving .ajel-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    #screen-receiving .ajel-lbl {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      margin: 0;
+    }
+    #screen-receiving .ajel-strip select {
+      max-width: 300px;
+      padding: 7px 10px;
+      font-size: 13px;
+    }
+    #screen-receiving .ajel-counts {
+      font-size: 13px;
+      font-weight: 800;
+      display: inline-flex;
+      gap: 6px;
+      align-items: center;
+      white-space: nowrap;
+    }
+    #screen-receiving .ajel-counts .ajel-sep {
+      color: var(--muted);
+      font-weight: 400;
+    }
+    #screen-receiving .ajel-missing-btn {
+      padding: 5px 12px;
+      font-size: 12px;
+    }
+    #screen-receiving .ajel-missing-btn[hidden] {
+      display: none;
+    }
+    #screen-receiving .ajel-hint {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 400;
+    }
+    #screen-receiving #ajelBody .cash-warn-box {
+      background: #fffbeb;
+      border: 1px solid #fcd34d;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      line-height: 1.9;
+      color: #92400e;
+      margin-top: 10px;
+    }
+    body.dark-mode #screen-receiving #ajelBody .cash-warn-box {
+      background: #3f2d0b;
+      border-color: #92400e;
+      color: #fcd34d;
+    }
+    #screen-receiving #ajelBody .cash-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin: 10px 0 0;
+    }
+    #screen-receiving #ajelBody .cash-mini {
+      font-size: 11px;
+      color: var(--muted);
+    }
+    #screen-receiving #ajelBody table,
+    #ajelModal table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    #screen-receiving #ajelBody th,
+    #ajelModal th {
+      background: var(--bg);
+      font-size: 11px;
+      padding: 7px 6px;
+      white-space: nowrap;
+    }
+    #screen-receiving #ajelBody td,
+    #ajelModal td {
+      padding: 6px;
+      text-align: center;
+      border-bottom: 1px solid var(--border);
+    }
+    #screen-receiving #ajelBody .cash-miss,
+    #ajelModal .cash-miss { color: #b45309; font-weight: 700; }
+    #ajelModal .table-wrap {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    #ajelModal .ajel-hint {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.9;
+    }
+    #ajelModal .ajel-modal-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-top: 12px;
+    }
+    #ajelModal .cash-empty {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+      padding: 14px 6px;
+    }
+
+    /* ================= v103 — عمود التحديد في جدول النتيجة ================= */
+    #screen-cashreview #cashIssuesTable .cash-tick {
+      width: 34px;
+      text-align: center;
+      padding: 6px 4px;
+    }
+    #screen-cashreview #cashIssuesTable .cash-tick input {
+      width: 16px;
+      height: 16px;
+      cursor: pointer;
+      accent-color: var(--primary);
+    }
+    #screen-cashreview #cashIssuesTable tr.cash-pushed td {
+      background: #f0fdf4;
+    }
+    body.dark-mode #screen-cashreview #cashIssuesTable tr.cash-pushed td {
+      background: #14261a;
+    }
+    #screen-cashreview .cash-push-bad {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      line-height: 1.9;
+      margin-top: 8px;
+    }
+    body.dark-mode #screen-cashreview .cash-push-bad {
+      background: #2b1414;
+      border-color: #7f1d1d;
+      color: #fecaca;
+    }
+
+    /* ================= v104 — سطر بيانات الكود من التقرير ================= */
+    .code-report-hint {
+      display: block;
+      margin-top: 6px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: #f0f7ff;
+      border: 1px solid #bfdbfe;
+      border-right: 3px solid var(--primary);
+      font-size: 12px;
+      line-height: 1.8;
+      color: #1e3a5f;
+      font-weight: 600;
+    }
+    .code-report-hint[hidden] { display: none; }
+    body.dark-mode .code-report-hint {
+      background: #12233a;
+      border-color: #1e3a5f;
+      color: #cfe2ff;
+    }
+    .code-report-hint .code-report-sep {
+      color: var(--muted);
+      margin: 0 6px;
+      font-weight: 400;
+    }
+    .code-report-hint .code-report-amt {
+      font-variant-numeric: tabular-nums;
+      unicode-bidi: isolate;
+      display: inline-block;
+    }
+    .code-report-hint .code-report-kind {
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+    }
+    .code-report-hint .code-report-kind.is-ajel { background: #fef3c7; color: #92400e; }
+    .code-report-hint .code-report-kind.is-cash { background: #dcfce7; color: #166534; }
+    .code-report-hint .code-report-note {
+      display: block;
+      font-size: 10px;
+      font-weight: 400;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .code-report-hint-miss {
+      background: var(--bg);
+      border-color: var(--border);
+      border-right-color: var(--muted);
+      color: var(--muted);
+      font-weight: 400;
+    }
+
+    /* ================= v105 — تنسيق شاشة الاستلام ================= */
+    #screen-receiving .receipt-scan-field {
+      margin-bottom: 6px;
+    }
+    #screen-receiving .receipt-scan-input {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      padding: 14px 16px;
+    }
+    #screen-receiving .code-report-hint-block {
+      margin-top: 14px;
+      padding: 12px 14px;
+      font-size: 13px;
+    }
+    #screen-receiving .code-report-hint-block .code-report-note {
+      font-size: 11px;
+      margin-top: 4px;
+    }
+    #screen-receiving .parsed-box.receipt-detail-grid {
+      border: 0;
+      background: transparent;
+      padding: 0;
+      margin: 4px 0 0;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      font-size: 13px;
+    }
+    #screen-receiving .receipt-detail {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    #screen-receiving .receipt-detail-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    #screen-receiving .receipt-detail-value {
+      display: block;
+      font-size: 17px;
+      font-weight: 800;
+      line-height: 1.45;
+      word-break: break-word;
+    }
+    #screen-receiving .receipt-notes-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    #screen-receiving .receipt-action-bar {
+      margin-top: 2px;
+    }
+    #screen-receiving .receipt-action-bar button {
+      padding: 12px 18px;
+      font-size: 14px;
+    }
+    #screen-receiving .cash-mini {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 400;
+    }
+
+    /* ================= v106 — عمودين في كارت الاستلام ================= */
+    #screen-receiving .receipt-split {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 900px) {
+      #screen-receiving .receipt-split {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+      }
+    }
+    #screen-receiving .receipt-split-info {
+      min-width: 0;
+    }
+    #screen-receiving .receipt-info-empty {
+      margin: 0;
+      padding: 16px 14px;
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.9;
+      text-align: center;
+    }
+    #screen-receiving .receipt-info-empty[hidden] {
+      display: none;
+    }
+    #screen-receiving .code-report-hint-panel {
+      margin-top: 0;
+      padding: 14px 16px;
+    }
+    #screen-receiving .code-info-head {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    #screen-receiving .code-info-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 0;
+      border-bottom: 1px dashed var(--border);
+      font-size: 13px;
+    }
+    #screen-receiving .code-info-row:last-of-type {
+      border-bottom: 0;
+    }
+    #screen-receiving .code-info-label {
+      color: var(--muted);
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    #screen-receiving .code-info-value {
+      font-weight: 800;
+      font-size: 15px;
+      text-align: left;
+      word-break: break-word;
+    }
+    #screen-receiving .code-info-amt {
+      font-variant-numeric: tabular-nums;
+      unicode-bidi: isolate;
+      direction: ltr;
+      display: inline-block;
+    }
+    #screen-receiving .code-info-miss {
+      font-size: 13px;
+      color: var(--muted);
+      padding: 6px 0;
+    }
+
+    /* ================= v106 — شريط بيانات التحويل في سطر واحد ================= */
+    #screen-receiving .receipt-details-strip-card {
+      padding: 8px 12px;
+    }
+    #screen-receiving .parsed-box.receipt-detail-grid {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0;
+      border: 0;
+      background: transparent;
+      padding: 0;
+      margin: 0;
+    }
+    #screen-receiving .receipt-strip-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--muted);
+      padding-inline-end: 12px;
+      margin-inline-end: 4px;
+      border-inline-end: 1px solid var(--border);
+    }
+    #screen-receiving .receipt-detail {
+      display: flex;
+      align-items: baseline;
+      gap: 7px;
+      padding: 2px 12px;
+      border: 0;
+      background: transparent;
+      border-inline-start: 1px solid var(--border);
+    }
+    #screen-receiving .receipt-detail:first-of-type {
+      border-inline-start: 0;
+      padding-inline-start: 0;
+    }
+    #screen-receiving .receipt-detail-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      margin: 0;
+      white-space: nowrap;
+    }
+    #screen-receiving .receipt-detail-value {
+      font-size: 14px;
+      font-weight: 800;
+      line-height: 1.5;
+      white-space: nowrap;
+    }
+    @media (max-width: 900px) {
+      #screen-receiving .receipt-detail { border-inline-start: 0; padding: 4px 10px 4px 0; }
+      #screen-receiving .receipt-strip-title { border-inline-end: 0; }
+    }
+
+    /* ================= v107 — الملاحظة وتاريخ الكود والقرارات في عمود الاستلام ================= */
+    #screen-receiving .receipt-note-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      margin-top: 4px;
+    }
+    #screen-receiving .receipt-note-field {
+      flex: 1 1 auto;
+      min-width: 0;
+      margin-bottom: 0;
+    }
+    #screen-receiving .receipt-timeline-btn {
+      flex: 0 0 auto;
+      padding: 10px 14px;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    #screen-receiving .receipt-action-bar {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 14px;
+    }
+    #screen-receiving .receipt-action-bar button {
+      padding: 11px 10px;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    #screen-receiving .receipt-decision-main {
+      grid-column: 1 / -1;
+      padding: 13px 10px;
+      font-size: 14.5px;
+    }
+    #screen-receiving .receipt-panels-card {
+      padding: 0;
+      border: 0;
+      background: transparent;
+      box-shadow: none;
+    }
+    #screen-receiving .receipt-panels-card:not(:has(.sub-panel.open)) {
+      display: none;
+    }
+    #screen-receiving .receipt-panels-card .sub-panel {
+      margin-top: 0;
+    }
+    #screen-receiving .receipt-panels-card .sub-panel + .sub-panel {
+      margin-top: 12px;
+    }
+    @media (max-width: 900px) {
+      #screen-receiving .receipt-note-row { flex-wrap: wrap; }
+      #screen-receiving .receipt-action-bar { grid-template-columns: minmax(0, 1fr); }
+      #screen-receiving .receipt-decision-main { grid-column: auto; }
+    }
+
+    /* v107 — عمود البيانات ياخد نفس ارتفاع عمود الإدخال عشان الشكل يبقى متوازن */
+    #screen-receiving .receipt-split { align-items: stretch; }
+    #screen-receiving .receipt-info-empty {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100%;
+      box-sizing: border-box;
+    }
+    #screen-receiving .receipt-info-empty[hidden] { display: none; }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
@@ -920,67 +1383,94 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     <main class="content">
       <!-- 1. شاشة الاستلام وتفكيك الكود -->
       <section id="screen-receiving" class="screen">
-        <!-- v102 — الآجل المتوقع من تقرير الـ Work amount (بيتراجع هنا، مش في شاشة النقدي) -->
+        <!-- v102b — شريط الآجل المتوقع من تقرير الـ Work amount (سطر واحد، من غير أي قايمة) -->
         <div class="card" id="cashAjelCard">
-          <div class="card-title">
-            <span>الآجل المتوقع من تقرير الـ Work amount</span>
-            <span class="pill" id="ajelPill">اختَر فرع</span>
-          </div>
-          <div class="cash-bar">
-            <label class="cash-note" for="ajelBranchSel">الفرع اللي بتستلم منه</label>
+          <div class="ajel-strip">
+            <label class="ajel-lbl" for="ajelBranchSel">الفرع اللي بتستلم منه</label>
             <select id="ajelBranchSel"></select>
-            <span class="cash-counts" id="ajelCounts"></span>
+            <span class="ajel-counts" id="ajelCounts"></span>
+            <button type="button" class="btn-warning ajel-missing-btn" id="ajelMissingBtn" onclick="cashAjelOpenModal(false)" hidden></button>
+            <span class="ajel-hint" id="ajelHint"></span>
           </div>
           <div id="ajelBody"></div>
         </div>
 
-        <div class="card">
+        <!-- v107 — شاشة الاستلام: الكود ثم الملاحظة ثم تاريخ الكود ثم القرار في نفس العمود -->
+        <div class="card" id="receiptScanCard">
           <div class="card-title">
-            <span>استلام التحويلات وتفكيك الكود</span>
+            <span>استلام التحويل</span>
             <span class="pill" style="background: var(--bg); color: var(--text);">لا ينزل الكود للسجل إلا بعد اختيار الحالة وتأكيدها</span>
           </div>
 
-          <div class="grid-2">
-            <div class="field">
-              <label for="barcodeInput">كود التحويل / الباركود (مثال: 70-26-12-00125 أو 81261220884)</label>
-              <input type="text" id="barcodeInput" aria-describedby="barcodeInputIssue" placeholder="امسح الباركود أو اكتب الكود..." autocomplete="off" /><small id="barcodeInputIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
-              <button type="button" id="btnCodeTimeline" class="btn-light" style="margin-top:6px; align-self:flex-start; padding:5px 12px; font-size:12px;">تاريخ الكود</button>
+          <div class="receipt-split">
+            <div class="receipt-split-entry">
+              <div class="field receipt-scan-field">
+                <label for="barcodeInput">كود التحويل / الباركود (مثال: 197261200125)</label>
+                <input type="text" id="barcodeInput" class="receipt-scan-input" aria-describedby="barcodeInputIssue" placeholder="امسح الباركود أو اكتب الكود..." autocomplete="off" />
+                <small id="barcodeInputIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
+              </div>
+
+              <!-- طريقة الإدخال اتشالت من الشاشة، والقيمة بتتبعت «باركود» دايمًا -->
+              <input type="hidden" id="entryMethodSelect" value="barcode" />
+
+              <p id="receiptExistingNotice" class="receipt-existing" role="status" aria-live="polite" hidden></p>
+
+              <div id="receiptHoldBox" class="receipt-hold" role="status" aria-live="polite" hidden>
+                <div class="receipt-hold-title" id="receiptHoldTitle"></div>
+                <ul class="receipt-hold-lines" id="receiptHoldLines"></ul>
+                <button type="button" id="btnReceiveOnBehalf" class="btn-accent">تأكيد الاستلام كتحويل صحيح</button>
+              </div>
+
+              <!-- v107 — خانة الملاحظات تحت الكود على طول، وجنبها تاريخ الكود -->
+              <div class="receipt-note-row">
+                <div class="field receipt-note-field">
+                  <label for="receiptNotes">ملاحظات على الاستلام (اختياري)</label>
+                  <input type="text" id="receiptNotes" maxlength="200" placeholder="أي ملاحظة تخص الكود ده — هتظهر في سجل التحويلات وفي تاريخ الكود..." />
+                </div>
+                <button type="button" id="btnCodeTimeline" class="btn-light receipt-timeline-btn">تاريخ الكود</button>
+              </div>
+
+              <!-- v107 — مربعات القرار في آخر العمود، في المكان الفاضي -->
+              <div class="action-bar receipt-action-bar">
+                <button type="button" id="btnValidSorting" class="btn-accent receipt-decision-main">تحويل صحيح (تسليم للفرز)</button>
+                <button type="button" id="btnMarkError" class="btn-danger">معلق خطأ (نقل لشاشة الأخطاء)</button>
+                <button type="button" id="btnMarkRelations" class="btn-warning">معلق علاقات</button>
+                <button type="button" id="btnAcceptException" class="btn-primary">قبول كاستثناء</button>
+              </div>
             </div>
-            <div class="field">
-              <label for="entryMethodSelect">طريقة الإدخال</label>
-              <select id="entryMethodSelect">
-                <option value="barcode">باركود (Scanner)</option>
-                <option value="manual">إدخال يدوي (Manual)</option>
-              </select>
+
+            <div class="receipt-split-info">
+              <div id="codeReportHint" class="code-report-hint code-report-hint-panel" hidden></div>
+              <p class="receipt-info-empty" id="codeReportEmpty">بيانات الكود من تقرير اليوم هتظهر هنا أول ما تكتب الكود أو تمسحه.</p>
             </div>
           </div>
 
-          <div class="field" style="margin-top:10px;">
-            <label for="receiptNotes">ملاحظات على الاستلام (اختياري)</label>
-            <input type="text" id="receiptNotes" maxlength="200" placeholder="أي ملاحظة تخص الكود ده — هتظهر في سجل التحويلات وفي تاريخ الكود..." />
-          </div>
+        </div>
 
-          <p id="receiptExistingNotice" class="receipt-existing" role="status" aria-live="polite" hidden></p>
-
-          <div id="receiptHoldBox" class="receipt-hold" role="status" aria-live="polite" hidden>
-            <div class="receipt-hold-title" id="receiptHoldTitle"></div>
-            <ul class="receipt-hold-lines" id="receiptHoldLines"></ul>
-            <button type="button" id="btnReceiveOnBehalf" class="btn-accent">تأكيد الاستلام كتحويل صحيح</button>
+        <div class="card receipt-details-strip-card" id="receiptDetailsCard">
+          <div class="parsed-box receipt-detail-grid">
+            <span class="receipt-strip-title">بيانات التحويل</span>
+            <div class="receipt-detail">
+              <span class="receipt-detail-label">الفرع</span>
+              <span class="receipt-detail-value" id="parsedBranch">-</span>
+            </div>
+            <div class="receipt-detail">
+              <span class="receipt-detail-label">السنة</span>
+              <span class="receipt-detail-value" id="parsedYear">--</span>
+            </div>
+            <div class="receipt-detail">
+              <span class="receipt-detail-label">الشهر</span>
+              <span class="receipt-detail-value" id="parsedMonth">--</span>
+            </div>
+            <div class="receipt-detail">
+              <span class="receipt-detail-label">التسلسل</span>
+              <span class="receipt-detail-value" id="parsedSeq">-</span>
+            </div>
           </div>
+        </div>
 
-          <div class="parsed-box">
-            <div><strong>الفرع:</strong> <span id="parsedBranch">-</span></div>
-            <div><strong>السنة:</strong> <span id="parsedYear">--</span></div>
-            <div><strong>الشهر (رقمين):</strong> <span id="parsedMonth">--</span></div>
-            <div><strong>رقم التسلسل:</strong> <span id="parsedSeq">-</span></div>
-          </div>
-
-          <div class="action-bar">
-            <button type="button" id="btnValidSorting" class="btn-accent">تحويل صحيح (تسليم للفرز)</button>
-            <button type="button" id="btnMarkError" class="btn-danger">معلق خطأ (نقل لشاشة الأخطاء)</button>
-            <button type="button" id="btnMarkRelations" class="btn-warning">معلق علاقات</button>
-            <button type="button" id="btnAcceptException" class="btn-primary">قبول كاستثناء</button>
-          </div>
+        <!-- v107 — لوحات العلاقات/الاستثناء/الإضافة التانية: مكانها زي الأول تحت القرارات، ومش بتزق الأزرار -->
+        <div class="card receipt-panels-card" id="receiptActionsCard">
 
           <!-- لوحة تسجيل شروط معلق علاقات -->
           <div id="panelRelations" class="sub-panel">
@@ -1042,6 +1532,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             </div>
           </div>
         </div>
+
+
 
         <div class="card">
           <div class="card-title">
@@ -1129,18 +1621,20 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
           <div class="cash-bar">
             <button type="button" class="btn-accent" id="cashStartReviewBtn">ابدأ المراجعة</button>
-            <button type="button" class="btn-primary" id="cashCopyTableBtn">نسخ الجدول للإيميل</button>
-            <span class="cash-note">الجدول واحد بنفس أعمدة النسخة ١.٩: النواقص الأول وبعدهم المرفوض.</span>
+            <button type="button" class="btn-primary" id="cashPushBtn">أضف إلى أخطاء الفروع</button>
+            <span class="cash-note">اللي عليه علامة ✓ بس هو اللي بيروح شيت أخطاء الفروع: الناقص بوصف «نقدي بدون مستند»، والمرفوض بالسبب اللي كتبته.</span>
           </div>
+          <div id="cashPushNote" class="cash-note"></div>
           <div class="table-wrap">
             <table id="cashIssuesTable">
               <thead>
                 <tr>
-                  <th style="width: 14%;">كود الفرع</th>
-                  <th style="width: 21%;">Acc.N</th>
-                  <th style="width: 18%;">الاسم</th>
-                  <th style="width: 18%;">الشركة</th>
-                  <th style="width: 29%;">ملاحظات</th>
+                  <th class="cash-tick"><input type="checkbox" id="cashSelectAll" checked title="تحديد الكل / إلغاء الكل" aria-label="تحديد كل السطور" /></th>
+                  <th style="width: 13%;">كود الفرع</th>
+                  <th style="width: 20%;">Acc.N</th>
+                  <th style="width: 17%;">الاسم</th>
+                  <th style="width: 17%;">الشركة</th>
+                  <th style="width: 26%;">ملاحظات</th>
                 </tr>
               </thead>
               <tbody id="cashIssuesBody"></tbody>
@@ -2045,6 +2539,23 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       <div class="action-bar" style="justify-content: flex-end; margin-top: 14px;">
         <button type="button" id="btnConfirmStatusModal" class="btn-primary">اعتماد الحالة</button>
         <button type="button" id="btnCloseStatusModal" class="btn-light">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- v102b — نافذة أكواد الآجل الناقصة -->
+  <div id="ajelModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width: 780px;">
+      <div class="card-title" style="margin-bottom: 8px;">
+        <span>أكواد آجل — <span id="ajelModalBranch"></span></span>
+        <button type="button" class="btn-light" style="padding: 4px 12px; font-size: 12px;" onclick="cashAjelCloseModal()">إغلاق</button>
+      </div>
+      <p class="ajel-hint" id="ajelModalNote" style="margin-bottom: 8px;"></p>
+      <div id="ajelModalBody"></div>
+      <div class="ajel-modal-actions">
+        <button type="button" class="btn-danger" onclick="cashAjelAddToErrors()">أضِفها في الأخطاء — آجل بدون تحويل</button>
+        <button type="button" class="btn-light" onclick="cashAjelDismiss()">إلغاء</button>
+        <button type="button" class="btn-outline" id="ajelModalShowAll" onclick="cashAjelToggleAll()"></button>
       </div>
     </div>
   </div>
@@ -11758,6 +12269,12 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       ajelBranch: "",
       ajelDecisions: {},
       ajelWarning: null,
+      selected: {},
+      pushed: {},
+      pushFailed: {},
+      pushBusy: false,
+      pushNote: "",
+      pushResult: null,
       mainHandle: null,
       branchDirName: "",
       dayDirName: "",
@@ -11786,17 +12303,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return (r && r.byCode && r.byCode[code]) || null;
     }
 
-    /* الكود بالشكل المعروض 197-26-12-00125 (زي النسخة ١.٩) */
+    /* الكود المعروض على الشاشة: أرقام بس زي باقي البرنامج (197261200125).
+       الشكل بالشرطات (197-26-12-00125) بيفضل داخلي بس: في قراءة التقرير
+       وفي المطابقة مع أسماء الملفات. أحمد طلب 11:06م إن مفيش فواصل تظهر. */
     function cashDisplayCode(code) {
-      const info = cashByCode(code);
-      if (info && info.formatted) return info.formatted;
-      const d = cashDigits(code);
-      const parsed = parseCode(d);
-      if (parsed && parsed.valid) {
-        return String(parsed.branchCode) + "-" + String(parsed.year).slice(-2) + "-" +
-          String(parsed.month).padStart(2, "0") + "-" + String(parsed.seq);
-      }
-      return d;
+      return cashDigits(code);
     }
 
     function cashBranchOf(code) {
@@ -12234,6 +12745,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         if (!missingSet[cashDigits(code)]) return;
         const info = cashByCode(code) || {};
         rows.push({
+          digits: cashDigits(code),
           branch: cashBranchOf(code),
           code: cashDisplayCode(code),
           name: info.name || "",
@@ -12246,6 +12758,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         if (!dec || dec.state !== "rejected") return;
         const info = cashByCode(item.code) || {};
         rows.push({
+          digits: cashDigits(item.code),
           branch: cashBranchOf(item.code),
           code: cashDisplayCode(item.code),
           name: info.name || "",
@@ -12273,9 +12786,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         if (note) note.textContent = "";
         if (invalidNote) invalidNote.textContent = "";
         if (ajelNote) ajelNote.textContent = "";
-        body.innerHTML = '<tr><td colspan="5" class="cash-empty">لسه مفيش تقرير.</td></tr>';
+        body.innerHTML = '<tr><td colspan="6" class="cash-empty">لسه مفيش تقرير.</td></tr>';
         presentBody.innerHTML = '<tr><td colspan="6" class="cash-empty">لسه مفيش مطابقة.</td></tr>';
         if (presentPill) presentPill.textContent = "0";
+        cashSyncPushControls();
         return;
       }
 
@@ -12323,10 +12837,23 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const rows = cashIssueRows();
       body.innerHTML = rows.length
         ? rows.map(function (row) {
-          const noteCell = row.note === CASH_MISSING_NOTE
+          const pushed = cashRowPushed(row);
+          const picked = !pushed && cashIsSelected(row.digits);
+          const failed = cashState.pushFailed[row.digits];
+          let noteCell = row.note === CASH_MISSING_NOTE
             ? '<td class="cash-miss">' + escapeHtml(row.note) + "</td>"
             : "<td>" + escapeHtml(row.note) + "</td>";
-          return "<tr>" +
+          if (pushed) {
+            noteCell = noteCell.replace("</td>",
+              ' <span class="badge b-green">اتضاف للأخطاء</span></td>');
+          } else if (failed) {
+            noteCell = noteCell.replace("</td>",
+              ' <span class="badge b-red" title="' + escapeHtml(failed) + '">متحفظش</span></td>');
+          }
+          return '<tr class="' + (pushed ? "cash-pushed" : "") + '">' +
+            '<td class="cash-tick">' + (pushed ? "" :
+              '<input type="checkbox" data-cash-pick="' + escapeHtml(row.digits) + '"' +
+              (picked ? " checked" : "") + ' aria-label="تحديد ' + escapeHtml(row.code) + '" />') + "</td>" +
             "<td><b>" + escapeHtml(row.branch) + "</b></td>" +
             '<td dir="ltr" style="text-align:center;">' + escapeHtml(row.code) + "</td>" +
             "<td>" + escapeHtml(row.name) + "</td>" +
@@ -12334,7 +12861,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             noteCell +
             "</tr>";
         }).join("")
-        : '<tr><td colspan="5" class="cash-empty">مفيش نواقص ولا مرفوض.</td></tr>';
+        : '<tr><td colspan="6" class="cash-empty">مفيش نواقص ولا مرفوض.</td></tr>';
+
+      cashSyncPushControls();
 
       const list = cashReviewList();
       if (presentPill) presentPill.textContent = String(list.length);
@@ -12588,7 +13117,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     }
 
     function cashWritePlan() {
-      const plan = { transfers: [], errors: [], reviews: [], flags: [] };
+      const plan = { transfers: [], errors: [], reviews: [], flags: [], pushedCount: 0 };
       const r = cashState.report;
       if (!r) return plan;
       const receipt = cashReceiptIndex();
@@ -12645,7 +13174,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           }
         }
 
-        if (outcome === "error") {
+        const alreadyPushed = Boolean(cashState.pushed[d]) ||
+          Boolean(cashAlreadyInSheet(d, outcome === "error" ? ((dec && dec.reason) || "") : CASH_MISSING_NOTE));
+        if (alreadyPushed && (outcome === "error" || outcome === "missing")) {
+          plan.pushedCount = (plan.pushedCount || 0) + 1;
+        }
+
+        if (outcome === "error" && !alreadyPushed) {
           plan.errors.push(Object.assign({}, base, {
             mistake: (dec && dec.reason) || "",
             payload: {
@@ -12674,7 +13209,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           }
         }
 
-        if (outcome === "missing" && includeMissing) {
+        if (outcome === "missing" && includeMissing && !alreadyPushed) {
           plan.errors.push(Object.assign({}, base, {
             mistake: CASH_MISSING_NOTE,
             payload: {
@@ -12820,6 +13355,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         html += '<div class="cash-warn-box"><b>محتاج قرارك قبل أي كتابة (' + plan.flags.length + "):</b><br>" +
           plan.flags.map(function (f) { return escapeHtml(f.code + " — " + f.why); }).join("<br>") + "</div>";
       }
+      if (plan.pushedCount) {
+        html += '<p class="cash-note" style="margin-top:10px;">' + plan.pushedCount + ' سطر اتضاف خلاص لشيت أخطاء الفروع، فمش داخل المعاينة تاني.</p>';
+      }
       html += '<p class="cash-note" style="margin-top:10px;">سجل المراجعة محتاج ملف الـ SQL يتشغل الأول. لحد ساعتها المعاينة دي بتقرا البيانات المحمّلة في الصفحة بس، ومفيش أي كتابة.</p>';
       box.innerHTML = html;
     }
@@ -12851,24 +13389,183 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return ok;
     }
 
-    function cashCopyTable() {
-      const rows = cashIssueRows();
-      if (!rows.length) { showToast("مفيش صفوف في الجدول"); return; }
-      let html = '<table dir="rtl" border="1" cellpadding="8" cellspacing="0" style="width:650px;border-collapse:collapse;text-align:center;font-family:Arial,sans-serif;font-size:14px;border:1px solid #000000;direction:rtl;background-color:#ffffff;">';
-      html += "<thead><tr>" + CASH_HEADERS.map(function (h) {
-        return '<th bgcolor="#002060" style="background-color:#002060;padding:10px 6px;border:1px solid #000000;text-align:center;white-space:nowrap;"><span style="color:#ffffff !important;"><font color="#ffffff"><b>' +
-          escapeHtml(h) + "</b></font></span></th>";
-      }).join("") + "</tr></thead><tbody>";
-      rows.forEach(function (row) {
-        html += "<tr>" + [row.branch, row.code, row.name, row.payer, row.note].map(function (c) {
-          return '<td style="border:1px solid #000000;padding:8px 6px;background-color:#ffffff;">' + escapeHtml(c || "") + "</td>";
-        }).join("") + "</tr>";
+    /* ============================================================
+       v103 — «أضف إلى أخطاء الفروع»: أول كتابة حقيقية من الشاشة دي.
+       بتروح على transfer_errors بنفس شكل سطر الخطأ اللي شاشة الأخطاء
+       بتكتبه بنفسها (نفس الأعمدة ونفس القيم)، من غير أي جدول جديد
+       ومن غير ما تلمس سجل الاستلام.
+       ============================================================ */
+    function cashIsSelected(digits) {
+      return cashState.selected[digits] !== false;
+    }
+
+    /* حماية من التكرار بعد إعادة تحميل الصفحة: لو فيه سطر مفتوح في شيت
+       الأخطاء بنفس الكود ونفس نوع الخطأ، يبقى الكود ده اتضاف خلاص. */
+    function cashAlreadyInSheet(digits, mistake) {
+      const list = state.errors || [];
+      const wantMistake = String(mistake || "").trim();
+      for (let i = 0; i < list.length; i++) {
+        const e = list[i];
+        if (!e || e.archived) continue;
+        if (String(e.accN || "") !== String(digits || "")) continue;
+        if (String(e.mistake || "").trim() !== wantMistake) continue;
+        return e;
+      }
+      return null;
+    }
+
+    function cashRowPushed(row) {
+      return cashState.pushed[row.digits] || cashAlreadyInSheet(row.digits, row.note);
+    }
+
+    function cashPushableRows() {
+      return cashIssueRows().filter(function (row) {
+        return cashIsSelected(row.digits) && !cashRowPushed(row);
       });
-      html += "</tbody></table>";
-      const plain = [CASH_HEADERS.join("\t")].concat(rows.map(function (row) {
-        return [row.branch, row.code, row.name, row.payer, row.note].join("\t");
-      })).join("\n");
-      cashCopyRich(html, plain, document.getElementById("cashCopyTableBtn"), "✅ اتنسخ للإيميل");
+    }
+
+    /* بيعكس حالة زرار الإضافة وعلامة «تحديد الكل» على اللي ظاهر */
+    function cashSyncPushControls() {
+      const btn = document.getElementById("cashPushBtn");
+      const all = document.getElementById("cashSelectAll");
+      const rows = cashIssueRows();
+      const open = rows.filter(function (r) { return !cashRowPushed(r); });
+      const picked = open.filter(function (r) { return cashIsSelected(r.digits); });
+      if (btn) {
+        btn.textContent = "أضف إلى أخطاء الفروع" + (picked.length ? " (" + picked.length + ")" : "");
+        btn.disabled = cashState.pushBusy || picked.length === 0;
+      }
+      if (all) {
+        all.checked = open.length > 0 && picked.length === open.length;
+        all.indeterminate = picked.length > 0 && picked.length < open.length;
+        all.disabled = open.length === 0;
+      }
+      const note = document.getElementById("cashPushNote");
+      if (note) {
+        const res = cashState.pushResult;
+        let html = cashState.pushNote ? escapeHtml(cashState.pushNote) : "";
+        if (res) {
+          const bits = [];
+          if (res.ok) bits.push("اتضاف " + res.ok + " سطر لشيت أخطاء الفروع.");
+          if (res.failed && res.failed.length) {
+            bits.push("متحفظش " + res.failed.length + " سطر: " +
+              res.failed.map(function (f) { return f.code + " — " + f.message; }).join(" · "));
+          }
+          if (bits.length) html += (html ? "<br>" : "") + escapeHtml(bits.join(" "));
+          if (res.failed && res.failed.length) {
+            html = '<div class="cash-push-bad">' + html + "</div>";
+          }
+        }
+        note.innerHTML = html;
+      }
+    }
+
+    window.cashToggleAllRows = function (on) {
+      cashIssueRows().forEach(function (row) {
+        if (!cashRowPushed(row)) cashState.selected[row.digits] = Boolean(on);
+      });
+      cashRenderResults();
+    };
+
+    window.cashPickRow = function (digits, on) {
+      cashState.selected[cashDigits(digits)] = Boolean(on);
+      cashSyncPushControls();
+    };
+
+    /* شكل السطر اللي بيتبعت — نفس أعمدة transfer_errors زي شاشة الأخطاء */
+    function cashErrorPayload(row, existing, me, now) {
+      const parts = cashPartsOf(row.digits);
+      const info = cashByCode(row.digits) || {};
+      const isMissing = row.note === CASH_MISSING_NOTE;
+      const branchObj = (BRANCHES || []).find(function (b) { return String(b.code) === String(parts.branch); });
+      const contractText = info.payer || info.contract || "";
+      return {
+        transfer_id: existing ? existing.id : null,
+        is_manual_entry: !existing,
+        branch_code: parts.branch || null,
+        branch: branchObj ? (branchObj.name + " (" + formatBranch3(branchObj.code) + ")") : (parts.branch || "-"),
+        acc_n: row.digits,
+        patient_name: info.name || null,
+        contract: contractText || null,
+        contract_id: (lookupIds.contracts && lookupIds.contracts[contractText]) || null,
+        mistake: row.note,
+        error_catalog_id: (lookupIds.mistakes && lookupIds.mistakes[row.note]) || null,
+        notes: isMissing ? "الكود في تقرير النقدي ومفيش له مستند في فولدر الفرع" : null,
+        code_year: parts.year || null,
+        code_month: parts.month || null,
+        is_resolved: false,
+        created_by: me.id || null,
+        created_at: now,
+        updated_by: me.id || null,
+        updated_at: now,
+        is_archived: false
+      };
+    }
+
+    async function cashPushToErrors() {
+      if (cashState.pushBusy) return;
+      if (!requirePerm("errors.add", "ليس لديك صلاحية تسجيل الأخطاء")) return;
+      const rows = cashPushableRows();
+      if (!rows.length) {
+        showToast("مفيش سطور متحددة للإضافة — علّم على اللي عايزه الأول");
+        return;
+      }
+      cashState.pushBusy = true;
+      cashState.pushResult = null;
+      cashState.pushNote = "بيتضاف… 0 من " + rows.length;
+      cashRenderResults();
+
+      const existing = cashReceiptIndex();
+      const me = getCurrentUser() || {};
+      const now = nowIso();
+      let ok = 0;
+      const failed = [];
+
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        const payload = cashErrorPayload(row, existing.get(row.digits) || null, me, now);
+        try {
+          const saved = await dbInsert("transfer_errors", payload);
+          const savedId = (saved && saved.id != null) ? saved.id : null;
+          cashState.pushed[row.digits] = { id: savedId, at: now };
+          delete cashState.pushFailed[row.digits];
+          state.errors.unshift({
+            id: savedId || uuid(),
+            transferId: payload.transfer_id,
+            branchCode: payload.branch_code,
+            branch: payload.branch,
+            accN: payload.acc_n,
+            codeYear: payload.code_year,
+            codeMonth: payload.code_month,
+            patientName: payload.patient_name || "",
+            contract: payload.contract || "",
+            mistake: payload.mistake,
+            notes: payload.notes || "",
+            resolved: false,
+            deliveredStatus: "معلق",
+            createdBy: me.id || "",
+            createdByName: me.fullName || "",
+            createdAt: now,
+            createdAtText: formatTimestamp(now),
+            archived: false,
+            isManualEntry: payload.is_manual_entry
+          });
+          ok++;
+        } catch (e) {
+          const msg = pgErrorText(e);
+          cashState.pushFailed[row.digits] = msg;
+          failed.push({ code: row.code, message: msg });
+        }
+        cashState.pushNote = "بيتضاف… " + (i + 1) + " من " + rows.length;
+        cashRenderResults();
+      }
+
+      cashState.pushBusy = false;
+      cashState.pushNote = "";
+      cashState.pushResult = { ok: ok, failed: failed, at: now };
+      if (ok && !failed.length) showToast("اتضاف " + ok + " سطر لشيت أخطاء الفروع");
+      if (failed.length) showToast("اتضاف " + ok + " · متحفظش " + failed.length + " — شوف السطور المعلّمة بالأحمر");
+      renderAll();
     }
 
     function cashCopyPlan() {
@@ -12960,14 +13657,30 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           if (card && card.scrollIntoView) card.scrollIntoView({ behavior: "smooth", block: "start" });
         });
       }
-      const copyBtn = document.getElementById("cashCopyTableBtn");
-      if (copyBtn) copyBtn.addEventListener("click", cashCopyTable);
+      const pushBtn = document.getElementById("cashPushBtn");
+      if (pushBtn) pushBtn.addEventListener("click", cashPushToErrors);
+      const selAll = document.getElementById("cashSelectAll");
+      if (selAll) selAll.addEventListener("change", function () { window.cashToggleAllRows(selAll.checked); });
+      const issuesBody = document.getElementById("cashIssuesBody");
+      if (issuesBody) {
+        issuesBody.addEventListener("change", function (ev) {
+          const box = ev.target;
+          if (!box || !box.getAttribute) return;
+          const pick = box.getAttribute("data-cash-pick");
+          if (pick) window.cashPickRow(pick, box.checked);
+        });
+      }
       const planBtn = document.getElementById("cashRefreshPlanBtn");
       if (planBtn) planBtn.addEventListener("click", cashRenderPlan);
       const copyPlanBtn = document.getElementById("cashCopyPlanBtn");
       if (copyPlanBtn) copyPlanBtn.addEventListener("click", cashCopyPlan);
       const missingToggle = document.getElementById("cashMissingAsErrors");
       if (missingToggle) missingToggle.addEventListener("change", cashRenderPlan);
+      const codeInput = document.getElementById("barcodeInput");
+      if (codeInput) {
+        codeInput.addEventListener("input", renderCodeReportHint);
+      }
+
       const ajelSel = document.getElementById("ajelBranchSel");
       if (ajelSel) ajelSel.addEventListener("change", function () { cashSetAjelBranch(ajelSel.value); });
       const repSel = document.getElementById("cashReportSel");
@@ -12991,13 +13704,16 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     }
 
     /* ============================================================
-       v102 — الآجل: بيتراجع في شاشة استلام التحويلات، مش في شاشة النقدي.
+       v102b — الآجل: بيتراجع في شاشة استلام التحويلات.
 
-       التقرير المرفوع هو اللي بيحدد لكل فرع أكواد الآجل المتوقعة.
-       أول ما المراجع يختار الفرع اللي بيستلم منه، البرنامج بيقول له
-       كام تحويل آجل متوقع. ولو نقل لفرع تاني وفيه أكواد آجل من الفرع
-       الأول لسه ما اتستلمتش، بتطلع رسالة فيها الأكواد ببياناتها ومعاها
-       اختيارين: تضيفها في الأخطاء «آجل بدون تحويل»، أو تلغيها.
+       الشكل الجديد (بناءً على ملاحظة أحمد 11:03م): مفيش أي قايمة على
+       الشاشة. شريط واحد بس فيه الفرع وسطر أرقام:
+         «أجل متوقع 94 · مستلم 94 · ناقص 0»
+       والقايمة مش بتظهر غير لما يكون فيه ناقص، وجوه نافذة بتتفتح
+       بزرار «الأكواد الناقصة (N)».
+
+       رسالة الانتقال لفرع تاني فضلت زي ما هي: بتظهر بس لما يكون فيه
+       أكواد آجل من الفرع القديم لسه ما اتستلمتش.
        مفيش أي كتابة في قاعدة البيانات في النسخة دي.
        ============================================================ */
     const CASH_AJEL_MISTAKE = "آجل بدون تحويل";
@@ -13021,7 +13737,6 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       for (let i = list.length - 1; i >= 0; i--) {
         if (cashReportBranchOf(list[i]).code === want) return list[i];
       }
-      /* لو التقرير مفيهوش كود فرع واضح، نطابق بالاسم */
       const branch = (BRANCHES || []).find(function (b) { return String(b.code) === want; });
       if (branch && window.AlfaCore) {
         const target = window.AlfaCore.normalizeArabic(branch.name);
@@ -13041,7 +13756,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         const row = (r.rows || []).find(function (x) { return x.accNo === code; }) || {};
         return {
           code: code,
-          display: info.formatted || code,
+          display: code,
           name: info.name || "",
           payer: info.payer || "",
           contract: info.contract || "",
@@ -13073,38 +13788,86 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       });
     }
 
+    function cashAjelStats(branchCode) {
+      const rep = cashReportForBranch(branchCode);
+      const rows = rep ? cashAjelRowsOf(rep) : [];
+      const index = cashReceiptIndex();
+      const received = rows.filter(function (r) { return Boolean(index.get(r.code)); });
+      const missing = rows.filter(function (r) {
+        return !index.get(r.code) && !cashAjelDecision(r.code);
+      });
+      return { report: rep, rows: rows, received: received, missing: missing };
+    }
+
     function cashSetAjelBranch(code) {
       const next = String(code || "");
       const prev = String(cashState.ajelBranch || "");
       if (prev && prev !== next) {
         const pending = cashAjelPending(prev);
-        if (pending.length) {
-          cashState.ajelWarning = { branch: prev, rows: pending };
-        } else {
-          cashState.ajelWarning = null;
-        }
+        cashState.ajelWarning = pending.length ? { branch: prev, rows: pending } : null;
       }
       cashState.ajelBranch = next;
+      cashState.ajelModal = { open: false, showAll: false };
       renderCashScreen();
     }
 
+    /* ---------------- النافذة ---------------- */
+
+    function cashAjelModalRows() {
+      const stats = cashAjelStats(cashState.ajelBranch);
+      return cashState.ajelModal && cashState.ajelModal.showAll ? stats.rows : stats.missing;
+    }
+
+    window.cashAjelOpenModal = function (showAll) {
+      cashState.ajelModal = { open: true, showAll: Boolean(showAll) };
+      renderAjelPanel();
+    };
+
+    window.cashAjelCloseModal = function () {
+      cashState.ajelModal = { open: false, showAll: false };
+      renderAjelPanel();
+    };
+
+    window.cashAjelToggleAll = function () {
+      const m = cashState.ajelModal || {};
+      cashState.ajelModal = { open: true, showAll: !m.showAll };
+      renderAjelPanel();
+    };
+
     window.cashAjelAddToErrors = function () {
+      const rows = cashAjelPending(cashState.ajelBranch);
+      if (!rows.length) { cashAjelCloseModal(); return; }
+      rows.forEach(function (row) { cashState.ajelDecisions[row.code] = "error"; });
+      cashState.ajelWarning = null;
+      cashState.ajelModal = { open: false, showAll: false };
+      renderCashScreen();
+      showToast("اتحدد " + rows.length + " كود آجل للشيت — معاينة بس، مفيش كتابة");
+    };
+
+    window.cashAjelDismiss = function () {
+      const rows = cashAjelPending(cashState.ajelBranch);
+      if (!rows.length) { cashAjelCloseModal(); return; }
+      rows.forEach(function (row) { cashState.ajelDecisions[row.code] = "dismissed"; });
+      cashState.ajelWarning = null;
+      cashState.ajelModal = { open: false, showAll: false };
+      renderCashScreen();
+      showToast("اتلغى " + rows.length + " كود آجل من المتابعة");
+    };
+
+    /* نفس القرارين بس لأكواد رسالة الانتقال (فرع تاني) */
+    window.cashAjelWarnAdd = function () {
       const warn = cashState.ajelWarning;
       if (!warn) return;
-      warn.rows.forEach(function (row) {
-        cashState.ajelDecisions[row.code] = "error";
-      });
+      warn.rows.forEach(function (row) { cashState.ajelDecisions[row.code] = "error"; });
       cashState.ajelWarning = null;
       renderCashScreen();
       showToast("اتحدد " + warn.rows.length + " كود آجل للشيت — معاينة بس، مفيش كتابة");
     };
 
-    window.cashAjelDismiss = function () {
+    window.cashAjelWarnDismiss = function () {
       const warn = cashState.ajelWarning;
       if (!warn) return;
-      warn.rows.forEach(function (row) {
-        cashState.ajelDecisions[row.code] = "dismissed";
-      });
+      warn.rows.forEach(function (row) { cashState.ajelDecisions[row.code] = "dismissed"; });
       cashState.ajelWarning = null;
       renderCashScreen();
       showToast("اتلغى " + warn.rows.length + " كود آجل من المتابعة");
@@ -13113,12 +13876,14 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     window.cashAjelUndo = function (code) {
       const d = cashDigits(code);
       if (cashState.ajelDecisions) delete cashState.ajelDecisions[d];
-      renderCashScreen();
+      renderAjelPanel();
+      cashRenderPlan();
     };
 
     window.cashOpenReceivingForBranch = function (code) {
       cashState.ajelBranch = String(code || "");
       cashState.ajelWarning = null;
+      cashState.ajelModal = { open: false, showAll: false };
       activeScreen = "receiving";
       renderAll();
     };
@@ -13128,19 +13893,23 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return b ? (formatBranch3(b.code) + " - " + b.name) : String(code || "");
     }
 
+    /* ---------------- الرسم ---------------- */
+
     function renderAjelPanel() {
       const card = document.getElementById("cashAjelCard");
       const sel = document.getElementById("ajelBranchSel");
-      const pill = document.getElementById("ajelPill");
       const counts = document.getElementById("ajelCounts");
+      const missBtn = document.getElementById("ajelMissingBtn");
+      const hint = document.getElementById("ajelHint");
       const body = document.getElementById("ajelBody");
-      if (!card || !sel || !body) return;
+      if (!card || !sel || !counts || !body) return;
 
       if (cashState.ajelBranch === undefined) cashState.ajelBranch = "";
       if (!Array.isArray(cashState.reports)) cashState.reports = [];
       if (!cashState.ajelDecisions) cashState.ajelDecisions = {};
+      if (!cashState.ajelModal) cashState.ajelModal = { open: false, showAll: false };
 
-      const options = ['<option value="">— اختَر الفرع اللي بتستلم منه —</option>'];
+      const options = ['<option value="">— اختَر الفرع —</option>'];
       (BRANCHES || []).forEach(function (b) {
         const value = String(b.code);
         options.push('<option value="' + escapeHtml(value) + '"' + (value === String(cashState.ajelBranch) ? " selected" : "") + ">" +
@@ -13149,64 +13918,90 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       sel.innerHTML = options.join("");
 
       const branchCode = String(cashState.ajelBranch || "");
-      const rep = branchCode ? cashReportForBranch(branchCode) : null;
-      const index = cashReceiptIndex();
-      const rows = rep ? cashAjelRowsOf(rep) : [];
-      const received = rows.filter(function (r) { return Boolean(index.get(r.code)); });
-      const decided = rows.filter(function (r) { return !index.get(r.code) && Boolean(cashAjelDecision(r.code)); });
-      const missing = rows.filter(function (r) { return !index.get(r.code) && !cashAjelDecision(r.code); });
+      const stats = branchCode ? cashAjelStats(branchCode) : null;
 
-      if (pill) {
-        pill.textContent = !branchCode ? "اختَر فرع" : (rep ? ("تقرير: " + rep.fileName) : "مفيش تقرير للفرع");
-      }
-      if (counts) {
-        counts.innerHTML = !branchCode
-          ? ""
-          : (rep
-            ? '<span>آجل متوقع: ' + rows.length + "</span>" +
-              '<span class="cash-ok">مستلم: ' + received.length + "</span>" +
-              '<span class="cash-miss">ناقص: ' + missing.length + "</span>" +
-              (decided.length ? '<span class="cash-mini">محدد: ' + decided.length + "</span>" : "")
-            : "");
+      /* سطر الأرقام بس — مفيش أي قايمة على الشاشة */
+      if (!branchCode) {
+        counts.textContent = "";
+        if (hint) hint.textContent = "اختَر الفرع اللي بتستلم منه.";
+      } else if (!stats.report) {
+        counts.textContent = "";
+        if (hint) hint.textContent = "مفيش تقرير مرفوع للفرع ده — ارفعه من شاشة «مراجعة النقدي».";
+      } else {
+        counts.innerHTML = '<span>أجل متوقع ' + stats.rows.length + "</span>" +
+          '<span class="ajel-sep">·</span><span>مستلم ' + stats.received.length + "</span>" +
+          '<span class="ajel-sep">·</span><span class="' + (stats.missing.length ? "cash-miss" : "") + '">ناقص ' + stats.missing.length + "</span>";
+        if (hint) hint.textContent = "";
       }
 
-      const blocks = [];
+      if (missBtn) {
+        const n = stats ? stats.missing.length : 0;
+        missBtn.hidden = !(n > 0);
+        missBtn.textContent = "الأكواد الناقصة (" + n + ")";
+      }
 
-      /* رسالة الانتقال لفرع تاني وفيه أكواد آجل لسه ما اتستلمتش */
+      /* رسالة الانتقال لفرع تاني — زي ما هي، بس أول 8 صفوف ولو فيه أكتر
+         بيفتح النافذة بدل ما يمدد الصفحة */
       const warn = cashState.ajelWarning;
       if (warn) {
-        const warnRows = warn.rows.map(function (r) {
+        const shown = warn.rows.slice(0, 8);
+        const rows = shown.map(function (r) {
           return '<tr><td dir="ltr" style="text-align:center;">' + escapeHtml(r.display) + "</td>" +
             "<td>" + escapeHtml(r.name) + "</td>" +
             "<td>" + escapeHtml(r.payer) + "</td>" +
             '<td dir="ltr">' + cashMoney(r.amount) + "</td></tr>";
         }).join("");
-        blocks.push(
+        const more = warn.rows.length > shown.length
+          ? '<button type="button" class="btn-light" style="padding:3px 9px;font-size:11px;" onclick="cashAjelOpenModal(false)">شوف الباقي (' + warn.rows.length + ")</button>"
+          : "";
+        body.innerHTML =
           '<div class="cash-warn-box" style="margin-top:10px;">' +
             "<b>قبل ما تنقل لفرع تاني: فيه " + warn.rows.length + " كود آجل من " + escapeHtml(cashBranchNameOf(warn.branch)) + " لسه ما اتستلمش.</b>" +
             '<div class="table-wrap" style="margin-top:8px;"><table><thead><tr>' +
               "<th>الكود</th><th>الاسم</th><th>الشركة</th><th>المبلغ</th>" +
-            "</tr></thead><tbody>" + warnRows + "</tbody></table></div>" +
+            "</tr></thead><tbody>" + rows + "</tbody></table></div>" +
             '<div class="cash-bar" style="margin-bottom:0;">' +
-              '<button type="button" class="btn-danger" onclick="cashAjelAddToErrors()">أضِفها في الأخطاء — آجل بدون تحويل</button>' +
-              '<button type="button" class="btn-light" onclick="cashAjelDismiss()">إلغاء</button>' +
+              '<button type="button" class="btn-danger" onclick="cashAjelWarnAdd()">أضِفها في الأخطاء — آجل بدون تحويل</button>' +
+              '<button type="button" class="btn-light" onclick="cashAjelWarnDismiss()">إلغاء</button>' +
+              more +
               '<span class="cash-mini">مفيش أي كتابة قبل ما تختار.</span>' +
             "</div>" +
-          "</div>"
-        );
+          "</div>";
+      } else {
+        body.innerHTML = "";
       }
 
-      if (!branchCode) {
-        blocks.push('<p class="cash-note" style="margin-top:8px;">اختَر الفرع اللي بتستلم منه. لو رفعت تقرير الـ Work amount من شاشة مراجعة النقدي، البرنامج هيقولك كام تحويل آجل متوقع للفرع ده.</p>');
-      } else if (!rep) {
-        blocks.push('<p class="cash-note" style="margin-top:8px;">مفيش تقرير مرفوع للفرع ده في الصفحة دي. ارفع تقرير الفرع من شاشة «مراجعة النقدي» الأول، وبعدها الآجل المتوقع هيظهر هنا.</p>');
-      } else if (!rows.length) {
-        blocks.push('<p class="cash-note" style="margin-top:8px;">تقرير الفرع ده مفيهوش أي سطر آجل — كله نقدي.</p>');
-      } else {
-        const tableRows = rows.map(function (r) {
+      /* النافذة */
+      const modal = document.getElementById("ajelModal");
+      const modalBody = document.getElementById("ajelModalBody");
+      const modalBranch = document.getElementById("ajelModalBranch");
+      const modalNote = document.getElementById("ajelModalNote");
+      const showAllBtn = document.getElementById("ajelModalShowAll");
+      if (!modal || !modalBody) return;
+      const isOpen = Boolean(cashState.ajelModal.open);
+      modal.classList.toggle("open", isOpen);
+      if (!isOpen) { modalBody.innerHTML = ""; return; }
+
+      if (modalBranch) modalBranch.textContent = cashBranchNameOf(branchCode);
+      const showAll = Boolean(cashState.ajelModal.showAll);
+      const list = cashAjelModalRows();
+      if (showAllBtn) {
+        showAllBtn.textContent = showAll
+          ? ("الأكواد الناقصة بس (" + (stats ? stats.missing.length : 0) + ")")
+          : ("عرض الكل (" + (stats ? stats.rows.length : 0) + " متوقع)");
+      }
+      if (modalNote) {
+        modalNote.textContent = showAll
+          ? "كل أكواد الآجل المتوقعة للفرع من التقرير، وحالتها. الاختيارين تحت بياخدوا الناقص بس."
+          : "الأكواد دي في تقرير الفرع ومفيش لها استلام في البرنامج. اختَر تضيفها في الأخطاء «آجل بدون تحويل» أو تلغيها.";
+      }
+      const index = cashReceiptIndex();
+      const head = "<th>الكود</th><th>الاسم</th><th>الشركة</th><th>المبلغ</th>" + (showAll ? "<th>الحالة</th>" : "");
+      const rowsHtml = list.length
+        ? list.map(function (r) {
           const t = index.get(r.code);
           const dec = cashAjelDecision(r.code);
-          let state;
+          let state = "";
           if (t) state = '<span class="badge b-green">مستلم</span>';
           else if (dec === "error") state = '<span class="badge b-red">هيتضاف للأخطاء</span>';
           else if (dec === "dismissed") state = '<span class="badge b-gray">متلغى</span>';
@@ -13214,19 +14009,98 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           const undo = (!t && dec)
             ? ' <button type="button" class="btn-light" style="padding:2px 7px;font-size:10px;" onclick="cashAjelUndo(\'' + escapeHtml(r.code) + '\')">تراجع</button>'
             : "";
-          return "<tr><td dir=\"ltr\" style=\"text-align:center;\">" + escapeHtml(r.display) + "</td>" +
+          return "<tr>" +
+            '<td dir="ltr" style="text-align:center;">' + escapeHtml(r.display) + "</td>" +
             "<td>" + escapeHtml(r.name) + "</td>" +
             "<td>" + escapeHtml(r.payer) + "</td>" +
             '<td dir="ltr">' + cashMoney(r.amount) + "</td>" +
-            "<td>" + state + undo + "</td></tr>";
-        }).join("");
-        blocks.push('<div class="table-wrap" style="margin-top:8px;"><table><thead><tr>' +
-          "<th>الكود</th><th>الاسم</th><th>الشركة</th><th>المبلغ الآجل</th><th>الحالة</th>" +
-          "</tr></thead><tbody>" + tableRows + "</tbody></table></div>");
-        blocks.push('<p class="cash-note" style="margin-top:8px;">الآجل مش بيتعرض عليه مستند في شاشة النقدي. لما تنقل لفرع تاني، الأكواد الناقصة بتظهرلك برسالة ومعاها اختيارين: تضيفها في الأخطاء «آجل بدون تحويل» أو تلغيها.</p>');
+            (showAll ? "<td>" + state + undo + "</td>" : "") +
+            "</tr>";
+        }).join("")
+        : '<tr><td colspan="' + (showAll ? 5 : 4) + '" class="cash-empty">مفيش أكواد ناقصة.</td></tr>';
+      modalBody.innerHTML = '<div class="table-wrap" style="max-height:44vh;overflow:auto;"><table><thead><tr>' +
+        head + "</tr></thead><tbody>" + rowsHtml + "</tbody></table></div>";
+    }
+
+    /* ============================================================
+       v104 — بيانات الكود من تقرير الـ Work amount تحت خانة الباركود.
+
+       أول ما الكود يتكتب أو يتقرا، بندور عليه في التقارير المرفوعة في
+       الصفحة دي (نفس التقارير اللي شاشة مراجعة النقدي بتقراها — مفيش
+       قراءة جديدة ولا تخزين جديد)، وبنعرض الاسم والشركة والمبلغ ونقدي
+       ولا آجل في سطر صغير للعرض بس.
+
+       المبلغ مش بيتسجل في أي مكان، والاستلام نفسه مش اتغير فيه حاجة.
+       ============================================================ */
+    function cashLookupInReports(digits) {
+      const list = cashReports();
+      for (let i = list.length - 1; i >= 0; i--) {
+        const rep = list[i];
+        const r = rep && rep.report;
+        if (!r || !r.byCode) continue;
+        const info = r.byCode[digits];
+        if (!info) continue;
+        const row = (r.rows || []).find(function (x) { return x.accNo === digits; }) || null;
+        const isAjel = row ? Number(row.payer || 0) > 0 : false;
+        return {
+          fileName: rep.fileName || "",
+          name: info.name || "",
+          payer: info.payer || "",
+          contract: info.contract || "",
+          amount: row ? Number(isAjel ? row.payer : row.cash) : null,
+          ajel: isAjel,
+          day: row ? row.day : null
+        };
+      }
+      return null;
+    }
+
+    function renderCodeReportHint() {
+      const box = document.getElementById("codeReportHint");
+      const empty = document.getElementById("codeReportEmpty");
+      const input = document.getElementById("barcodeInput");
+      if (!box || !input) return;
+
+      function hideAll() {
+        box.hidden = true;
+        box.innerHTML = "";
+        if (empty) empty.hidden = false;
       }
 
-      body.innerHTML = blocks.join("");
+      const digits = cashDigits(input.value);
+      if (!digits) { hideAll(); return; }
+
+      const found = cashLookupInReports(digits);
+      if (!found) {
+        /* أثناء الكتابة بنسكت، ولما الكود يبقى كامل ومش موجود بنقولها في العمود */
+        if (digits.length < 8) { hideAll(); return; }
+        box.hidden = false;
+        box.className = "code-report-hint code-report-hint-panel code-report-hint-miss";
+        box.innerHTML = '<div class="code-info-head">بيانات الكود من التقرير</div>' +
+          '<div class="code-info-miss">مش موجود في تقرير اليوم</div>';
+        if (empty) empty.hidden = true;
+        return;
+      }
+
+      box.hidden = false;
+      box.className = "code-report-hint code-report-hint-panel";
+      const rows = [];
+      function row(label, value, cls) {
+        if (value == null || value === "") return;
+        rows.push('<div class="code-info-row"><span class="code-info-label">' + label +
+          '</span><span class="code-info-value ' + (cls || "") + '">' + value + "</span></div>");
+      }
+      row("الاسم", found.name ? escapeHtml(found.name) : "");
+      row("الشركة", found.payer ? escapeHtml(found.payer) : "");
+      if (found.contract && found.contract !== found.payer) row("التعاقد", escapeHtml(found.contract));
+      if (found.amount != null) row("المبلغ", '<span class="code-info-amt">' + cashMoney(found.amount) + "</span>");
+      row("النوع", '<span class="code-report-kind ' + (found.ajel ? "is-ajel" : "is-cash") + '">' +
+        (found.ajel ? "آجل" : "نقدي") + "</span>");
+
+      box.innerHTML = '<div class="code-info-head">بيانات الكود من التقرير</div>' +
+        (rows.length ? rows.join("") : '<div class="code-info-miss">الكود موجود في التقرير من غير بيانات.</div>') +
+        '<div class="code-report-note">للعرض بس — المبلغ مش بيتسجل</div>';
+      if (empty) empty.hidden = true;
     }
 
     function renderAll() {
