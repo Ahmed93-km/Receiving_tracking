@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v113-multi-report" />
+    <meta name="alfa-ui-build" content="v116-reviewers-permission" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -1419,6 +1419,124 @@
     #screen-cashreview #cashClearSavedBtn[hidden] {
       display: none !important;
     }
+
+    /* ================= v115 — شاشة متابعة المراجعين ================= */
+    #screen-reviewers .reviewer-row td {
+      font-size: 13px;
+      border-bottom: 0;
+      background: var(--card);
+    }
+    #screen-reviewers .reviewer-row td:first-child {
+      font-weight: 800;
+    }
+    #screen-reviewers .reviewer-branch-row td {
+      background: var(--bg);
+      padding: 6px 10px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    #screen-reviewers .reviewer-branches {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    #screen-reviewers .reviewer-branch-chip {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 8px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    #screen-reviewers .reviewer-branch-chip b {
+      color: var(--text);
+      font-weight: 800;
+      font-size: 11.5px;
+    }
+    #screen-reviewers .reviewer-total-row td {
+      background: var(--bg);
+      font-weight: 800;
+      font-size: 13px;
+      border-top: 2px solid var(--border);
+    }
+    #screen-reviewers #reviewersEmpty {
+      margin: 8px 0;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+      font-size: 12px;
+      line-height: 1.9;
+    }
+
+    /* v115 — تفصيل الفروع تحت كل مراجع */
+    #screen-reviewers .reviewer-branch-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      margin: 0;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    #screen-reviewers .reviewer-branch-table th,
+    #screen-reviewers .reviewer-branch-table td {
+      padding: 5px 10px;
+      border: 0;
+      border-bottom: 1px solid var(--border);
+      text-align: right;
+    }
+    #screen-reviewers .reviewer-branch-table tr:last-child td {
+      border-bottom: 0;
+    }
+    #screen-reviewers .reviewer-branch-table th {
+      background: var(--bg);
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 800;
+    }
+    #screen-reviewers .reviewer-branch-table th:not(:first-child),
+    #screen-reviewers .reviewer-branch-table td:not(:first-child) {
+      width: 80px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      font-weight: 800;
+    }
+    #screen-reviewers .rb-name {
+      font-weight: 700;
+    }
+    #screen-reviewers .rb-code {
+      margin-inline-start: 8px;
+      font-size: 10.5px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* v115 — اللي لسه فاضل: لون أهدى شوية */
+    #screen-reviewers .reviewer-left {
+      color: #b45309;
+      font-variant-numeric: tabular-nums;
+    }
+    #screen-reviewers .rb-left {
+      color: #b45309;
+      font-weight: 700;
+    }
+    #screen-reviewers .rb-noreport {
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 400;
+    }
+    #screen-reviewers .reviewer-branch-table td:nth-child(2),
+    #screen-reviewers .reviewer-branch-table td:nth-child(3) {
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    /* v116 — شاشة متابعة المراجعين: كارت رسالة الصلاحية */
+    #reviewersDenied .cash-note { line-height: 1.9; }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
@@ -1867,6 +1985,57 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             </label>
           </div>
           <div id="cashPlanBody"></div>
+        </div>
+      </section>
+      <!-- v116 — متابعة المراجعين: عدّادات لكل مراجع في اليوم.
+           الشاشة للمدير/المشرف بس بمفتاح الصلاحية screen.reviewers:
+           من غير الصلاحية بتظهر رسالة ومفيش أي قراءة للبيانات. -->
+      <section id="screen-reviewers" class="screen" style="display: none;">
+        <div class="card" id="reviewersDenied" hidden>
+          <div class="card-title">
+            <span>متابعة المراجعين</span>
+            <span class="pill" id="reviewersDeniedPill">مش متاح</span>
+          </div>
+          <p class="cash-note" style="margin:8px 0 0;">
+            الشاشة دي للمدير والمشرف بس. حسابك مالوش صلاحية
+            «فتح شاشة متابعة المراجعين» (screen.reviewers)، فمفيش أي بيانات اتحمّلت هنا.
+            لو محتاجها، اطلب من مدير النظام يفعّلها من لوحة الأدمن ← الأدوار والصلاحيات.
+          </p>
+        </div>
+        <div class="card" id="reviewersAllowed">
+          <div class="card-title">
+            <span>متابعة المراجعين</span>
+            <span class="pill" id="reviewersPill">—</span>
+          </div>
+          <div class="cash-bar">
+            <label class="cash-note" for="reviewersDate">اليوم</label>
+            <input type="date" id="reviewersDate" style="max-width: 190px;" />
+            <button type="button" class="btn-light" id="reviewersRefreshBtn">تحديث</button>
+            <input type="search" id="reviewersSearch" placeholder="ابحث باسم المراجع..." autocomplete="off" style="max-width: 240px;" />
+            <span class="cash-note" id="reviewersNote"></span>
+          </div>
+          <p class="cash-note" style="margin-top:6px;">
+            الأرقام دي عدّادات بس: كام كود خد قرار في اليوم لكل مراجع ولكل فرع، مقسومة نقدي وآجل،
+            وكام لسه فاضل من تقرير الفرع. مفيش أسماء مرضى ولا مبالغ، ومفيش سطر لكل كود في قاعدة البيانات.
+          </p>
+          <div id="reviewersEmpty" class="cash-note" hidden></div>
+          <div class="table-wrap">
+            <table id="reviewersTable">
+              <thead>
+                <tr>
+                  <th>المراجع</th>
+                  <th style="width: 80px;">الفروع</th>
+                  <th style="width: 90px;">راجع نقدي</th>
+                  <th style="width: 90px;">راجع آجل</th>
+                  <th style="width: 90px;">إجمالي راجع</th>
+                  <th style="width: 90px;">فاضل نقدي</th>
+                  <th style="width: 90px;">فاضل آجل</th>
+                  <th style="width: 90px;">إجمالي فاضل</th>
+                </tr>
+              </thead>
+              <tbody id="reviewersBody"></tbody>
+            </table>
+          </div>
         </div>
       </section>
       <section id="screen-errors" class="screen" style="display: none;">
@@ -4263,6 +4432,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         { key: "screen.relations", label: "فتح شاشة العلاقات" },
         { key: "screen.dispatch", label: "فتح شاشة الإنزال" },
         { key: "screen.reports", label: "فتح التقارير" },
+        { key: "screen.reviewers", label: "فتح شاشة متابعة المراجعين" },
         { key: "screen.admin_panel", label: "فتح لوحة الأدمن" }
       ]},
       { group: "الاستلام والتحويلات", perms: [
@@ -4397,6 +4567,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     let ALL_PERMS = PERM_GROUPS.reduce(function (acc, g) { return acc.concat(g.perms); }, []);
     let DB_PERM_KEYS = new Set(ALL_PERMS.map(function (p) { return p.key; }));
 
+    /* v116 — مفتاح شاشة «متابعة المراجعين». مفتاح معروف في البرنامج، فبيتحسب
+       حتى لو صف المفتاح لسه ما اتضافش في جدول permissions. */
+    const REVIEWERS_SCREEN_PERM = "screen.reviewers";
+    DB_PERM_KEYS.add(REVIEWERS_SCREEN_PERM);
+
     /* قائمة الاختيار في نافذة الصلاحيات تُبنى من جدول permissions نفسه:
        لا تُعرض إلا المفاتيح الموجودة فعلًا في القاعدة، وأي مفتاح جديد هناك
        يظهر تلقائيًا في مجموعة مستقلة حتى لا يفقده مدير النظام. */
@@ -4419,6 +4594,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       }
       ALL_PERMS = PERM_GROUPS.reduce(function (acc, g) { return acc.concat(g.perms); }, []);
       DB_PERM_KEYS = new Set(ALL_PERMS.map(function (p) { return p.key; }));
+      DB_PERM_KEYS.add(REVIEWERS_SCREEN_PERM);
     }
 
     /* صلاحيات الأدوار الافتراضية — تُستخدم فقط عندما يكون جدول permissions فارغًا
@@ -4514,12 +4690,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     };
 
     /* مفاتيح الشاشات الحقيقية في هذا الملف — أي مفتاح آخر في ui_navigation_items لا يقود إلى شاشة */
-    const SCREEN_KEYS = ["receiving", "cashreview", "errors", "errorlog", "relations", "exceptions", "dispatch", "reports", "admin"];
+    const SCREEN_KEYS = ["receiving", "cashreview", "reviewers", "errors", "errorlog", "relations", "exceptions", "dispatch", "reports", "admin"];
 
     function defaultNavItems() {
       return [
         { key: "receiving", label: "استلام التحويلات", perm: "screen.receiving", visible: true },
         { key: "cashreview", label: "مراجعة النقدي (Work amount)", perm: "transfer.receive", visible: true },
+        { key: "reviewers", label: "متابعة المراجعين", perm: "screen.reviewers", visible: true },
         { key: "errors", label: "أخطاء الفروع", perm: "screen.errors", visible: true },
         { key: "errorlog", label: "سجل متابعة الأخطاء", perm: "screen.errors", visible: true },
         { key: "relations", label: "معلقات العلاقات", perm: "screen.relations", visible: true },
@@ -4534,6 +4711,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
        جدول permissions؛ نترجمه إلى مفتاح قاعدة البيانات، وإذا لم يكن معروفًا نرجع
        لمفتاح الشاشة الافتراضي حتى لا تختفي شاشة بسبب صف قديم في القاعدة. */
     function normalizeNavPerm(requiredPermKey, navKey) {
+      /* v116 — بند «متابعة المراجعين» مربوط بمفتاحه هو: صف قديم في
+         ui_navigation_items بمفتاح تاني ميفتحهوش لمراجع. */
+      if (navKey === "reviewers") return REVIEWERS_SCREEN_PERM;
       const fallbackItem = defaultNavItems().find(function (d) { return d.key === navKey; });
       const fallback = fallbackItem ? fallbackItem.perm : "";
       const raw = String(requiredPermKey == null ? "" : requiredPermKey).trim();
@@ -5944,7 +6124,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const sidebar = document.getElementById("sidebarNav");
       const visibleNavs = state.ui.nav.filter((n) => n.visible && hasPerm(n.perm));
       const screenExists = (key) => Boolean(document.getElementById(`screen-${key}`));
-      if (!visibleNavs.some((n) => n.key === activeScreen) || !screenExists(activeScreen)) {
+      /* v116 — شاشة متابعة المراجعين من غير صلاحية: تفضل هي الشاشة المفتوحة
+         عشان تظهر رسالة الصلاحية، بدل ما نرجع لشاشة تانية بصمت. */
+      const reviewersBlocked = activeScreen === "reviewers" && screenExists("reviewers") && !hasPerm(REVIEWERS_SCREEN_PERM);
+      if (!reviewersBlocked && (!visibleNavs.some((n) => n.key === activeScreen) || !screenExists(activeScreen))) {
         const fallbackNav = visibleNavs.find((n) => screenExists(n.key)) || null;
         activeScreen = fallbackNav ? fallbackNav.key : "receiving";
         if (!screenExists(activeScreen)) activeScreen = "receiving";
@@ -12802,6 +12985,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       cashState.matchNote = "اتقري " + cashState.files.length + " ملف. موجود " + cashState.match.present.length +
         " · ناقص " + cashState.match.missing.length +
         (cashState.unreadable ? " · ملفات مش مدعومة: " + cashState.unreadable : "") + ".";
+      /* v115 — إجمالي الفرع (كام كود في التقرير) بيتسجل مع المطابقة، عشان شاشة
+         متابعة المراجعين تعرف «راجع كام من كام». أرقام أكواد بس، مفيش مبالغ. */
+      try { reviewCountSetTotalsForActiveReport(); } catch (e) { /* الإجمالي ما يمنعش المطابقة */ }
       renderCashScreen();
     }
 
@@ -12839,6 +13025,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       cashState.reviewIdx = next < 0 ? cashState.reviewIdx : next;
       /* v111 — القرار بيتحفظ على الجهاز عشان يفضل بعد إعادة التحميل (نفس اليوم بس) */
       cashPersistDecisions();
+      /* v114 — عدّاد المراجع: كل كود بيتحسب مرة واحدة في اليوم لكل فرع،
+         ومفيش أي سطر في الداتابيز لكل كود. التفريغ بيحصل على دفعات. */
+      try { reviewCountDecision(code); } catch (e) { /* العدّاد ما يمنعش القرار */ }
       renderCashScreen();
       if (decisionState === "ok") showToast("اتسجل مستند صحيح نقدي — " + cashDisplayCode(d));
       else showToast("اترفض — " + cashDisplayCode(d));
@@ -13804,6 +13993,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       cashState.pushBusy = false;
       cashState.pushNote = "";
       cashState.pushResult = { ok: ok, failed: failed, at: now };
+
       if (ok && !failed.length) showToast("اتضاف " + ok + " سطر لشيت أخطاء الفروع");
       if (failed.length) showToast("اتضاف " + ok + " · متحفظش " + failed.length + " — شوف السطور المعلّمة بالأحمر");
       renderAll();
@@ -13930,6 +14120,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       /* v111 — التقارير المحفوظة على الجهاز بترجع أول ما الصفحة تفتح */
       bindCashSavedUi();
       cashRestorePromise = cashRestoreReports();
+      /* v115 — شاشة متابعة المراجعين وتفريغ العدّادات على دفعات */
+      bindReviewersScreen();
+      bindReviewCountFlush();
       const repSel = document.getElementById("cashReportSel");
       if (repSel) {
         repSel.addEventListener("change", function () {
@@ -14711,11 +14904,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     function cashIdbOpen() {
       return new Promise(function (resolve, reject) {
         if (!window.indexedDB) { reject(new Error("IndexedDB مش متاح في المتصفح ده")); return; }
-        const req = indexedDB.open(CASH_IDB_NAME, 1);
+        /* v115 — النسخة 2: اتضاف مخزن عدّادات المراجعين */
+        const req = indexedDB.open(CASH_IDB_NAME, 2);
         req.onupgradeneeded = function () {
           const db = req.result;
           if (!db.objectStoreNames.contains(CASH_IDB_REPORTS)) db.createObjectStore(CASH_IDB_REPORTS, { keyPath: "id" });
           if (!db.objectStoreNames.contains(CASH_IDB_DECISIONS)) db.createObjectStore(CASH_IDB_DECISIONS, { keyPath: "day" });
+          if (!db.objectStoreNames.contains("reviewCounts")) db.createObjectStore("reviewCounts", { keyPath: "day" });
         };
         req.onsuccess = function () { resolve(req.result); };
         req.onerror = function () { reject(req.error || new Error("تعذر فتح تخزين الجهاز")); };
@@ -15015,11 +15210,445 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (cashState.report && cashState.dirNames.length) await cashAutoPickBranchFolder();
     }
 
+    /* ============================================================
+       v115 — عدّادات المراجعين (بدل سطر لكل كود في الداتابيز).
+       كل مراجع بيتراكم عنده في الذاكرة: لكل يوم ولكل فرع، كام كود
+       نقدي وكام كود آجل. الكود بيتحسب مرة واحدة في اليوم حتى لو
+       غيّر رأيه. التفريغ على دفعات: كل 10 قرارات أو كل دقيقة ونص،
+       وعند إخفاء التاب أو قفل الصفحة. لو التفريغ فشل، العدّادات
+       بتفضل محفوظة على الجهاز وبتترفع في المحاولة اللي بعدها.
+       ============================================================ */
+    const REVIEW_FLUSH_EVERY = 10;
+    const REVIEW_FLUSH_MS = 90 * 1000;
+    const REVIEW_COUNTS_STORE = "reviewCounts";
+
+    let reviewCountState = {
+      day: "",
+      counted: {},
+      pending: {},
+      pendingTotals: {},
+      sinceFlush: 0,
+      lastFlushAt: 0,
+      lastError: "",
+      loaded: false
+    };
+    let reviewCountQueue = [];
+    let reviewFlushBusy = false;
+
+    async function reviewCountLoad() {
+      try {
+        const rows = await cashIdbAll(REVIEW_COUNTS_STORE);
+        const row = (rows || []).find(function (r) { return r && r.day === cashTodayKey(); });
+        if (row) {
+          reviewCountState.day = row.day;
+          reviewCountState.counted = row.counted || {};
+          reviewCountState.pending = row.pending || {};
+          reviewCountState.pendingTotals = row.pendingTotals || {};
+        }
+      } catch (e) {}
+      reviewCountState.loaded = true;
+      /* عداد الوقت بيبدأ من دلوقتي، عشان أول قرار ما يبعثش تفريغ على طول */
+      reviewCountState.lastFlushAt = Date.now();
+      const queued = reviewCountQueue.splice(0);
+      queued.forEach(function (code) { reviewCountDecision(code); });
+    }
+
+    async function reviewCountSaveLocal() {
+      try {
+        await cashIdbPut(REVIEW_COUNTS_STORE, {
+          day: reviewCountState.day,
+          counted: reviewCountState.counted,
+          pending: reviewCountState.pending,
+          pendingTotals: reviewCountState.pendingTotals,
+          savedAt: nowIso()
+        });
+      } catch (e) {}
+    }
+
+    function reviewCountResetIfNewDay() {
+      const day = cashTodayKey();
+      if (reviewCountState.day === day) return;
+      reviewCountState.day = day;
+      reviewCountState.counted = {};
+      reviewCountState.pending = {};
+      reviewCountState.pendingTotals = {};
+      reviewCountState.sinceFlush = 0;
+    }
+
+    function reviewCountPendingTotal() {
+      return Object.keys(reviewCountState.pending).reduce(function (n, b) {
+        const d = reviewCountState.pending[b] || {};
+        return n + Number(d.cash || 0) + Number(d.ajel || 0);
+      }, 0);
+    }
+
+    /* بيتنادى مع كل قرار في شاشة مراجعة النقدي */
+    function reviewCountDecision(code) {
+      if (!reviewCountState.loaded) { reviewCountQueue.push(code); return; }
+      const digits = cashDigits(code);
+      if (!digits) return;
+      reviewCountResetIfNewDay();
+      if (!reviewCountState.day) return;
+      if (reviewCountState.counted[digits]) return;   /* نفس الكود مرة واحدة في اليوم */
+      const branch = String(cashBranchOf(code) || "-");
+      const info = cashLookupInReports(digits);
+      const isAjel = Boolean(info && info.ajel);
+      const bucket = reviewCountState.pending[branch] || (reviewCountState.pending[branch] = { cash: 0, ajel: 0 });
+      if (isAjel) bucket.ajel += 1; else bucket.cash += 1;
+      reviewCountState.counted[digits] = true;
+      reviewCountState.sinceFlush += 1;
+      reviewCountSaveLocal();
+      reviewCountMaybeFlush();
+    }
+
+    /* إجمالي الفرع من التقرير المطابَق: كام كود نقدي وكام آجل */
+    function reviewCountSetTotals(branch, cash, ajel) {
+      const br = String(branch || "").trim();
+      if (!br) return;
+      reviewCountResetIfNewDay();
+      if (!reviewCountState.day) return;
+      reviewCountState.pendingTotals[br] = { cash: Number(cash || 0), ajel: Number(ajel || 0) };
+      reviewCountSaveLocal();
+      reviewCountFlush();
+    }
+
+    function reviewCountSetTotalsForActiveReport() {
+      const rep = cashState.report;
+      if (!rep) return;
+      const branch = cashReportBranchOf({ fileName: cashState.fileName, report: rep }).code;
+      if (!branch) return;
+      const cashCount = (rep.codes || []).filter(function (c) { return !cashIsExcluded(c); }).length;
+      const ajelCount = (rep.ajelCodes || []).length;
+      reviewCountSetTotals(branch, cashCount, ajelCount);
+    }
+
+    async function reviewCountFlush() {
+      if (reviewFlushBusy) return;
+      if (!reviewCountState.day) return;
+      const branches = Object.keys(reviewCountState.pending);
+      const hasTotals = Object.keys(reviewCountState.pendingTotals || {}).length > 0;
+      if (!branches.length && !hasTotals) return;
+      reviewFlushBusy = true;
+      let sent = 0;
+      try {
+        for (let i = 0; i < branches.length; i++) {
+          const branch = branches[i];
+          const d = reviewCountState.pending[branch];
+          if (!d || (!d.cash && !d.ajel)) { delete reviewCountState.pending[branch]; continue; }
+          try {
+            const sendCash = Number(d.cash || 0);
+            const sendAjel = Number(d.ajel || 0);
+            const res = await sb.rpc("alfa_review_count_add", {
+              p_day: reviewCountState.day,
+              p_branch: branch,
+              p_cash: sendCash,
+              p_ajel: sendAjel
+            });
+            if (res && res.error) throw res.error;
+            sent += 1;
+            /* بنطرح اللي اتبعت بس: أي قرارات اتجمعت وانت بتبعت بتفضل في الطابور */
+            const cur = reviewCountState.pending[branch] || { cash: 0, ajel: 0 };
+            cur.cash = Number(cur.cash || 0) - sendCash;
+            cur.ajel = Number(cur.ajel || 0) - sendAjel;
+            if (cur.cash <= 0 && cur.ajel <= 0) delete reviewCountState.pending[branch];
+            else reviewCountState.pending[branch] = cur;
+            reviewCountState.lastError = "";
+          } catch (e) {
+            reviewCountState.lastError = pgErrorText(e);
+            break;   /* الباقي بيفضل محفوظ على الجهاز لحد المحاولة الجاية */
+          }
+        }
+        /* إجماليات الفروع (كام كود في التقرير) — بتتبعت مع نفس الدفعة */
+        const totalBranches = Object.keys(reviewCountState.pendingTotals || {});
+        for (let j = 0; j < totalBranches.length; j++) {
+          const tBranch = totalBranches[j];
+          const t = reviewCountState.pendingTotals[tBranch];
+          if (!t) { delete reviewCountState.pendingTotals[tBranch]; continue; }
+          try {
+            const res2 = await sb.rpc("alfa_review_total_set", {
+              p_day: reviewCountState.day,
+              p_branch: tBranch,
+              p_cash: Number(t.cash || 0),
+              p_ajel: Number(t.ajel || 0)
+            });
+            if (res2 && res2.error) throw res2.error;
+            sent += 1;
+            delete reviewCountState.pendingTotals[tBranch];
+            reviewCountState.lastError = "";
+          } catch (e) {
+            reviewCountState.lastError = pgErrorText(e);
+            break;
+          }
+        }
+        if (sent) {
+          reviewCountState.sinceFlush = 0;
+          reviewCountState.lastFlushAt = Date.now();
+        }
+      } finally {
+        reviewFlushBusy = false;
+        reviewCountSaveLocal();
+      }
+      if (typeof renderReviewersScreen === "function" && activeScreen === "reviewers") renderReviewersScreen(true);
+    }
+
+    function reviewCountMaybeFlush() {
+      const now = Date.now();
+      if (reviewCountState.sinceFlush >= REVIEW_FLUSH_EVERY ||
+          (reviewCountState.sinceFlush > 0 && now - (reviewCountState.lastFlushAt || 0) >= REVIEW_FLUSH_MS)) {
+        reviewCountFlush();
+      }
+    }
+
+    function bindReviewCountFlush() {
+      setInterval(function () {
+        if (reviewCountState.sinceFlush > 0) reviewCountFlush();
+      }, 60 * 1000);
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "hidden" && reviewCountState.sinceFlush > 0) reviewCountFlush();
+      });
+      window.addEventListener("pagehide", function () {
+        if (reviewCountState.sinceFlush > 0) reviewCountFlush();
+      });
+      reviewCountLoad();
+    }
+
+    /* ============================================================
+       v115 — شاشة «متابعة المراجعين»: لكل مراجع في اليوم
+       اللي راجعه واللي لسه فاضل، نقدي وآجل، وتحت كل واحد تفصيل
+       الفروع باسم الفرع. «فاضل» = إجمالي التقرير − اللي اتراجع،
+       ومينفعش يبقى سالب. الفرع اللي مالوش تقرير مرفوع بيبان
+       «مفيش تقرير» بدل أرقام وهمية.
+       ============================================================ */
+    let reviewersCache = { day: "", rows: null, loading: false, error: "" };
+
+    /* v116 — الشاشة مقفولة بمفتاح screen.reviewers: من غير الصلاحية بنعرض
+       رسالة ومفيش أي قراءة من review_counts ولا رسم للجدول. */
+    function reviewersCanOpen() {
+      return hasPerm(REVIEWERS_SCREEN_PERM);
+    }
+
+    function reviewersShowDenied() {
+      reviewersCache = { day: "", rows: null, loading: false, error: "" };
+      const allowed = document.getElementById("reviewersAllowed");
+      const denied = document.getElementById("reviewersDenied");
+      const body = document.getElementById("reviewersBody");
+      if (allowed) allowed.hidden = true;
+      if (denied) denied.hidden = false;
+      if (body) body.innerHTML = "";
+      const pill = document.getElementById("reviewersPill");
+      if (pill) pill.textContent = "—";
+      const noteEl = document.getElementById("reviewersNote");
+      if (noteEl) noteEl.textContent = "";
+      const emptyEl = document.getElementById("reviewersEmpty");
+      if (emptyEl) emptyEl.hidden = true;
+    }
+
+    function reviewersShowAllowed() {
+      const allowed = document.getElementById("reviewersAllowed");
+      const denied = document.getElementById("reviewersDenied");
+      if (allowed) allowed.hidden = false;
+      if (denied) denied.hidden = true;
+    }
+
+    function reviewersDayValue() {
+      const el = document.getElementById("reviewersDate");
+      return (el && el.value) || cashTodayKey();
+    }
+
+    function reviewerNameOf(id) {
+      const key = String(id || "");
+      const u = (state.users || []).find(function (x) { return String(x.id) === key; });
+      if (u) return u.fullName || u.username || "مستخدم";
+      return key ? key.slice(0, 8) : "غير معروف";
+    }
+
+    function reviewersBranchParts(code) {
+      const b = (BRANCHES || []).find(function (x) { return String(x.code) === String(code); });
+      return {
+        name: b ? b.name : String(code || "-"),
+        code: b ? formatBranch3(b.code) : String(code || "-")
+      };
+    }
+
+    function reviewersRemain(total, reviewed) {
+      if (total == null) return null;
+      const left = Number(total) - Number(reviewed || 0);
+      return left > 0 ? left : 0;
+    }
+
+    async function renderReviewersScreen(force) {
+      const body = document.getElementById("reviewersBody");
+      if (!body) return;
+      if (!reviewersCanOpen()) { reviewersShowDenied(); return; }
+      reviewersShowAllowed();
+      const day = reviewersDayValue();
+      if (!force && reviewersCache.day === day && reviewersCache.rows) { reviewersPaint(); return; }
+      if (reviewersCache.loading) return;
+      reviewersCache.loading = true;
+      const noteEl = document.getElementById("reviewersNote");
+      if (noteEl) noteEl.textContent = "بقرأ العدادات…";
+      let rows = null;
+      let error = "";
+      try {
+        const res = await sb.from("review_counts")
+          .select("reviewer_id,work_date,branch_code,cash_codes,ajel_codes,total_cash,total_ajel")
+          .eq("work_date", day);
+        if (res && res.error) throw res.error;
+        rows = (res && res.data) || [];
+      } catch (e) {
+        error = pgErrorText(e);
+      }
+      reviewersCache = { day: day, rows: rows, loading: false, error: error };
+      reviewersPaint();
+    }
+
+    function reviewersPaint() {
+      if (!reviewersCanOpen()) { reviewersShowDenied(); return; }
+      const body = document.getElementById("reviewersBody");
+      const emptyEl = document.getElementById("reviewersEmpty");
+      const pill = document.getElementById("reviewersPill");
+      const noteEl = document.getElementById("reviewersNote");
+      if (!body) return;
+
+      if (reviewersCache.error) {
+        body.innerHTML = "";
+        if (emptyEl) {
+          emptyEl.hidden = false;
+          emptyEl.textContent = "شاشة العدادات محتاجة ملف SQL يتشغّل مرة واحدة (add-review-counts.sql). التفاصيل: " + reviewersCache.error;
+        }
+        if (pill) pill.textContent = "الجدول مش موجود";
+        if (noteEl) noteEl.textContent = "";
+        return;
+      }
+
+      const byReviewer = {};
+      (reviewersCache.rows || []).forEach(function (r) {
+        const rid = String(r.reviewer_id || "");
+        const rec = byReviewer[rid] || (byReviewer[rid] = { id: rid, branches: {}, cash: 0, ajel: 0, leftCash: 0, leftAjel: 0, withReport: 0 });
+        const br = String(r.branch_code || "-");
+        const cash = Number(r.cash_codes || 0);
+        const ajel = Number(r.ajel_codes || 0);
+        const totalCash = r.total_cash == null ? null : Number(r.total_cash);
+        const totalAjel = r.total_ajel == null ? null : Number(r.total_ajel);
+        rec.branches[br] = { cash: cash, ajel: ajel, totalCash: totalCash, totalAjel: totalAjel };
+        rec.cash += cash;
+        rec.ajel += ajel;
+        const leftCash = reviewersRemain(totalCash, cash);
+        const leftAjel = reviewersRemain(totalAjel, ajel);
+        if (leftCash != null) { rec.leftCash += leftCash; rec.withReport += 1; }
+        if (leftAjel != null) rec.leftAjel += leftAjel;
+      });
+
+      const searchEl = document.getElementById("reviewersSearch");
+      const query = String((searchEl && searchEl.value) || "").replace(/\s+/g, " ").trim().toLowerCase();
+      const list = Object.keys(byReviewer)
+        .map(function (k) { return byReviewer[k]; })
+        .filter(function (rec) {
+          if (!query) return true;
+          return reviewerNameOf(rec.id).toLowerCase().indexOf(query) !== -1;
+        })
+        .sort(function (a, b) { return (b.cash + b.ajel) - (a.cash + a.ajel); });
+
+      if (!list.length) {
+        body.innerHTML = "";
+        if (emptyEl) {
+          emptyEl.hidden = false;
+          emptyEl.textContent = query
+            ? "مفيش مراجع بالاسم ده في اليوم المختار."
+            : "مفيش مراجعات مسجلة في اليوم ده.";
+        }
+        if (pill) pill.textContent = "0 مراجع";
+        if (noteEl) noteEl.textContent = "";
+        return;
+      }
+      if (emptyEl) emptyEl.hidden = true;
+
+      let tBranches = 0, tCash = 0, tAjel = 0, tLeftCash = 0, tLeftAjel = 0;
+      const html = [];
+      list.forEach(function (rec) {
+        const branchKeys = Object.keys(rec.branches).sort();
+        tBranches += branchKeys.length;
+        tCash += rec.cash;
+        tAjel += rec.ajel;
+        tLeftCash += rec.leftCash;
+        tLeftAjel += rec.leftAjel;
+        html.push('<tr class="reviewer-row">' +
+          "<td><strong>" + escapeHtml(reviewerNameOf(rec.id)) + "</strong></td>" +
+          "<td>" + branchKeys.length + "</td>" +
+          "<td>" + rec.cash + "</td>" +
+          "<td>" + rec.ajel + "</td>" +
+          "<td><strong>" + (rec.cash + rec.ajel) + "</strong></td>" +
+          '<td class="reviewer-left">' + rec.leftCash + "</td>" +
+          '<td class="reviewer-left">' + rec.leftAjel + "</td>" +
+          '<td class="reviewer-left"><strong>' + (rec.leftCash + rec.leftAjel) + "</strong></td>" +
+          "</tr>");
+        html.push('<tr class="reviewer-branch-row"><td colspan="8">' +
+          '<table class="reviewer-branch-table"><thead><tr><th>الفرع</th><th>نقدي</th><th>آجل</th></tr></thead><tbody>' +
+          branchKeys.map(function (bk) {
+            const b = rec.branches[bk];
+            const parts = reviewersBranchParts(bk);
+            function cell(reviewed, total) {
+              if (total == null) return '<span class="rb-noreport">مفيش تقرير</span>';
+              const left = reviewersRemain(total, reviewed);
+              return "راجع " + reviewed + " من " + total + ' <span class="rb-left">· فاضل ' + left + "</span>";
+            }
+            return "<tr><td><span class=\"rb-name\">" + escapeHtml(parts.name) + '</span><span class="rb-code">' + escapeHtml(parts.code) + "</span></td>" +
+              "<td>" + cell(b.cash, b.totalCash) + "</td>" +
+              "<td>" + cell(b.ajel, b.totalAjel) + "</td></tr>";
+          }).join("") +
+          "</tbody></table></td></tr>");
+      });
+      html.push('<tr class="reviewer-total-row">' +
+        "<td><strong>الإجمالي</strong></td>" +
+        "<td>" + tBranches + "</td>" +
+        "<td>" + tCash + "</td>" +
+        "<td>" + tAjel + "</td>" +
+        "<td><strong>" + (tCash + tAjel) + "</strong></td>" +
+        "<td>" + tLeftCash + "</td>" +
+        "<td>" + tLeftAjel + "</td>" +
+        "<td><strong>" + (tLeftCash + tLeftAjel) + "</strong></td>" +
+        "</tr>");
+      body.innerHTML = html.join("");
+      if (pill) pill.textContent = list.length + " مراجع · " + (tCash + tAjel) + " كود اتراجع";
+      if (noteEl) {
+        noteEl.textContent = reviewCountState.lastError
+          ? ("آخر محاولة تفريغ فشلت: " + reviewCountState.lastError + " — الباقي محفوظ على الجهاز وهيترفع لوحده.")
+          : (reviewCountPendingTotal() > 0 ? ("لسه متفلتش من جهازك: " + reviewCountPendingTotal() + " كود.") : "");
+      }
+    }
+
+    function bindReviewersScreen() {
+      if (!reviewersCanOpen()) { reviewersShowDenied(); return; }
+      const dateEl = document.getElementById("reviewersDate");
+      if (dateEl && !dateEl.dataset.bound) {
+        dateEl.dataset.bound = "1";
+        if (!dateEl.value) dateEl.value = cashTodayKey();
+        dateEl.addEventListener("change", function () {
+          reviewersCache.day = "";
+          renderReviewersScreen(true);
+        });
+      }
+      const searchEl = document.getElementById("reviewersSearch");
+      if (searchEl && !searchEl.dataset.bound) {
+        searchEl.dataset.bound = "1";
+        searchEl.addEventListener("input", function () { reviewersPaint(); });
+      }
+      const btn = document.getElementById("reviewersRefreshBtn");
+      if (btn && !btn.dataset.bound) {
+        btn.dataset.bound = "1";
+        btn.addEventListener("click", function () {
+          reviewersCache.day = "";
+          renderReviewersScreen(true);
+        });
+      }
+    }
+
     function renderAll() {
       applyUiTheme();
       renderHeaderAndNav();
       populateSelects();
       renderCashScreen();
+      if (activeScreen === "reviewers") renderReviewersScreen();
       renderExceptionsTable();
       renderTransfersTable();
       renderErrorsTable();
