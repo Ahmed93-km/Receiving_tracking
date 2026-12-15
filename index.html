@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v101-errors-row-selection" />
+    <meta name="alfa-ui-build" content="v102-cash-review" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -677,6 +677,149 @@
     .lookup-typed-hint[hidden] { display:none; }
     .re-add-summary { margin:6px 0 10px; font-size:13px; color:var(--muted); line-height:1.8; overflow-wrap:anywhere; }
     [aria-invalid="true"] { border-color:var(--danger); }
+    /* ================= v102 — شاشة مراجعة النقدي ================= */
+    #screen-cashreview .cash-note {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.9;
+    }
+    #screen-cashreview .cash-step-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    #screen-cashreview .cash-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin: 10px 0;
+    }
+    #screen-cashreview .cash-bar select {
+      max-width: 260px;
+    }
+    #screen-cashreview .cash-facts {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+    #screen-cashreview .cash-fact {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 12px;
+    }
+    #screen-cashreview .cash-fact b {
+      display: block;
+      font-size: 15px;
+      margin-top: 2px;
+    }
+    #screen-cashreview .cash-miss { color: #b45309; font-weight: 700; }
+    #screen-cashreview .cash-bad { color: var(--danger); font-weight: 700; }
+    #screen-cashreview .cash-ok { color: var(--accent); font-weight: 700; }
+    #screen-cashreview .cash-counts {
+      font-size: 13px;
+      font-weight: 800;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+    }
+    #screen-cashreview .cash-preview {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+      min-height: 220px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: auto;
+      padding: 6px;
+    }
+    #screen-cashreview .cash-preview img {
+      max-width: 100%;
+      max-height: 560px;
+      border-radius: 6px;
+    }
+    #screen-cashreview .cash-preview iframe {
+      width: 100%;
+      height: 560px;
+      border: 0;
+      background: #fff;
+    }
+    #screen-cashreview .cash-review-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 320px;
+      gap: 12px;
+      align-items: start;
+    }
+    @media (max-width: 980px) {
+      #screen-cashreview .cash-review-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+    #screen-cashreview .cash-review-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-top: 8px;
+    }
+    #screen-cashreview .cash-code-big {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      direction: ltr;
+      unicode-bidi: isolate;
+      display: inline-block;
+    }
+    #screen-cashreview .cash-filelist {
+      margin: 6px 0 0;
+      padding: 0;
+      list-style: none;
+      font-size: 12px;
+    }
+    #screen-cashreview .cash-filelist li {
+      margin-bottom: 4px;
+      word-break: break-all;
+    }
+    #screen-cashreview .cash-filelist button {
+      background: none;
+      border: 0;
+      color: var(--info);
+      cursor: pointer;
+      padding: 0;
+      font: inherit;
+      text-align: start;
+      text-decoration: underline;
+    }
+    #screen-cashreview .cash-empty {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+      padding: 14px 6px;
+    }
+    #screen-cashreview .cash-warn-box {
+      background: #fffbeb;
+      border: 1px solid #fcd34d;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      line-height: 1.9;
+      color: #92400e;
+      margin-top: 10px;
+    }
+    body.dark-mode #screen-cashreview .cash-warn-box {
+      background: #3f2d0b;
+      border-color: #92400e;
+      color: #fcd34d;
+    }
+    #screen-cashreview .cash-mini {
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 400;
+    }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
@@ -777,6 +920,20 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     <main class="content">
       <!-- 1. شاشة الاستلام وتفكيك الكود -->
       <section id="screen-receiving" class="screen">
+        <!-- v102 — الآجل المتوقع من تقرير الـ Work amount (بيتراجع هنا، مش في شاشة النقدي) -->
+        <div class="card" id="cashAjelCard">
+          <div class="card-title">
+            <span>الآجل المتوقع من تقرير الـ Work amount</span>
+            <span class="pill" id="ajelPill">اختَر فرع</span>
+          </div>
+          <div class="cash-bar">
+            <label class="cash-note" for="ajelBranchSel">الفرع اللي بتستلم منه</label>
+            <select id="ajelBranchSel"></select>
+            <span class="cash-counts" id="ajelCounts"></span>
+          </div>
+          <div id="ajelBody"></div>
+        </div>
+
         <div class="card">
           <div class="card-title">
             <span>استلام التحويلات وتفكيك الكود</span>
@@ -916,6 +1073,154 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       </section>
 
       <!-- 2. صفحة الأخطاء وشيت الـ 6 خانات -->
+      <!-- v102 — مراجعة النقدي (Work amount) -->
+      <section id="screen-cashreview" class="screen" style="display: none;">
+        <div class="card" id="cashReportCard">
+          <div class="card-title">
+            <span>١. تقرير Work amount (النقدي والآجل)</span>
+            <span class="pill" id="cashReportPill">مفيش تقرير</span>
+          </div>
+          <p class="cash-note">
+            اختَر ملف التقرير اللي الفرع بيبعته (xls أو xlsx). البرنامج بيقرا الأكواد والاسم والشركة
+            والنقدي والآجل من الملف نفسه — مفيش لصق ومفيش أعمدة تتظبط بالإيد. الملف بيتقرا في المتصفح بس
+            ومش بيتحمّل على أي سيرفر.
+          </p>
+          <input type="file" id="cashReportFile" accept=".xls,.xlsx" style="display: none;" />
+          <div class="cash-bar">
+            <button type="button" class="btn-primary" id="cashPickReportBtn">اختَر ملف التقرير</button>
+            <span class="cash-note" id="cashReportName"></span>
+            <select id="cashReportSel" style="max-width: 340px;" title="التقارير المرفوعة في الصفحة دي"></select>
+          </div>
+          <div id="cashReportInfo"></div>
+        </div>
+
+        <div class="card" id="cashFolderCard">
+          <div class="card-title">
+            <span>٢. فولدر المستندات على الجهاز</span>
+            <span class="pill" id="cashFolderPill">مفيش فولدر</span>
+          </div>
+          <p class="cash-note">
+            اختَر الفولدر الرئيسي (اللي جواه فولدر لكل فرع) أو فولدر الفرع نفسه. البرنامج بيختار فولدر
+            الفرع من اسمه، وبيقرا أسماء الملفات بس — مفيش ملف بيتحمّل ولا بيتبعت على النت.
+          </p>
+          <div class="cash-bar">
+            <button type="button" class="btn-primary" id="cashPickFolderBtn">اختَر فولدر المستندات</button>
+            <label class="cash-note" for="cashBranchFolderSel">فولدر الفرع</label>
+            <select id="cashBranchFolderSel"></select>
+            <label class="cash-note" for="cashDayFolderSel">اليوم</label>
+            <select id="cashDayFolderSel"></select>
+            <button type="button" class="btn-accent" id="cashRunMatchBtn">مطابقة الأكواد</button>
+          </div>
+          <div id="cashFolderInfo" class="cash-note"></div>
+          <div class="field" style="margin-top: 10px;">
+            <label for="cashExcluded">أكواد مستثناة (اختياري) — كود في كل سطر</label>
+            <textarea id="cashExcluded" rows="2" placeholder="أكواد مش محتاجة مستند — مش هتتحسب نواقص ومش هتظهر في الجدول"></textarea>
+          </div>
+        </div>
+
+        <div class="card" id="cashResultsCard">
+          <div class="card-title">
+            <span>٣. النتيجة</span>
+            <span class="cash-counts" id="cashCounters"></span>
+          </div>
+          <div id="cashResultNote" class="cash-note"></div>
+          <div id="cashInvalidNote" class="cash-note"></div>
+          <div id="cashAjelNote" class="cash-note"></div>
+
+          <div class="cash-bar">
+            <button type="button" class="btn-accent" id="cashStartReviewBtn">ابدأ المراجعة</button>
+            <button type="button" class="btn-primary" id="cashCopyTableBtn">نسخ الجدول للإيميل</button>
+            <span class="cash-note">الجدول واحد بنفس أعمدة النسخة ١.٩: النواقص الأول وبعدهم المرفوض.</span>
+          </div>
+          <div class="table-wrap">
+            <table id="cashIssuesTable">
+              <thead>
+                <tr>
+                  <th style="width: 14%;">كود الفرع</th>
+                  <th style="width: 21%;">Acc.N</th>
+                  <th style="width: 18%;">الاسم</th>
+                  <th style="width: 18%;">الشركة</th>
+                  <th style="width: 29%;">ملاحظات</th>
+                </tr>
+              </thead>
+              <tbody id="cashIssuesBody"></tbody>
+            </table>
+          </div>
+
+          <div class="card-title" style="margin-top: 16px;">
+            <span>الأكواد اللي ليها مستند</span>
+            <span class="pill" id="cashPresentPill">0</span>
+          </div>
+          <div class="table-wrap">
+            <table id="cashPresentTable">
+              <thead>
+                <tr>
+                  <th>الكود</th>
+                  <th>الاسم</th>
+                  <th>الشركة</th>
+                  <th>الملف</th>
+                  <th>قرارك</th>
+                  <th>إجراء</th>
+                </tr>
+              </thead>
+              <tbody id="cashPresentBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" id="cashReviewCard">
+          <div class="card-title">
+            <span>٤. المراجعة</span>
+            <span class="pill" id="cashReviewPill">0 / 0</span>
+          </div>
+          <div id="cashReviewPanel"></div>
+        </div>
+
+        <div class="card" id="cashReceiptCard">
+          <div class="card-title">
+            <span>٥. مطابقة أكواد التقرير مع سجل الاستلام في البرنامج</span>
+            <span class="cash-counts" id="cashReceiptCounters"></span>
+          </div>
+          <p class="cash-note">
+            لكل كود نقدي في التقرير: هل اتسجل استلامه في البرنامج ولا لأ، وبأي حالة. المقارنة بالبيانات
+            المحمّلة في الصفحة دي (سجل الاستلام) — مفيش أي كتابة.
+          </p>
+          <div class="table-wrap">
+            <table id="cashReceiptTable">
+              <thead>
+                <tr>
+                  <th>الكود</th>
+                  <th>الاسم</th>
+                  <th>الحالة في البرنامج</th>
+                  <th>المستلم</th>
+                  <th>وقت الاستلام</th>
+                </tr>
+              </thead>
+              <tbody id="cashReceiptBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" id="cashPlanCard">
+          <div class="card-title">
+            <span>٦. معاينة ما سيُكتب</span>
+            <span class="cash-counts" id="cashPlanCounters"></span>
+          </div>
+          <div class="cash-warn-box">
+            النسخة دي بتعرض بس. مفيش أي كتابة في قاعدة البيانات من الشاشة دي، ومفيش تغيير في حالة أي كود.
+            القرارات اللي بتاخدها في المراجعة موجودة في الصفحة دي بس، وبتضيع لو عملت تحديث.
+          </div>
+          <div class="cash-bar" style="margin-top: 10px;">
+            <button type="button" class="btn-light" id="cashRefreshPlanBtn">تحديث المعاينة</button>
+            <button type="button" class="btn-outline" id="cashCopyPlanBtn">نسخ المعاينة كنص</button>
+            <label class="cash-note" for="cashMissingAsErrors" style="display:flex;align-items:center;gap:6px;">
+              <input type="checkbox" id="cashMissingAsErrors" checked />
+              اعتبار النواقص «نقدي بدون مستند» سطور في شيت الأخطاء
+            </label>
+          </div>
+          <div id="cashPlanBody"></div>
+        </div>
+      </section>
       <section id="screen-errors" class="screen" style="display: none;">
         <div class="card">
           <div class="card-title">
@@ -1746,6 +2051,1486 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
   <div id="toast" class="toast"></div>
 
+  <!-- ===== v102: محرّك قراءة تقرير Work amount ومطابقة الأكواد (نفس ملفات الإضافة v1.9، من غير تعديل) ===== -->
+  <script>
+/* =========================================================================
+   codes.js — قراءة وتحقّق كود التحويل بنفس قواعد برنامج الترحيلات.
+
+   القواعد (من parseCode في index.html بتاع البرنامج):
+     - الكود أرقام بس، وممنوع يبدأ بصفر.
+     - أول 1 إلى 3 أرقام = كود الفرع، اللي بعدهم 4 أرقام = الفترة YYMM،
+       والباقي = التسلسل (لازم يكون فيه تسلسل).
+     - الفترة لازم تكون من الفترات المسموحة: الشهر الحالي والشهر السابق
+       بتوقيت القاهرة (receiptBarcodePeriods)، وبنضيف عليها فترة التقرير
+       نفسه عشان تقرير قديم يفضل يتقري.
+     - الفرع بيتطابق مع قايمة فروع البرنامج؛ ولو الكود سليم بنيويًا والفرع
+       مش في القايمة، الكود بيتقبل ويتكتب «غير معروف» (مش بيتشال).
+   الملف ده من غير DOM ومن غير chrome.* — يشتغل في الإضافة وفي Node.
+   ========================================================================= */
+(function (root) {
+  'use strict';
+
+  /* قايمة فروع البرنامج: DEFAULT_BRANCHES من index.html (v101) حرفيًا.
+     البرنامج في التشغيل بيجيب الفروع من جدول branches في Supabase،
+     فالقايمة دي إرشادية: الكود السليم بنيويًا مبيتشالش لو فرعه مش فيها. */
+  var BRANCH_LIST = [
+    { code: 70, name: "التجمع الخامس كونكورد بلازا" },
+    { code: 4, name: "الميرغنى" },
+    { code: 1, name: "برج الصفا" },
+    { code: 21, name: "فرع 021" },
+    { code: 81, name: "فرع 081" },
+    { code: 90, name: "فرع 090" },
+    { code: 162, name: "فرع 162" },
+    { code: 198, name: "الشيخ زايد -إسبانيا مول" },
+    { code: 203, name: "فونتانا المعادي" },
+    { code: 72, name: "أكتوبر - كـــــــايرو ميديكال سنتر" },
+    { code: 48, name: "الشيخ زايد - أركــــــان بلازا" },
+    { code: 197, name: "الشروق - تيراس مول" },
+    { code: 140, name: "التجمع الخامس - سبوت مول" },
+    { code: 139, name: "التجمع الاول -نيو كايرو كلينك مول" },
+    { code: 39, name: "مكرم عبيد" },
+    { code: 58, name: "الفيوم - ميدان المسلة" },
+    { code: 239, name: "الصحفيين" },
+    { code: 57, name: "بني سويف احمد عرابي" },
+    { code: 238, name: "فيصل 10" },
+    { code: 107, name: "كفر الشيخ" },
+    { code: 17, name: "المعادى - الكورنيش" },
+    { code: 200, name: "الدقي- المغربي" },
+    { code: 49, name: "حلوان" },
+    { code: 199, name: "التجمع الثالث - أرابيــــــلا التجاري" }
+  ];
+
+  var BRANCHES = {};
+  BRANCH_LIST.forEach(function (b) { BRANCHES[String(b.code)] = b.name; });
+
+  /* كود الفرع بالشكل اللي البرنامج بيعرضه: 3 أرقام (70 → 070) */
+  function formatBranch3(code) {
+    return String(code == null ? '' : code).replace(/\D/g, '').padStart(3, '0');
+  }
+
+  var UNKNOWN_BRANCH = 'غير معروف';
+
+  function digitsOnly(s) {
+    return String(s == null ? '' : s).replace(/[^0-9]/g, '');
+  }
+
+  /* الفترة الحالية والسابقة بتوقيت القاهرة، بصيغة YYMM */
+  function cairoPeriods(now) {
+    var d = now || new Date();
+    var parts;
+    try {
+      parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit'
+      }).formatToParts(d);
+    } catch (e) {
+      parts = [];
+    }
+    var y = 0, m = 0;
+    parts.forEach(function (p) {
+      if (p.type === 'year') y = parseInt(p.value, 10);
+      if (p.type === 'month') m = parseInt(p.value, 10);
+    });
+    if (!y || !m) {
+      y = d.getFullYear();
+      m = d.getMonth() + 1;
+    }
+    var cur = String(y % 100).padStart(2, '0') + String(m).padStart(2, '0');
+    var pm = m - 1, py = y;
+    if (pm === 0) { pm = 12; py = y - 1; }
+    var prev = String(py % 100).padStart(2, '0') + String(pm).padStart(2, '0');
+    return [cur, prev];
+  }
+
+  /* 'YYYY-MM-DD' → 'YYMM' */
+  function isoToPeriod(iso) {
+    var m = /^(\d{4})-(\d{2})/.exec(String(iso || ''));
+    if (!m) return null;
+    return m[1].slice(2) + m[2];
+  }
+
+  /**
+   * الفترات المقبولة: الشهر الحالي والسابق (القاهرة) + كل شهر داخل
+   * نطاق التقرير (من تاريخ لتاريخ).
+   */
+  function allowedPeriods(opts) {
+    opts = opts || {};
+    var list = cairoPeriods(opts.now);
+    var from = opts.from ? isoToPeriod(opts.from) : null;
+    var to = opts.to ? isoToPeriod(opts.to) : null;
+
+    if (from && to) {
+      var y = parseInt(from.slice(0, 2), 10);
+      var mo = parseInt(from.slice(2), 10);
+      var ty = parseInt(to.slice(0, 2), 10);
+      var tmo = parseInt(to.slice(2), 10);
+      var guard = 0;
+      while (guard++ < 36) {
+        var p = String(y).padStart(2, '0') + String(mo).padStart(2, '0');
+        if (list.indexOf(p) === -1) list.push(p);
+        if (y === ty && mo === tmo) break;
+        mo++;
+        if (mo > 12) { mo = 1; y = (y + 1) % 100; }
+      }
+    }
+
+    return list;
+  }
+
+  function formatPeriod(p) {
+    return p.length === 4 ? p.slice(0, 2) + '-' + p.slice(2) : p;
+  }
+
+  /**
+   * تحليل كود التحويل.
+   * @param {string|number} raw
+   * @param {{periods?: string[], branches?: object}} [opts]
+   * @returns {{ok:boolean, reason?:string, digits?:string, branch?:string,
+   *            period?:string, seq?:string, formatted?:string, branchName?:string}}
+   */
+  function parseTransferCode(raw, opts) {
+    opts = opts || {};
+    var periods = opts.periods && opts.periods.length ? opts.periods : null;
+    var branches = opts.branches || BRANCHES;
+
+    var text = String(raw == null ? '' : raw).trim();
+    if (!text) return { ok: false, reason: 'لم يتم إدخال كود' };
+
+    /* الكود ممكن ييجي بالشكل المعروض 70-26-12-00125 */
+    var digits = /^[0-9]+$/.test(text) ? text : text.replace(/[\s\-_.\/]/g, '');
+    if (!/^[0-9]+$/.test(digits)) return { ok: false, reason: 'الباركود يجب أن يحتوي على أرقام فقط' };
+    if (digits.charAt(0) === '0') return { ok: false, reason: 'الباركود غير صحيح لأنه يبدأ بصفر' };
+
+    var candidates = [];
+    var structural = [];
+    for (var len = 1; len <= 3; len++) {
+      if (digits.length <= len + 4) continue;      /* لازم تسلسل بعد الفترة */
+      var branchText = digits.slice(0, len);
+      var period = digits.slice(len, len + 4);
+      var sequence = digits.slice(len + 4);
+      if (!sequence) continue;
+      if (periods && periods.indexOf(period) === -1) continue;
+
+      var known = branches[branchText] || branches[String(parseInt(branchText, 10))] || '';
+      var cand = { branchText: branchText, period: period, sequence: sequence, known: known };
+      structural.push(cand);
+      if (known) candidates.push(cand);
+    }
+
+    /* كود سليم بنيويًا وفرعه مش في القايمة: بنقبله ونكتب «غير معروف» */
+    if (!candidates.length) {
+      if (structural.length === 1) {
+        var s1 = structural[0];
+        return {
+          ok: true,
+          digits: digits,
+          branch: s1.branchText,
+          branchKnown: false,
+          period: s1.period,
+          seq: s1.sequence,
+          formatted: s1.branchText + '-' + formatPeriod(s1.period) + '-' + s1.sequence,
+          branchName: UNKNOWN_BRANCH
+        };
+      }
+      if (structural.length > 1) {
+        return { ok: false, reason: 'أكثر من قراءة محتملة للكود (فروع مش مسجلة) — راجع الكود' };
+      }
+      return {
+        ok: false,
+        reason: 'تعذر قراءة الكود: لازم يبدأ بكود فرع، ثم الفترة (شهر/سنة)، ثم رقم تسلسلي'
+      };
+    }
+
+    if (candidates.length > 1) {
+      return { ok: false, reason: 'أكثر من قراءة محتملة للكود — راجع أكواد الفروع' };
+    }
+
+    var m = candidates[0];
+    return {
+      ok: true,
+      digits: digits,
+      branch: m.branchText,
+      branchKnown: true,
+      period: m.period,
+      seq: m.sequence,
+      formatted: m.branchText + '-' + formatPeriod(m.period) + '-' + m.sequence,
+      branchName: m.known
+    };
+  }
+
+  /* ---------------------------------------------------------------
+     المطابقة مع أسماء الملفات: بنشيل كل اللي مش رقم من الاسم ومن الكود.
+     فـ 70-26-12-00125.jpg و 70261200125.jpg و 70 26 12 00125 (1).jpg
+     كلهم يتطابقوا مع نفس الكود.
+     --------------------------------------------------------------- */
+  function fileDigitKeys(fileName) {
+    var base = String(fileName || '').replace(/\.[^.]+$/, '');
+    var keys = Object.create(null);
+    var concat = base.replace(/[^0-9]/g, '');
+    var runs = base.match(/[0-9]+/g) || [];
+
+    runs.forEach(function (r) { keys[r] = true; });
+    if (concat) keys[concat] = true;
+    return { keys: Object.keys(keys), concat: concat };
+  }
+
+  function buildIndex(files) {
+    var index = new Map();
+
+    function push(key, file) {
+      var arr = index.get(key);
+      if (!arr) { arr = []; index.set(key, arr); }
+      if (arr.indexOf(file) === -1) arr.push(file);
+    }
+
+    (files || []).forEach(function (file) {
+      var info = fileDigitKeys(file.name);
+      info.keys.forEach(function (k) { push(k, file); });
+      /* بادئة/لاحقة: «70261200125 (1)» أو «scan_70261200125» */
+      var c = info.concat;
+      for (var L = 8; L <= 16 && L < c.length; L++) {
+        push('#' + c.slice(0, L), file);
+        push('~' + c.slice(-L), file);
+      }
+    });
+
+    return index;
+  }
+
+  function filesForCode(index, digits) {
+    if (!index || !digits) return [];
+    var out = (index.get(digits) || []).slice();
+    (index.get('#' + digits) || []).forEach(function (f) { if (out.indexOf(f) === -1) out.push(f); });
+    (index.get('~' + digits) || []).forEach(function (f) { if (out.indexOf(f) === -1) out.push(f); });
+    return out;
+  }
+
+  var api = {
+    BRANCHES: BRANCHES,
+    BRANCH_LIST: BRANCH_LIST,
+    formatBranch3: formatBranch3,
+    UNKNOWN_BRANCH: UNKNOWN_BRANCH,
+    digitsOnly: digitsOnly,
+    cairoPeriods: cairoPeriods,
+    isoToPeriod: isoToPeriod,
+    allowedPeriods: allowedPeriods,
+    formatPeriod: formatPeriod,
+    parseTransferCode: parseTransferCode,
+    fileDigitKeys: fileDigitKeys,
+    buildIndex: buildIndex,
+    filesForCode: filesForCode
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  } else {
+    root.AlfaCodes = api;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+  </script>
+  <script>
+/* =========================================================================
+   report.js — قراءة ملف تقرير «Work amount» (xls أو xlsx) مباشرة.
+
+   الملف ده زي core.js: من غير DOM، من غير chrome.*، من غير تخزين.
+   بياخد ArrayBuffer (أو Uint8Array) ومكتبة SheetJS، ويرجّع بيانات.
+
+   الفكرة: منعتمدش على ترتيب الأعمدة، بل على أساميها:
+     - بنلاقي صف العنوان اللي فيه «Acc.No.»
+     - بنلاقي مجموعة «Total due» وجواها أعمدة Cash / Payer / Total
+     - نفس الحكاية لـ Paid و Net (بنقراها لو موجودة، مش شرط)
+     - Acc.No. ممكن يكون رقم (72261234825) أو نص فيه «.0»
+     - صفوف إجمالي المجموعات (اللي مفيهاش كود حساب) و«Grand Total» بتتخطى
+       وبتتحسب: كل صف وليه سبب.
+   ========================================================================= */
+(function (root) {
+  'use strict';
+
+  var Codes = (typeof module !== 'undefined' && module.exports)
+    ? require('./codes.js')
+    : (root.AlfaCodes || null);
+
+  var ACC_LABEL_RE = /acc\.?\s*no\.?/i;
+  var GRAND_TOTAL_RE = /grand\s*total|الاجمالي|الإجمالي/i;
+
+  function cellText(v) {
+    if (v === null || v === undefined) return '';
+    if (typeof v === 'string') return v.replace(/\u00A0/g, ' ').trim();
+    return String(v).trim();
+  }
+
+  function toAscii(s) {
+    return String(s == null ? '' : s)
+      .replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); });
+  }
+
+  /* '5,740.00' أو 5740 أو '(120.00)' أو '' → رقم، و null لو مش رقم */
+  function toNumber(v) {
+    if (typeof v === 'number') return isFinite(v) ? v : null;
+    var s = toAscii(v)
+      .replace(/[,\s\u00A0\u066C]/g, '')
+      .replace(/^\((.*)\)$/, '-$1');
+    if (!s) return null;
+    if (!/^[-+]?\d+(?:\.\d+)?$/.test(s)) return null;
+    return parseFloat(s);
+  }
+
+  /* قراءة خلية Acc.No. بأمان: نص زي ما هو، ورقم من غير علامة علمية
+     ومن غير .0، مع تعليم أي قيمة فقدت أرقامها (float مش آمن). */
+  function readAccountCell(v) {
+    if (v === null || v === undefined || v === '') return { digits: null, raw: '', problem: '' };
+    if (typeof v === 'number') {
+      if (!isFinite(v) || v <= 0) return { digits: null, raw: String(v), problem: 'رقم غير صالح' };
+      if (!Number.isSafeInteger(v)) return { digits: null, raw: String(v), problem: 'رقم كبير فقد أرقام (float)' };
+      if (Math.floor(v) !== v) return { digits: null, raw: String(v), problem: 'رقم فيه كسر' };
+      return { digits: String(v), raw: String(v), problem: '' };
+    }
+    var raw = String(v).trim();
+    var t = toAscii(raw).replace(/[,\s\u00A0]/g, '').replace(/\.0+$/, '');
+    return { digits: t, raw: raw, problem: '' };
+  }
+
+  function isBlankRow(row) {
+    if (!row) return true;
+    for (var c = 0; c < row.length; c++) {
+      if (cellText(row[c])) return false;
+    }
+    return true;
+  }
+
+  function colByLabel(row, re, from, to) {
+    if (!row) return -1;
+    var start = typeof from === 'number' ? from : 0;
+    var end = typeof to === 'number' ? to : row.length - 1;
+    for (var c = start; c <= end && c < row.length; c++) {
+      if (re.test(cellText(row[c]))) return c;
+    }
+    return -1;
+  }
+
+  /* صف العنوان = أول صف فيه «Acc.No.» (بندور في أول 80 صف بس) */
+  function findHeaderRow(rows) {
+    var limit = Math.min(rows.length, 80);
+    for (var r = 0; r < limit; r++) {
+      var row = rows[r] || [];
+      for (var c = 0; c < row.length; c++) {
+        if (ACC_LABEL_RE.test(cellText(row[c]))) return r;
+      }
+    }
+    return -1;
+  }
+
+  /* تحديد الأعمدة بالاسم. المجموعات (Total due / Paid / Net) ليها امتداد
+     في صف العنوان، وأسماء الأعمدة الفرعية (Cash/Payer/Total) في الصف اللي بعده. */
+  function locateColumns(rows, headerRow) {
+    var head = rows[headerRow] || [];
+    var sub = rows[headerRow + 1] || [];
+
+    var cols = {
+      accNo: colByLabel(head, ACC_LABEL_RE),
+      patient: colByLabel(head, /patient\s*name|اسم\s*المريض/i),
+      regDate: colByLabel(head, /reg\.?\s*date/i),
+      contract: colByLabel(head, /^contract/i),
+      branch: colByLabel(head, /^branch/i),
+      totalDue: { cash: -1, payer: -1, total: -1 },
+      paid: { cash: -1, payer: -1, total: -1 },
+      net: { cash: -1, payer: -1, total: -1 }
+    };
+
+    var groups = [];
+    for (var c = 0; c < head.length; c++) {
+      var t = cellText(head[c]);
+      if (/^total\s*due/i.test(t)) groups.push({ key: 'totalDue', col: c });
+      else if (/^paid/i.test(t)) groups.push({ key: 'paid', col: c });
+      else if (/^net/i.test(t)) groups.push({ key: 'net', col: c });
+    }
+
+    var lastCol = Math.max(head.length, sub.length) - 1;
+    groups.forEach(function (g, i) {
+      var end = (i + 1 < groups.length ? groups[i + 1].col : lastCol + 1) - 1;
+      ['cash', 'payer', 'total'].forEach(function (k) {
+        var re = new RegExp('^' + k + '\\b', 'i');
+        var found = colByLabel(sub, re, g.col, end);
+        if (found === -1) found = colByLabel(head, re, g.col, end);
+        if (found !== -1) cols[g.key][k] = found;
+      });
+    });
+
+    /* خطة بديلة لو التقرير مفيهوش صف أعمدة فرعية: Cash/Payer/Total ورا بعض */
+    if (cols.totalDue.cash === -1 && cols.totalDue.payer === -1) {
+      var due = colByLabel(head, /^total\s*due/i);
+      if (due !== -1) {
+        cols.totalDue.cash = due;
+        cols.totalDue.payer = due + 1;
+        cols.totalDue.total = due + 2;
+      }
+    }
+
+    return cols;
+  }
+
+  /* لقطة من بلوك الفلاتر في أول الشيت: الفرع والتواريخ */
+  function findLabelValue(rows, headerRow, labelRe) {
+    var limit = Math.min(rows.length, headerRow < 0 ? 40 : headerRow);
+    for (var r = 0; r < limit; r++) {
+      var row = rows[r] || [];
+      for (var c = 0; c < row.length; c++) {
+        if (!labelRe.test(cellText(row[c]))) continue;
+        for (var c2 = c + 1; c2 < Math.min(row.length, c + 6); c2++) {
+          var v = cellText(row[c2]);
+          if (v) return v;
+        }
+      }
+    }
+    return '';
+  }
+
+  /* '14/12/2026 00:00' أو 46370.34 → { text: '14/12/2026', iso: '2026-12-14' } */
+  function toDay(value) {
+    if (value === null || value === undefined || value === '') return null;
+    if (typeof value === 'number') return serialToDay(value);
+    var s = toAscii(value).trim();
+    var m = /(\d{1,4})\s*[-\/.]\s*(\d{1,2})\s*[-\/.]\s*(\d{1,4})/.exec(s);
+    if (!m) return null;
+    var g1 = m[1], g2 = m[2], g3 = m[3], y, mo, d;
+    if (g1.length === 4) { y = +g1; mo = +g2; d = +g3; }
+    else if (g3.length === 4) { d = +g1; mo = +g2; y = +g3; }
+    else { d = +g1; mo = +g2; y = 2000 + +g3; }
+    var day = makeDay(y, mo, d);
+    if (!day) return null;
+    return { text: pad2(d) + '/' + pad2(mo) + '/' + y, iso: day };
+  }
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  function makeDay(y, m, d) {
+    y = parseInt(y, 10); m = parseInt(m, 10); d = parseInt(d, 10);
+    if (!(y >= 1990 && y <= 2100) || !(m >= 1 && m <= 12) || !(d >= 1 && d <= 31)) return null;
+    var dt = new Date(Date.UTC(y, m - 1, d));
+    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+    return y + '-' + pad2(m) + '-' + pad2(d);
+  }
+
+  /* رقم تاريخ إكسل → يوم (الأساس 1899-12-30) */
+  function serialToDay(serial) {
+    if (typeof serial !== 'number' || !isFinite(serial) || serial < 20000 || serial > 80000) return null;
+    var ms = Math.round((serial - 25569) * 86400000);
+    var dt = new Date(ms);
+    if (isNaN(dt.getTime())) return null;
+    var y = dt.getUTCFullYear(), m = dt.getUTCMonth() + 1, d = dt.getUTCDate();
+    return { text: pad2(d) + '/' + pad2(m) + '/' + y, iso: makeDay(y, m, d) };
+  }
+
+  /**
+   * تحليل ورقة واحدة بعد ما تتحول لصفوف.
+   * @param {Array<Array>} rows
+   * @returns {object} تقرير كامل من غير أي اسم مريض (الأسماء مش بتتخزن في الناتج)
+   */
+  function parseSheetRows(rows, sheetName) {
+    var out = {
+      ok: false,
+      error: '',
+      sheet: sheetName || '',
+      branch: '',
+      dateFrom: null,
+      dateTo: null,
+      rows: [],                 // {accNo, cash, payer, total, day}
+      codes: [],                // أكواد النقدي بعد استبعاد اللي ظهر آجل
+      ajelCodes: [],
+      stats: {
+        detailRows: 0,
+        uniqueCodes: 0,
+        cashRows: 0,
+        ajelRows: 0,
+        cashCodes: 0,
+        removedAsAjel: 0,
+        zeroRows: 0,
+        groupRows: 0,
+        blankRows: 0,
+        otherRows: 0,
+        grandTotalRows: 0,
+        duplicateCodes: 0
+      },
+      totals: { cash: 0, payer: 0, total: 0 },
+      grandTotal: null,
+      columns: null
+    };
+
+    var headerRow = findHeaderRow(rows);
+    if (headerRow === -1) {
+      out.error = 'مش لاقي صف العنوان اللي فيه «Acc.No.» في الملف ده.';
+      return out;
+    }
+    out.headerRow = headerRow;
+
+    var cols = locateColumns(rows, headerRow);
+    out.columns = cols;
+    if (cols.accNo === -1) {
+      out.error = 'مش لاقي عمود «Acc.No.» في صف العنوان.';
+      return out;
+    }
+    if (cols.totalDue.cash === -1 || cols.totalDue.payer === -1) {
+      out.error = 'مش لاقي أعمدة «Total due» (Cash و Payer) في التقرير.';
+      return out;
+    }
+
+    out.branch = findLabelValue(rows, headerRow, /^branch\s*:?\s*$/i) || findLabelValue(rows, headerRow, /^branch/i);
+    var from = toDay(findLabelValue(rows, headerRow, /reg\.?\s*date\s*from/i));
+    var to = toDay(findLabelValue(rows, headerRow, /reg\.?\s*date\s*to/i));
+    out.dateFrom = from;
+    out.dateTo = to;
+
+    var seen = Object.create(null);
+    var cashSeen = Object.create(null);
+    var ajelSet = Object.create(null);
+    var order = [];
+    var dayMin = null, dayMax = null;
+    /* صف عنوان المجموعة فيه اسم الجهة الدافعة في العمود الأول،
+       زي «12723 نادي 6اكتوبر» — الرقم كود الجهة والاسم بعده. */
+    var currentPayer = { id: '', name: '' };
+    var payerRows = 0;
+    var noPayerRows = 0;
+    var groupIds = Object.create(null);
+    var payerIdRows = 0;
+    var headerLikeRows = 0;
+    var invalidRows = 0;
+    var invalidReasons = Object.create(null);
+    var invalidSamples = [];
+
+    /* الفترات المقبولة: الشهر الحالي والسابق (القاهرة) + فترة التقرير */
+    var periods = Codes
+      ? Codes.allowedPeriods({ from: out.dateFrom ? out.dateFrom.iso : null, to: out.dateTo ? out.dateTo.iso : null })
+      : null;
+    out.periods = periods;
+
+    for (var r = headerRow + 2; r < rows.length; r++) {
+      var row = rows[r] || [];
+
+      if (isBlankRow(row)) { out.stats.blankRows++; continue; }
+
+      /* صف الإجمالي العام */
+      var head12 = [];
+      for (var h = 0; h < Math.min(row.length, 14); h++) head12.push(cellText(row[h]));
+      if (GRAND_TOTAL_RE.test(head12.join(' '))) {
+        out.stats.grandTotalRows++;
+        out.grandTotal = {
+          cash: toNumber(row[cols.totalDue.cash]),
+          payer: toNumber(row[cols.totalDue.payer]),
+          total: toNumber(row[cols.totalDue.total])
+        };
+        continue;
+      }
+
+      var accCell = readAccountCell(row[cols.accNo]);
+      var accText = cellText(row[cols.accNo]);
+      /* الخلية دي كود حساب فعلاً؟ لازم تكون أرقام (أو أرقام بفواصل).
+         لو فيها كلام (اسم جهة/عقد) يبقى صف عنوان مجموعة مش كود غلط. */
+      var looksLikeAccount = /^[\d\s\-_.\/,]+$/.test(accText) && /\d/.test(accText);
+      var acc = null;
+      var accParsed = null;
+
+      if (accCell.digits && looksLikeAccount) {
+        /* كود جهة/قائمة أسعار ظهر في عمود الحساب؟ مش تحويل — بيتشال */
+        if (groupIds[accCell.digits]) {
+          out.stats.payerIdRows = (out.stats.payerIdRows || 0) + 1;
+          payerIdRows++;
+          continue;
+        }
+        accParsed = Codes ? Codes.parseTransferCode(accCell.digits, { periods: periods }) : { ok: true, digits: accCell.digits };
+        if (accParsed.ok) {
+          acc = accParsed.digits;
+        } else {
+          invalidRows++;
+          var why = accCell.problem || accParsed.reason;
+          invalidReasons[why] = (invalidReasons[why] || 0) + 1;
+          if (invalidSamples.length < 10) invalidSamples.push({ raw: accCell.raw, reason: why });
+          continue;
+        }
+      }
+
+      if (!acc) {
+        /* صف عنوان مجموعة (اسم جهة/عقد) أو صف إجماليها — مفيهوش كود حساب */
+        var hasText = false;
+        for (var t = 0; t < Math.min(row.length, 10); t++) {
+          if (cellText(row[t])) { hasText = true; break; }
+        }
+        if (hasText) {
+          out.stats.groupRows++;
+          var gt = '';
+          for (var tc = 0; tc < Math.min(row.length, 6); tc++) {
+            if (cellText(row[tc])) { gt = cellText(row[tc]); break; }
+          }
+          if (gt) {
+            currentPayer = splitPayer(gt);
+            if (currentPayer.id) groupIds[currentPayer.id] = true;
+          }
+        } else {
+          out.stats.otherRows++;
+        }
+        continue;
+      }
+
+      /* كود جهة/قائمة أسعار ظهر في عمود الحساب؟ مش تحويل — بيتشال */
+      if (groupIds[acc]) {
+        out.stats.payerIdRows = (out.stats.payerIdRows || 0) + 1;
+        payerIdRows++;
+        continue;
+      }
+
+      var cash = toNumber(row[cols.totalDue.cash]);
+      var payer = toNumber(row[cols.totalDue.payer]);
+      var total = toNumber(row[cols.totalDue.total]);
+      if (cash === null && payer === null && total === null) {
+        out.stats.otherRows++;
+        continue;
+      }
+      cash = cash || 0;
+      payer = payer || 0;
+      if (total === null) total = cash + payer;
+
+      var day = cols.regDate !== -1 ? serialToDay(toNumber(row[cols.regDate])) : null;
+
+      /* الاسم والتعاقد من أعمدة الصف، والشركة (الجهة الدافعة) من عنوان
+         المجموعة اللي فوقه. كله محلي ومش بيخرج من الجهاز. */
+      var patientName = cols.patient !== -1 ? cellText(row[cols.patient]) : '';
+      var contractText = cols.contract !== -1 ? cellText(row[cols.contract]) : '';
+      /* صف فيه كود ومبالغ بس مفيهوش اسم مريض ولا تاريخ تسجيل = صف
+         عنوان/إجمالي جهة اتقرا بالغلط كصف تحويل — بيتشال */
+      if (!patientName && !day) {
+        out.stats.headerLikeRows = (out.stats.headerLikeRows || 0) + 1;
+        headerLikeRows++;
+        continue;
+      }
+
+      out.stats.detailRows++;
+      out.totals.cash += cash;
+      out.totals.payer += payer;
+      out.totals.total += total;
+
+      if (day) {
+        if (!dayMin || day.iso < dayMin.iso) dayMin = day;
+        if (!dayMax || day.iso > dayMax.iso) dayMax = day;
+      }
+
+      var payerName = currentPayer.name;
+      var payerId = currentPayer.id;
+      if (payerName || payerId) payerRows++; else noPayerRows++;
+
+      out.rows.push({
+        accNo: acc,
+        cash: cash,
+        payer: payer,            // المبلغ الآجل
+        total: total,
+        day: day ? day.iso : null,
+        formatted: accParsed && accParsed.formatted ? accParsed.formatted : acc,
+        branchName: accParsed && accParsed.branchName ? accParsed.branchName : '',
+        name: patientName,
+        contract: contractText,
+        payerName: payerName,
+        payerId: payerId
+      });
+
+      if (!seen[acc]) { seen[acc] = 0; order.push(acc); }
+      seen[acc]++;
+
+      if (total === 0 && cash === 0 && payer === 0) {
+        out.stats.zeroRows++;
+        continue;
+      }
+
+      if (payer === 0) {
+        out.stats.cashRows++;
+        if (!cashSeen[acc]) { cashSeen[acc] = true; }
+      } else {
+        out.stats.ajelRows++;
+        ajelSet[acc] = true;
+      }
+    }
+
+    /* نفس قاعدة النسخة 1.3: الكود اللي ظهر آجل في أي سطر بيتشال من النقدي */
+    out.codes = order.filter(function (code) {
+      if (!cashSeen[code]) return false;
+      if (ajelSet[code]) { out.stats.removedAsAjel++; return false; }
+      return true;
+    });
+    out.ajelCodes = order.filter(function (code) { return !!ajelSet[code]; });
+
+    /* معلومات كل كود: الاسم والشركة (من أول سطر ظهر فيه) */
+    out.byCode = Object.create(null);
+    for (var ri = 0; ri < out.rows.length; ri++) {
+      var rr = out.rows[ri];
+      if (!out.byCode[rr.accNo]) {
+        out.byCode[rr.accNo] = {
+          name: rr.name || '',
+          payer: rr.payerName || '',
+          payerId: rr.payerId || '',
+          contract: rr.contract || '',
+          formatted: rr.formatted || rr.accNo,
+          branchName: rr.branchName || ''
+        };
+      }
+    }
+    out.stats.rowsWithPayer = payerRows;
+    out.stats.rowsWithoutPayer = noPayerRows;
+    out.stats.payerIdRows = payerIdRows;
+    out.stats.headerLikeRows = headerLikeRows;
+    out.stats.invalidCodeRows = invalidRows;
+    out.invalidReasons = invalidReasons;
+    out.invalidSamples = invalidSamples;
+
+    out.stats.uniqueCodes = order.length;
+    out.stats.cashCodes = out.codes.length;
+    out.stats.duplicateCodes = order.filter(function (c) { return seen[c] > 1; }).length;
+
+    out.totals.cash = round2(out.totals.cash);
+    out.totals.payer = round2(out.totals.payer);
+    out.totals.total = round2(out.totals.total);
+    out.dayMin = dayMin;
+    out.dayMax = dayMax;
+
+    /* مطابقة الإجمالي: الفرق بيتحسب، والقرار للمراجع */
+    if (out.grandTotal) {
+      out.grandDiff = {
+        cash: round2(out.totals.cash - (out.grandTotal.cash || 0)),
+        payer: round2(out.totals.payer - (out.grandTotal.payer || 0)),
+        total: round2(out.totals.total - (out.grandTotal.total || 0))
+      };
+      out.grandMatches = out.grandDiff.cash === 0 && out.grandDiff.payer === 0 && out.grandDiff.total === 0;
+    }
+
+    out.ok = true;
+    return out;
+  }
+
+  /* «12723 نادي 6اكتوبر» → { id: '12723', name: 'نادي 6اكتوبر' }.
+     لو مفيش رقم في الأول، النص كله هو الاسم. */
+  function splitPayer(text) {
+    var t = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+    var m = /^(\d{2,8})\s*[-–:]?\s*(.+)$/.exec(t);
+    if (m && m[2]) return { id: m[1], name: m[2].trim() };
+    if (m && !m[2]) return { id: m[1], name: t };
+    return { id: '', name: t };
+  }
+
+  function round2(n) { return Math.round(n * 100) / 100; }
+
+  /**
+   * قراءة ملف التقرير نفسه.
+   * @param {ArrayBuffer|Uint8Array} data
+   * @param {object} lib مكتبة SheetJS (بنداء مباشر، مش من النت)
+   * @returns {object} نفس شكل parseSheetRows + {sheet, sheetsTried}
+   */
+  function readReport(data, lib) {
+    var XLSX = lib || root.XLSX;
+    if (!XLSX || typeof XLSX.read !== 'function') {
+      return { ok: false, error: 'مكتبة قراءة ملفات إكسل مش محمّلة.' };
+    }
+
+    var wb;
+    try {
+      wb = XLSX.read(data instanceof Uint8Array ? data : new Uint8Array(data), {
+        type: 'array',
+        cellDates: false,
+        cellNF: false,
+        cellText: false
+      });
+    } catch (e) {
+      return { ok: false, error: 'مش قادر أفتح الملف: ' + (e && e.message ? e.message : String(e)) };
+    }
+
+    var tried = [];
+    for (var i = 0; i < wb.SheetNames.length; i++) {
+      var name = wb.SheetNames[i];
+      var rows;
+      try {
+        rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: '', blankrows: true });
+      } catch (e) {
+        tried.push(name + ' (فشلت القراءة)');
+        continue;
+      }
+      tried.push(name);
+      if (findHeaderRow(rows) === -1) continue;
+
+      var parsed = parseSheetRows(rows, name);
+      parsed.sheetsTried = tried;
+      return parsed;
+    }
+
+    return {
+      ok: false,
+      error: 'مفيش ورقة في الملف فيها صف عنوان «Acc.No.». اتجرّب: ' + (tried.join(' · ') || 'مفيش أوراق'),
+      sheetsTried: tried
+    };
+  }
+
+  var api = {
+    readReport: readReport,
+    parseSheetRows: parseSheetRows,
+    findHeaderRow: findHeaderRow,
+    locateColumns: locateColumns,
+    readAccountCell: readAccountCell,
+    splitPayer: splitPayer,
+    toNumber: toNumber,
+    toDay: toDay,
+    serialToDay: serialToDay
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  } else {
+    root.AlfaReport = api;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+  </script>
+  <script>
+/* =========================================================================
+   core.js — قلب الأداة، من غير أي حاجة خاصة بالإضافة.
+
+   الملف ده مكتوب بحيث يشتغل زي ما هو في:
+     - الإضافة (popup.html) عن طريق <script src="core.js">
+     - أي صفحة ويب عادية (زي شاشة جوه تطبيق التحويلات) بنفس الطريقة
+     - اختبارات Node عن طريق require()
+
+   كل الدوال هنا بتاخد بيانات وترجّع بيانات: مفيش DOM، مفيش chrome.*،
+   مفيش أي تخزين. الفولدر بيتاخد كـ FileSystemDirectoryHandle — وهو نفس
+   النوع اللي بترجّعه showDirectoryPicker في أي صفحة، فالنقل لصفحة تانية
+   بيبقى نسخ الملف ده + واجهة.
+   ========================================================================= */
+(function (root) {
+  'use strict';
+
+  /* ---------------------------------------------------------------
+     1) الفروع — إعداد واحد بس.
+     النسخة القديمة كان فيها الجدول ده مكتوب مرتين (مرة في الـ popup
+     ومرة في كود اللوحة المحقونة)، وأي تعديل كان لازم يتعمل في الاتنين.
+     --------------------------------------------------------------- */
+  var BRANCHES = {
+    '197': 'الشروق - تيراس مول',
+    '62': 'حدائق الأهرام - جاردينيا',
+    '17': 'المعادى - الكورنيش',
+    '54': 'جسر السويس - نادى الشمس',
+    '32': 'العباسية',
+    '82': 'الطيران',
+    '216': 'الاسماعيلية - شبين',
+    '280': 'زهراء المعادى - 50',
+    '259': 'الشروق - بانوراما مول',
+    '191': 'باب الشعرية',
+    '276': 'دمياط الجديدة',
+    '228': 'حدائق حلوان',
+    '263': 'السنبلاوين',
+    '116': 'ناهيا',
+    '153': 'تريومف',
+    '8': 'فيصل 1 - كلية التربية الرياضية',
+    '188': 'مستشفى الكلى والمسالك اكتوبر',
+    '200': 'الدقى - المغربي',
+    '102': 'الرحاب - كورنر مول',
+    '206': 'مصدق 2',
+    '147': 'الهضبة الوسطى',
+    '192': 'اجورا'
+  };
+
+  /* الامتدادات المقبولة للصور/المستندات */
+  var SUPPORTED_EXTS = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
+
+  /* ---------------------------------------------------------------
+     2) أرقام تواريخ إكسل.
+     النسخة القديمة كان فيها شرط مكتوب بالرقم: أي مبلغ أول بين 44000
+     و 49999 بيتشال من غير ما حد يعرف ليه، وكان هيغلط أول ما يجي مبلغ
+     حقيقي في المدى ده. هنا بقى في نطاق معلن ومعروف (أرقام تواريخ إكسل
+     من 1954 لحد 2119 تقريبًا)، وبيتطبّق بشرطين: الرقم صحيح من غير
+     كسر عشري، وفيه أكتر من عمودين مبالغ — وبيتحسب ويتقال للمراجع
+     اتشال كام عمود تاريخ، مش بيتشال في السر.
+     --------------------------------------------------------------- */
+  var EXCEL_SERIAL_MIN = 20000;
+  var EXCEL_SERIAL_MAX = 80000;
+
+  var ACCOUNT_RE = /^\d{8,12}$/;
+  var NUMBER_RE = /^[-+]?\d+(?:\.\d+)?$/;
+
+  /* أرقام عربية-هندية (٠١٢…) وفارسية (۰۱۲…) تتحول لأرقام إنجليزي */
+  function toAsciiDigits(s) {
+    return String(s == null ? '' : s)
+      .replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); });
+  }
+
+  /* أطول بادئة أولًا، عشان '82' تسبق '8' */
+  var BRANCH_KEYS = Object.keys(BRANCHES).sort(function (a, b) { return b.length - a.length; });
+
+  /* كود الفرع = أطول بادئة معروفة في رقم الحساب، وإلا أول 3 أرقام */
+  function getBranchCode(accNo) {
+    var s = toAsciiDigits(accNo).trim();
+    for (var i = 0; i < BRANCH_KEYS.length; i++) {
+      var k = BRANCH_KEYS[i];
+      if (s.slice(0, k.length) === k) return k;
+    }
+    return s.slice(0, 3);
+  }
+
+  function getBranchName(accNo) {
+    return BRANCHES[getBranchCode(accNo)] || 'فروع أخرى';
+  }
+
+  /* ---------------------------------------------------------------
+     3) قراءة بيانات LDM الملصوقة واستخراج أكواد النقدي (المسار البديل).
+
+     النسخة 1.3 كان فيها غلطتين خلّوا آجل يتقري نقدي والعكس:
+
+     (أ) عمود «Reg Date» لما بيتلصق من إكسل بيجي رقم زي 46370.58.
+         النسخة 1.3 كانت بتشيل الرقم ده بس لو كان صحيح من غير كسور،
+         فكان بيفضل في قايمة المبالغ ويقعد في الأول، و«المستحق على
+         العميل» كان بياخد عمود Cash بدل عمود Payer. النتيجة: أي سطر
+         فيه Cash أو Payer بيتقلب، والنقدي الصافي بيتحسب آجل.
+
+     (ب) أي سطر فيه كلمة «قائمة» كان بيتخطى كأنه عنوان — وبعض أسماء
+         الجهات في التقرير فيها «قائم»، فكانت صفوف حقيقية بتضيع.
+
+     الحل هنا:
+       - بنقرا كل السطور الأول، وبنشوف عمود المبلغ الأول: لو معظم
+         السطور (نصهم أو أكتر) قيمته بين 20000 و 80000 يبقى ده عمود
+         تاريخ (أرقام تواريخ إكسل)، وبيتشال. القرار مبني على العمود
+         كله مش على سطر واحد، وبيتعرض للمستخدم في الواجهة.
+       - الخلية اللي شكلها تاريخ مكتوب (14/12/2026 13:50) بتتشال برضه.
+       - بعد كده: Cash = أول عمود مبالغ، Payer = تاني عمود.
+       - سطر «قائمة الحالات» بيتخطى لأنه مفيهوش كود حساب، مش بكلمة.
+     --------------------------------------------------------------- */
+
+  var DATE_TEXT_RE = /^(\d{1,4})\s*[-\/.](\d{1,2})\s*[-\/.](\d{1,4})(\s+|T)?(\d{1,2}:\d{2}(:\d{2})?)?$/;
+
+  function looksLikeDateText(v) {
+    return DATE_TEXT_RE.test(String(v == null ? '' : v).trim());
+  }
+
+  function looksLikeDateSerial(value) {
+    return typeof value === 'number' && isFinite(value) &&
+      value >= EXCEL_SERIAL_MIN && value <= EXCEL_SERIAL_MAX;
+  }
+
+  function parseLdmText(text) {
+    var src = String(text == null ? '' : text).replace(/\r\n?/g, '\n');
+    var hasTab = src.indexOf('\t') !== -1;
+
+    var out = {
+      branchesData: {},          // {اسم الفرع: [أكواد]}
+      cashCodes: [],             // كل أكواد النقدي بالترتيب
+      cashTotal: 0,
+      usedTabs: hasTab,
+      layout: {                  // إيه الأعمدة اللي اتستخدمت فعلًا
+        dateColumn: 'none',      // 'none' | 'serial' | 'text'
+        cashIndex: 0,            // ترتيب عمود Cash بين المبالغ (0 = الأول)
+        payerIndex: 1,           // ترتيب عمود Payer
+        confidence: 0,           // نسبة السطور اللي أكدت وجود عمود التاريخ
+        warning: ''
+      },
+      stats: {
+        totalLines: 0,           // سطور فيها محتوى
+        blank: 0,
+        header: 0,               // سطور عنوان/قائمة
+        parsed: 0,               // سطور اتقرأ منها كود + مبالغ
+        cash: 0,                 // سطور نقدي
+        ajel: 0,                 // سطور آجل
+        zero: 0,                 // سطور مستحقها صفر
+        removedAsAjel: 0,        // أكواد نقدي اتشالت لأنها ظهرت آجل برضه
+        dateSerialDropped: 0,    // سطور اتشال منها عمود تاريخ رقمي
+        dateTextDropped: 0,      // سطور اتشال منها تاريخ مكتوب
+        skipped: 0               // سطور متقرأتش
+      },
+      skipReasons: {},           // {السبب: العدد}
+      skipSamples: []            // أول 15 سطر متخطى مع السبب
+    };
+
+    var ajelSet = Object.create(null);
+    var seenCash = Object.create(null);
+
+    function skip(reason, lineNo, raw) {
+      out.stats.skipped++;
+      out.skipReasons[reason] = (out.skipReasons[reason] || 0) + 1;
+      if (out.skipSamples.length < 15) {
+        out.skipSamples.push({ line: lineNo, reason: reason, preview: String(raw).slice(0, 90) });
+      }
+    }
+
+    var lines = src.split('\n');
+
+    /* ---------- المرور الأول: نقرا السطور ونشوف شكل عمود المبلغ الأول ---------- */
+    var parsedRows = [];
+    var firstAmountSeen = 0;
+    var firstAmountDateLike = 0;
+
+    for (var i = 0; i < lines.length; i++) {
+      var raw = lines[i];
+      var lineNo = i + 1;
+
+      if (!raw.trim()) { out.stats.blank++; continue; }
+      out.stats.totalLines++;
+
+      var cols = raw.split(hasTab ? '\t' : /\s{2,}/);
+
+      /* كود الحساب: أول عمود 8 إلى 12 رقم */
+      var accNo = null, accIdx = -1;
+      for (var c = 0; c < cols.length; c++) {
+        var v = toAsciiDigits(cols[c]).trim();
+        if (ACCOUNT_RE.test(v)) { accNo = v; accIdx = c; break; }
+      }
+      if (!accNo) {
+        /* سطر عنوان أو اسم جهة أو إجمالي — مفيهوش كود حساب */
+        if (/قائم/.test(raw) || /حالات|تقرير|report/i.test(raw)) out.stats.header++;
+        skip('مفيش كود حساب (8 إلى 12 رقم) في السطر', lineNo, raw);
+        continue;
+      }
+
+      /* المبالغ: أي عمود رقمي بعد كود الحساب، بعد شيل الفواصل.
+         ولو أول خلية بعد الكود تاريخ مكتوب، بنعلّم عليها. */
+      var amounts = [];
+      var firstCellIsDateText = false;
+      var firstNonEmptyAfterAcc = true;
+
+      for (var c2 = accIdx + 1; c2 < cols.length; c2++) {
+        var cell = toAsciiDigits(cols[c2]).trim();
+        if (!cell) continue;
+
+        if (firstNonEmptyAfterAcc && looksLikeDateText(cell)) {
+          firstCellIsDateText = true;
+          firstNonEmptyAfterAcc = false;
+          continue;
+        }
+        firstNonEmptyAfterAcc = false;
+
+        var cleaned = cell.replace(/[,\s\u00A0\u066C]/g, '');
+        if (!cleaned || !NUMBER_RE.test(cleaned)) continue;
+        amounts.push({ text: cleaned, value: parseFloat(cleaned) });
+      }
+
+      if (amounts.length) {
+        firstAmountSeen++;
+        if (looksLikeDateSerial(amounts[0].value)) firstAmountDateLike++;
+      }
+
+      parsedRows.push({
+        lineNo: lineNo,
+        raw: raw,
+        accNo: accNo,
+        amounts: amounts,
+        firstCellIsDateText: firstCellIsDateText
+      });
+    }
+
+    /* ---------- قرار: فيه عمود تاريخ رقمي في الأول؟ ---------- */
+    var ratio = firstAmountSeen ? firstAmountDateLike / firstAmountSeen : 0;
+    var hasSerialDateColumn = firstAmountSeen >= 2 && ratio >= 0.5;
+    var hasTextDateColumn = parsedRows.some(function (r) { return r.firstCellIsDateText; });
+
+    out.layout.confidence = Math.round(ratio * 100) / 100;
+    if (hasSerialDateColumn) out.layout.dateColumn = 'serial';
+    else if (hasTextDateColumn) out.layout.dateColumn = 'text';
+
+    if (hasSerialDateColumn) {
+      out.layout.cashIndex = 1;
+      out.layout.payerIndex = 2;
+    } else {
+      out.layout.cashIndex = 0;
+      out.layout.payerIndex = 1;
+    }
+
+    if (firstAmountSeen < 2 && firstAmountDateLike >= 1) {
+      out.layout.warning = 'سطر واحد بس فيه رقم في مدى تواريخ إكسل — مش قادر أتأكد إنه عمود تاريخ. ' +
+        'استخدم ملف التقرير لو النقدي والآجل مقلوبين.';
+    } else if (ratio > 0 && ratio < 0.5) {
+      out.layout.warning = 'فيه سطور أول مبلغ فيها بين 20000 و 80000 (شكل تاريخ إكسل) بس مش أغلبها، ' +
+        'فالأداة ما شالتش عمود تاريخ. لو النقدي والآجل طالعين مقلوبين، استخدم ملف التقرير بدل اللصق.';
+    }
+
+    /* ---------- المرور التاني: تصنيف كل سطر ---------- */
+    for (var p = 0; p < parsedRows.length; p++) {
+      var row = parsedRows[p];
+      var amounts2 = row.amounts.slice();
+
+      if (row.firstCellIsDateText) out.stats.dateTextDropped++;
+
+      if (hasSerialDateColumn && amounts2.length && looksLikeDateSerial(amounts2[0].value)) {
+        amounts2.shift();
+        out.stats.dateSerialDropped++;
+      }
+
+      if (amounts2.length === 0) { skip('مفيش مبالغ بعد كود الحساب', row.lineNo, row.raw); continue; }
+      if (amounts2.length < 2) { skip('عمود مبالغ واحد بس بعد الكود (محتاج عمودين)', row.lineNo, row.raw); continue; }
+
+      out.stats.parsed++;
+
+      /* بعد ما عمود التاريخ (لو موجود) اتشال، Cash أول عمود و Payer تاني */
+      var cash = amounts2[0];
+      var payer = amounts2[1];
+      if (!cash || !payer) {
+        skip('مفيش عمود Cash و Payer في السطر', row.lineNo, row.raw);
+        continue;
+      }
+
+      if (cash.value === 0 && payer.value === 0) {
+        out.stats.zero++;
+        continue;
+      }
+
+      /* Payer صفر = نقدي، أي مبلغ في Payer = آجل (حتى لو جزء منه نقدي) */
+      if (payer.value === 0) {
+        out.stats.cash++;
+        if (seenCash[row.accNo]) continue;
+        seenCash[row.accNo] = true;
+        out.cashCodes.push(row.accNo);
+      } else {
+        out.stats.ajel++;
+        ajelSet[row.accNo] = true;
+      }
+    }
+
+    /* استبعاد أي كود ظهر آجل في سطر تاني، وتجميع الباقي على الفروع */
+    for (var k = 0; k < out.cashCodes.length; k++) {
+      var code = out.cashCodes[k];
+      if (ajelSet[code]) { out.stats.removedAsAjel++; continue; }
+      var branch = getBranchName(code);
+      if (!out.branchesData[branch]) out.branchesData[branch] = [];
+      out.branchesData[branch].push(code);
+      out.cashTotal++;
+    }
+
+    return out;
+  }
+
+  /* ---------------------------------------------------------------
+     4) فولدر الصور: قراءة أسماء الملفات (بما فيها الفولدرات الفرعية)
+     --------------------------------------------------------------- */
+  function fileExt(name) {
+    var m = /\.([^.]+)$/.exec(String(name));
+    return m ? m[1].toLowerCase() : '';
+  }
+
+  function isSupportedFile(name) {
+    return SUPPORTED_EXTS.indexOf(fileExt(name)) !== -1;
+  }
+
+  function isPdfName(name) {
+    return fileExt(name) === 'pdf';
+  }
+
+  /**
+   * يمشي على الفولدر وكل الفولدرات اللي جواه ويرجّع الملفات المدعومة.
+   * @param {FileSystemDirectoryHandle} dirHandle
+   * @param {{onProgress?: function(number):void, shouldStop?: function():boolean}} [opts]
+   * @returns {Promise<{files: Array, unsupported: number, dirs: number, errors: Array, stopped: boolean}>}
+   */
+  async function scanDirectory(dirHandle, opts) {
+    opts = opts || {};
+    var onProgress = opts.onProgress || null;
+    var shouldStop = opts.shouldStop || null;
+
+    var files = [];
+    var unsupported = 0;
+    var dirs = 0;
+    var errors = [];
+    var stack = [{ handle: dirHandle, path: '' }];
+
+    while (stack.length) {
+      var cur = stack.pop();
+      try {
+        for await (var entry of cur.handle.values()) {
+          if (shouldStop && shouldStop()) {
+            return { files: files, unsupported: unsupported, dirs: dirs, errors: errors, stopped: true };
+          }
+          if (entry.kind === 'directory') {
+            dirs++;
+            stack.push({ handle: entry, path: cur.path + entry.name + '/' });
+            continue;
+          }
+          if (isSupportedFile(entry.name)) {
+            files.push({ name: entry.name, path: cur.path + entry.name, handle: entry });
+            if (onProgress && files.length % 200 === 0) {
+              onProgress(files.length);
+              /* نفسح للمتصفح يرسم، عشان فولدر فيه آلاف الملفات ميجمدش الصفحة */
+              await new Promise(function (r) { setTimeout(r, 0); });
+            }
+          } else {
+            unsupported++;
+          }
+        }
+      } catch (e) {
+        errors.push({ dir: cur.path || '.', message: (e && e.name ? e.name + ': ' : '') + (e && e.message ? e.message : String(e)) });
+      }
+    }
+
+    files.sort(function (a, b) { return a.path < b.path ? -1 : a.path > b.path ? 1 : 0; });
+    return { files: files, unsupported: unsupported, dirs: dirs, errors: errors, stopped: false };
+  }
+
+  /* ---------------------------------------------------------------
+     5) المطابقة: الكود موجود لو ظهر في اسم الملف كرقم كامل.
+     مش جزء من رقم أطول: كود 12345678 مش بيتطابق مع ملف اسمه
+     123456789.jpg. بنعمل ده بفهرسة كل مجموعات الأرقام في الأسماء،
+     فالبحث بيبقى O(1) للكود الواحد مهما كان عدد الملفات.
+     --------------------------------------------------------------- */
+  function buildFileIndex(files) {
+    var index = new Map();
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i];
+      var base = String(f.name).replace(/\.[^.]+$/, '');
+      var runs = base.match(/\d+/g);
+      if (!runs) continue;
+      for (var r = 0; r < runs.length; r++) {
+        var arr = index.get(runs[r]);
+        if (!arr) { arr = []; index.set(runs[r], arr); }
+        arr.push(f);
+      }
+    }
+    return index;
+  }
+
+  /**
+   * @param {string[]} codes
+   * @param {Map<string, Array>} index ناتج buildFileIndex
+   * @returns {{present: Array<{code:string, files:Array}>, missing: string[]}}
+   */
+  function matchCodes(codes, index) {
+    var present = [], missing = [];
+    for (var i = 0; i < codes.length; i++) {
+      var files = index.get(codes[i]);
+      if (files && files.length) present.push({ code: codes[i], files: files });
+      else missing.push(codes[i]);
+    }
+    return { present: present, missing: missing };
+  }
+
+  /* ---------------------------------------------------------------
+     6) تنظيم الفولدرات: فولدر رئيسي → فولدر لكل فرع → فولدر لكل يوم.
+     كل الدوال دي بتشتغل على الأسماء بس (نصوص)، فتنفع تتجرّب من غير
+     متصفح، وبتتستخدم جوه أي صفحة.
+     --------------------------------------------------------------- */
+
+  var AR_DIACRITICS = /[\u064B-\u0652\u0670\u0640]/g;
+
+  /* توحيد العربي: نشيل التشكيل والتطويل، ونوحّد الألف والياء والتاء المربوطة،
+     عشان «الأهرام» و«الاهرام» و«الاهرام» يتطابقوا. */
+  function normalizeArabic(s) {
+    return toAsciiDigits(String(s == null ? '' : s))
+      .replace(AR_DIACRITICS, '')
+      .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')
+      .replace(/\u0649/g, '\u064A')
+      .replace(/\u0629/g, '\u0647')
+      .replace(/\u0624/g, '\u0648')
+      .replace(/\u0626/g, '\u064A')
+      .replace(/[\u200E\u200F\u202A-\u202E]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+  }
+
+  /* هل الرقم موجود كرقم كامل جوه النص؟ 197 موجود في «فرع 197» ومش موجود
+     في «1975» ولا «1197». */
+  function wholeNumberIn(text, number) {
+    var code = String(number == null ? '' : number).trim();
+    if (!code) return false;
+    var s = toAsciiDigits(text);
+    var re = new RegExp('(^|[^0-9])' + code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^0-9]|$)');
+    return re.test(s);
+  }
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  function makeDay(y, m, d) {
+    y = parseInt(y, 10); m = parseInt(m, 10); d = parseInt(d, 10);
+    if (!(y >= 1990 && y <= 2100)) return null;
+    if (!(m >= 1 && m <= 12)) return null;
+    if (!(d >= 1 && d <= 31)) return null;
+    var dt = new Date(Date.UTC(y, m - 1, d));
+    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+    return y + '-' + pad2(m) + '-' + pad2(d);
+  }
+
+  /*
+   * تاريخ اليوم من اسم فولدر، بأي شكل متعارف عليه:
+   *   2026-12-14 · 2026_12_14 · 2026.12.14 · 14-12-2026 · 14_12_2026
+   *   14.12.2026 · 14-12-26 · 20261214 · ولو حواليهم كلام زي «يوم 14-12-2026»
+   * بيرجّع 'YYYY-MM-DD' أو null.
+   */
+  function detectDateInName(name) {
+    var s = toAsciiDigits(String(name == null ? '' : name));
+    var m, day;
+
+    /* yyyy-mm-dd */
+    m = /(19\d{2}|20\d{2})\s*[-_.\/]\s*(\d{1,2})\s*[-_.\/]\s*(\d{1,2})(?!\d)/.exec(s);
+    if (m) { day = makeDay(m[1], m[2], m[3]); if (day) return day; }
+
+    /* dd-mm-yyyy */
+    m = /(\d{1,2})\s*[-_.\/]\s*(\d{1,2})\s*[-_.\/]\s*(19\d{2}|20\d{2})(?!\d)/.exec(s);
+    if (m) { day = makeDay(m[3], m[2], m[1]); if (day) return day; }
+
+    /* dd-mm-yy */
+    m = /(\d{1,2})\s*[-_.\/]\s*(\d{1,2})\s*[-_.\/]\s*(\d{2})(?!\d)/.exec(s);
+    if (m) { day = makeDay(2000 + parseInt(m[3], 10), m[2], m[1]); if (day) return day; }
+
+    /* yyyymmdd */
+    m = /(19\d{2}|20\d{2})(\d{2})(\d{2})/.exec(s);
+    if (m) {
+      var before = m.index > 0 ? s.charAt(m.index - 1) : '';
+      var after = s.charAt(m.index + m[0].length);
+      if (!/\d/.test(before) && !/\d/.test(after)) {
+        day = makeDay(m[1], m[2], m[3]);
+        if (day) return day;
+      }
+    }
+
+    return null;
+  }
+
+  /* كلمات مش بتفرّق فرع عن فرع */
+  var BRANCH_STOPWORDS = ['فرع', 'الفرع', 'مركز', 'مركز', 'عياده', 'معمل', 'معامل', 'و', 'branch', 'center', 'centre', 'lab'];
+
+  function labelTokens(label) {
+    return normalizeArabic(label)
+      .split(/[^0-9a-z\u0600-\u06FF]+/)
+      .filter(function (t) {
+        if (!t) return false;
+        if (t.length < 3) return false;
+        return BRANCH_STOPWORDS.indexOf(t) === -1;
+      });
+  }
+
+  /**
+   * تقييم احتمال إن فولدر اسمه folderName هو فولدر الفرع.
+   * info: { code: '197', label: 'الشروق - تيراس مول' }
+   * بيرجّع رقم: 0 معناها مفيش أي دليل، و200 معناها الاسم مطابق تمامًا.
+   */
+  function branchFolderScore(folderName, info) {
+    info = info || {};
+    var nf = normalizeArabic(folderName);
+    if (!nf) return 0;
+
+    var score = 0;
+    var label = info.label ? normalizeArabic(info.label) : '';
+
+    if (label && nf === label) score += 200;
+
+    if (info.code && wholeNumberIn(folderName, info.code)) {
+      /* كود طويل أدق من قصير: 197 أوضح من 8 */
+      score += 60 + Math.min(String(info.code).length, 4) * 10;
+    }
+
+    var tokens = labelTokens(info.label || '');
+    if (tokens.length) {
+      var hit = 0;
+      for (var i = 0; i < tokens.length; i++) {
+        if (nf.indexOf(tokens[i]) !== -1) hit++;
+      }
+      score += Math.round(90 * hit / tokens.length);
+    }
+
+    return score;
+  }
+
+  /**
+   * اختيار فولدر الفرع من قايمة أسماء فولدرات.
+   * بيرجّع { best, score, candidates, confident }
+   * confident = فيه مرشح واضح (أعلى من حد أدنى ومش متعادل مع غيره).
+   */
+  function pickBranchFolder(folderNames, info, minScore) {
+    var min = typeof minScore === 'number' ? minScore : 40;
+    var candidates = (folderNames || []).map(function (name) {
+      return { name: name, score: branchFolderScore(name, info) };
+    }).sort(function (a, b) { return b.score - a.score; });
+
+    var best = candidates.length ? candidates[0] : null;
+    var tie = !!(candidates[1] && best && candidates[1].score === best.score && best.score >= min);
+    var confident = !!(best && best.score >= min && !tie);
+
+    return {
+      best: confident ? best.name : null,
+      score: best ? best.score : 0,
+      confident: confident,
+      candidates: candidates
+    };
+  }
+
+  /* فولدرات الأيام جوه فولدر الفرع: مرتبة من الأحدث للأقدم */
+  function dayFolders(folderNames) {
+    var out = [];
+    (folderNames || []).forEach(function (name) {
+      var day = detectDateInName(name);
+      if (day) out.push({ name: name, date: day });
+    });
+    out.sort(function (a, b) {
+      if (a.date === b.date) return a.name < b.name ? -1 : 1;
+      return a.date < b.date ? 1 : -1;
+    });
+    return out;
+  }
+
+  /* قراءة محتوى فولدر واحد بس (من غير ما تنزل جواه) */
+  async function listChildren(dirHandle) {
+    var out = { dirs: [], files: [], errors: [] };
+    if (!dirHandle) return out;
+    try {
+      for await (var entry of dirHandle.values()) {
+        if (entry.kind === 'directory') out.dirs.push({ name: entry.name, handle: entry });
+        else out.files.push({ name: entry.name, handle: entry });
+      }
+    } catch (e) {
+      out.errors.push({ dir: '.', message: (e && e.name ? e.name + ': ' : '') + (e && e.message ? e.message : String(e)) });
+    }
+    var byName = function (a, b) { return a.name < b.name ? -1 : a.name > b.name ? 1 : 0; };
+    out.dirs.sort(byName);
+    out.files.sort(byName);
+    return out;
+  }
+
+  /* ---------------------------------------------------------------
+     7) مفاتيح المراجعة: القرار بيتحفظ على الجهاز مربوطًا بالفرع
+     والتاريخ والكود + بصمة الملفات، فلو الصورة اتغيرت يرجع «غير مراجع».
+     --------------------------------------------------------------- */
+  function reviewKey(branch, date, code) {
+    return [String(branch || ''), String(date || ''), String(code || '')].join('||');
+  }
+
+  function fileSignature(items) {
+    return (items || []).map(function (it) {
+      var size = typeof it.size === 'number' ? it.size : 0;
+      var stamp = typeof it.lastModified === 'number' ? it.lastModified : 0;
+      return String(it.name || '') + ':' + size + ':' + stamp;
+    }).sort().join('|');
+  }
+
+  var api = {
+    BRANCHES: BRANCHES,
+    SUPPORTED_EXTS: SUPPORTED_EXTS,
+    EXCEL_SERIAL_MIN: EXCEL_SERIAL_MIN,
+    EXCEL_SERIAL_MAX: EXCEL_SERIAL_MAX,
+    toAsciiDigits: toAsciiDigits,
+    getBranchCode: getBranchCode,
+    getBranchName: getBranchName,
+    parseLdmText: parseLdmText,
+    fileExt: fileExt,
+    isSupportedFile: isSupportedFile,
+    isPdfName: isPdfName,
+    scanDirectory: scanDirectory,
+    buildFileIndex: buildFileIndex,
+    matchCodes: matchCodes,
+    normalizeArabic: normalizeArabic,
+    wholeNumberIn: wholeNumberIn,
+    detectDateInName: detectDateInName,
+    branchFolderScore: branchFolderScore,
+    pickBranchFolder: pickBranchFolder,
+    dayFolders: dayFolders,
+    listChildren: listChildren,
+    reviewKey: reviewKey,
+    fileSignature: fileSignature
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;          // Node / الاختبارات
+  } else {
+    root.AlfaCore = api;           // صفحة الإضافة أو أي صفحة ويب
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+  </script>
   <script>
     /* ============================================================
        CONFIG — إعدادات الاتصال بمشروع Supabase
@@ -2060,11 +3845,12 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     };
 
     /* مفاتيح الشاشات الحقيقية في هذا الملف — أي مفتاح آخر في ui_navigation_items لا يقود إلى شاشة */
-    const SCREEN_KEYS = ["receiving", "errors", "errorlog", "relations", "exceptions", "dispatch", "reports", "admin"];
+    const SCREEN_KEYS = ["receiving", "cashreview", "errors", "errorlog", "relations", "exceptions", "dispatch", "reports", "admin"];
 
     function defaultNavItems() {
       return [
         { key: "receiving", label: "استلام التحويلات", perm: "screen.receiving", visible: true },
+        { key: "cashreview", label: "مراجعة النقدي (Work amount)", perm: "transfer.receive", visible: true },
         { key: "errors", label: "أخطاء الفروع", perm: "screen.errors", visible: true },
         { key: "errorlog", label: "سجل متابعة الأخطاء", perm: "screen.errors", visible: true },
         { key: "relations", label: "معلقات العلاقات", perm: "screen.relations", visible: true },
@@ -2111,6 +3897,12 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       merged.sort(function (a, b) { return a.sortOrder - b.sortOrder; });
       /* v38 — أي بند لسه مالوش صف مخزّن في ui_navigation_items بيتحط جنب جاره
          المنطقي بدل ما يروح آخر القائمة لما يكون فيه ترتيب مخزّن. */
+      const unstoredCashIdx = merged.findIndex(function (x) { return x.key === "cashreview" && !x.id; });
+      if (unstoredCashIdx !== -1) {
+        const movedCash = merged.splice(unstoredCashIdx, 1)[0];
+        const receiveIdx = merged.findIndex(function (x) { return x.key === "receiving"; });
+        merged.splice(receiveIdx === -1 ? 0 : receiveIdx + 1, 0, movedCash);
+      }
       const unstoredLogIdx = merged.findIndex(function (x) { return x.key === "errorlog" && !x.id; });
       if (unstoredLogIdx !== -1) {
         const moved = merged.splice(unstoredLogIdx, 1)[0];
@@ -9450,6 +11242,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         });
       });
 
+      bindCashReviewEvents();
+
       document.getElementById("btnShowLifecycle").addEventListener("click", () => {
         renderLifecycle(document.getElementById("lifecycleSearchInput").value);
       });
@@ -9941,10 +11735,1505 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         : `<tr><td colspan="9" style="text-align:center;color:var(--muted);">لا توجد استثناءات مسجلة</td></tr>`;
     }
 
+    /* ============================================================
+       v102 — مراجعة النقدي (Work amount) جوه البرنامج.
+
+       الشاشة دي بتاخد تقرير الـ Work amount اللي الفرع بيبعته، وتطابق
+       أكواد النقدي بتاعته مع فولدر المستندات على الجهاز (نفس محرّك
+       الإضافة: codes.js + report.js + core.js — من غير أي تعديل فيهم)،
+       وتخلي المراجع يوافق أو يرفض كل كود بسببه.
+
+       النسخة دي معاينة بس: مفيش أي كتابة في قاعدة البيانات.
+       ============================================================ */
+    const CASH_SCREEN_KEY = "cashreview";
+    const CASH_MISSING_NOTE = "نقدي بدون مستند";
+    const CASH_HEADERS = ["كود الفرع", "Acc.N", "الاسم", "الشركة", "ملاحظات"];
+
+    const cashState = {
+      fileName: "",
+      report: null,
+      reports: [],
+      activeReport: -1,
+      reportError: "",
+      ajelBranch: "",
+      ajelDecisions: {},
+      ajelWarning: null,
+      mainHandle: null,
+      branchDirName: "",
+      dayDirName: "",
+      dirNames: [],
+      days: [],
+      files: [],
+      match: null,
+      decisions: {},
+      excludedText: "",
+      excluded: {},
+      reviewIdx: -1,
+      objectUrl: "",
+      scanToken: 0,
+      matchNote: "",
+      folderNote: "",
+      unreadable: 0,
+      scanErrors: []
+    };
+
+    function cashDigits(value) {
+      return String(value == null ? "" : value).replace(/[^0-9]/g, "");
+    }
+
+    function cashByCode(code) {
+      const r = cashState.report;
+      return (r && r.byCode && r.byCode[code]) || null;
+    }
+
+    /* الكود بالشكل المعروض 197-26-12-00125 (زي النسخة ١.٩) */
+    function cashDisplayCode(code) {
+      const info = cashByCode(code);
+      if (info && info.formatted) return info.formatted;
+      const d = cashDigits(code);
+      const parsed = parseCode(d);
+      if (parsed && parsed.valid) {
+        return String(parsed.branchCode) + "-" + String(parsed.year).slice(-2) + "-" +
+          String(parsed.month).padStart(2, "0") + "-" + String(parsed.seq);
+      }
+      return d;
+    }
+
+    function cashBranchOf(code) {
+      const info = cashByCode(code);
+      if (info && info.formatted && info.formatted.indexOf("-") !== -1) return info.formatted.split("-")[0];
+      const parsed = parseCode(cashDigits(code));
+      if (parsed && parsed.valid) return String(parsed.branchCode);
+      return cashDigits(code).slice(0, 3);
+    }
+
+    function cashIsExcluded(code) {
+      return Boolean(cashState.excluded[cashDigits(code)]);
+    }
+
+    function cashParseExcluded() {
+      const map = {};
+      String(cashState.excludedText || "").split(/\r?\n/).forEach(function (line) {
+        const normalised = String(line).replace(/[\u0660-\u0669]/g, function (d) {
+          return String(d.charCodeAt(0) - 0x0660);
+        });
+        const m = normalised.match(/\d+/);
+        if (m) map[m[0].replace(/^0+/, "")] = true;
+      });
+      cashState.excluded = map;
+    }
+
+    function cashCodes() {
+      const r = cashState.report;
+      if (!r || !Array.isArray(r.codes)) return [];
+      return r.codes.filter(function (code) { return !cashIsExcluded(code); });
+    }
+
+    function cashMissingSet() {
+      const set = {};
+      const m = cashState.match;
+      if (m && Array.isArray(m.missing)) m.missing.forEach(function (code) { set[cashDigits(code)] = true; });
+      return set;
+    }
+
+    function cashDecision(code) {
+      return cashState.decisions[cashDigits(code)] || null;
+    }
+
+    function cashRowOf(code) {
+      const r = cashState.report;
+      const d = cashDigits(code);
+      if (!r || !Array.isArray(r.rows)) return null;
+      for (let i = 0; i < r.rows.length; i++) {
+        if (r.rows[i].accNo === d) return r.rows[i];
+      }
+      return null;
+    }
+
+    /* فهرس سجل الاستلام المحمّل: أرقام الكود → التحويل */
+    function cashReceiptIndex() {
+      const map = new Map();
+      (state.transfers || []).forEach(function (t) {
+        const d = cashDigits(t.barcode);
+        if (!d) return;
+        const prev = map.get(d);
+        if (!prev) { map.set(d, t); return; }
+        if (prev.archived && !t.archived) { map.set(d, t); return; }
+        if (Boolean(prev.archived) === Boolean(t.archived) &&
+            String(t.createdAt || "") > String(prev.createdAt || "")) map.set(d, t);
+      });
+      return map;
+    }
+
+    function cashReceiptLabel(t) {
+      if (!t) return "مش مسجل";
+      const st = STATUS_LABELS[t.status] || null;
+      return st ? st.text : (t.status || "-");
+    }
+
+    /* ---------------- ١) قراءة التقرير ---------------- */
+
+    async function cashOnReportFile(file) {
+      cashState.fileName = file ? file.name : "";
+      cashState.report = null;
+      cashState.reportError = "";
+      cashState.match = null;
+      cashState.decisions = {};
+      cashState.reviewIdx = -1;
+      cashState.matchNote = "";
+      if (!file) { renderCashScreen(); return; }
+      if (!window.AlfaReport || typeof window.AlfaReport.readReport !== "function") {
+        cashState.reportError = "محرّك قراءة التقرير مش محمّل في الصفحة. أعد تحميل الصفحة وجرّب تاني.";
+        renderCashScreen();
+        return;
+      }
+      if (typeof XLSX === "undefined") {
+        cashState.reportError = "قارئ ملفات إكسل مش محمّل (مكتبة Excel من الشبكة). تحقق من الاتصال وأعد تحميل الصفحة.";
+        renderCashScreen();
+        return;
+      }
+      try {
+        const buf = await file.arrayBuffer();
+        const parsed = window.AlfaReport.readReport(buf, window.XLSX);
+        if (!parsed || !parsed.ok) {
+          cashState.reportError = (parsed && parsed.error) || "مش قادر أقرا التقرير ده.";
+        } else {
+          cashState.report = parsed;
+          if (!Array.isArray(cashState.reports)) cashState.reports = [];
+          cashState.batchId = uuid();
+          cashState.reports.push({ fileName: cashState.fileName, report: parsed, at: nowIso(), batchId: cashState.batchId });
+          cashState.activeReport = cashState.reports.length - 1;
+          /* الفرع الافتراضي في شاشة الاستلام = فرع التقرير */
+          const repBranch = cashReportBranchOf({ fileName: cashState.fileName, report: parsed }).code;
+          if (repBranch) cashState.ajelBranch = repBranch;
+          cashState.ajelWarning = null;
+        }
+      } catch (e) {
+        cashState.reportError = "تعذر قراءة الملف: " + ((e && e.message) ? e.message : String(e));
+      }
+      renderCashScreen();
+      if (cashState.report && cashState.dirNames.length) await cashAutoPickBranchFolder();
+    }
+
+    function cashReportBranchInfo() {
+      const r = cashState.report;
+      if (!r) return { code: "", label: "" };
+      const first = (r.rows && r.rows.length) ? r.rows[0] : null;
+      const code = (first && first.formatted) ? String(first.formatted).split("-")[0] : "";
+      return { code: code, label: r.branch || "" };
+    }
+
+    /* ---------------- ٢) الفولدر والمطابقة ---------------- */
+
+    function cashSupportedName(name) {
+      return window.AlfaCore ? window.AlfaCore.isSupportedFile(name) : false;
+    }
+
+    async function cashChildDir(parentHandle, name) {
+      if (!parentHandle || !name) return null;
+      try {
+        for await (const entry of parentHandle.values()) {
+          if (entry.kind === "directory" && entry.name === name) return entry;
+        }
+      } catch (e) { /* تجاهل: الفولدر اتقفل أو الإذن اتسحب */ }
+      return null;
+    }
+
+    async function cashPickFolder() {
+      cashState.folderNote = "";
+      if (!window.showDirectoryPicker) {
+        cashState.folderNote = "المتصفح ده مش بيدعم اختيار فولدر من الجهاز. افتح البرنامج من Chrome أو Edge على الكمبيوتر.";
+        renderCashScreen();
+        return;
+      }
+      let handle = null;
+      try {
+        handle = await window.showDirectoryPicker({ mode: "read", id: "alfaCashDocs" });
+      } catch (e) {
+        if (e && e.name === "AbortError") return;
+        cashState.folderNote = "تعذر فتح الفولدر: " + ((e && e.message) ? e.message : String(e));
+        renderCashScreen();
+        return;
+      }
+      if (!handle) return;
+      cashState.mainHandle = handle;
+      cashState.branchDirName = "";
+      cashState.dayDirName = "";
+      cashState.match = null;
+      cashState.reviewIdx = -1;
+      await cashLoadFolderTree();
+    }
+
+    async function cashLoadFolderTree() {
+      const main = cashState.mainHandle;
+      cashState.dirNames = [];
+      cashState.days = [];
+      if (!main) { renderCashScreen(); return; }
+      const kids = await window.AlfaCore.listChildren(main);
+      const hasFilesHere = kids.files.some(function (f) { return cashSupportedName(f.name); });
+      cashState.dirNames = kids.dirs.map(function (d) { return d.name; });
+      if (hasFilesHere && !cashState.dirNames.length) {
+        /* الفولدر اللي اتفتح هو فولدر المستندات نفسه */
+        cashState.folderNote = "الفولدر اللي اخترته فيه الملفات على طول — هيتقرا زي ما هو.";
+      } else {
+        cashState.folderNote = "الفولدر فيه " + cashState.dirNames.length + " فولدر فرعي" +
+          (hasFilesHere ? " و" + kids.files.length + " ملف في الجذر (هيتجاهلوا لو اخترت فولدر فرع)." : ".");
+      }
+      renderCashScreen();
+      await cashAutoPickBranchFolder();
+    }
+
+    async function cashAutoPickBranchFolder() {
+      if (!cashState.dirNames.length) {
+        await cashSelectBranchFolder("");
+        return;
+      }
+      const info = cashReportBranchInfo();
+      const picked = window.AlfaCore.pickBranchFolder(cashState.dirNames, { code: info.code, label: info.label });
+      if (picked && picked.best) {
+        await cashSelectBranchFolder(picked.best);
+        return;
+      }
+      cashState.branchDirName = "";
+      cashState.days = [];
+      cashState.dayDirName = "";
+      renderCashScreen();
+    }
+
+    async function cashSelectBranchFolder(name) {
+      cashState.branchDirName = name || "";
+      cashState.dayDirName = "";
+      cashState.days = [];
+      cashState.match = null;
+      cashState.reviewIdx = -1;
+      if (!name) { renderCashScreen(); return; }
+      const dir = await cashChildDir(cashState.mainHandle, name);
+      if (dir) {
+        const kids = await window.AlfaCore.listChildren(dir);
+        cashState.days = window.AlfaCore.dayFolders(kids.dirs.map(function (d) { return d.name; }));
+      }
+      renderCashScreen();
+    }
+
+    async function cashRunMatch() {
+      const r = cashState.report;
+      if (!r) { showToast("اختَر تقرير الـ Work amount الأول"); return; }
+      let scanHandle = cashState.mainHandle;
+      if (cashState.branchDirName) {
+        const branchDir = await cashChildDir(cashState.mainHandle, cashState.branchDirName);
+        scanHandle = branchDir || null;
+        if (cashState.dayDirName && branchDir) {
+          const dayDir = await cashChildDir(branchDir, cashState.dayDirName);
+          scanHandle = dayDir || branchDir;
+        }
+      }
+      if (!scanHandle) { showToast("اختَر فولدر المستندات الأول"); return; }
+      if (!window.AlfaCore) { showToast("محرّك المطابقة مش محمّل في الصفحة. أعد تحميل الصفحة."); return; }
+
+      cashState.scanToken++;
+      const token = cashState.scanToken;
+      cashState.matchNote = "بقرأ أسماء الملفات…";
+      renderCashScreen();
+      let res;
+      try {
+        res = await window.AlfaCore.scanDirectory(scanHandle, {
+          onProgress: function (n) {
+            if (token !== cashState.scanToken) return;
+            const el = document.getElementById("cashMatchNote");
+            if (el) el.textContent = "بقرأ أسماء الملفات… " + n + " ملف";
+          },
+          shouldStop: function () { return token !== cashState.scanToken; }
+        });
+      } catch (e) {
+        cashState.matchNote = "تعذر قراءة الفولدر: " + ((e && e.message) ? e.message : String(e));
+        renderCashScreen();
+        return;
+      }
+      if (token !== cashState.scanToken) return;
+      cashState.files = res.files || [];
+      cashState.unreadable = res.unsupported || 0;
+      cashState.scanErrors = res.errors || [];
+      /* المطابقة بمحرّك الإضافة v1.9 نفسه: codes.js بيفهرس الأرقام الموصولة
+         في اسم الملف، فـ 197-26-12-00125.jpg و 197261200125.jpg و
+         197 26 12 00125 (1).jpg كلهم يتطابقوا مع نفس الكود. */
+      const index = window.AlfaCodes.buildIndex(cashState.files);
+      const present = [];
+      const missing = [];
+      cashCodes().forEach(function (code) {
+        const d = cashDigits(code);
+        const files = window.AlfaCodes.filesForCode(index, d);
+        if (files && files.length) present.push({ code: d, files: files });
+        else missing.push(d);
+      });
+      cashState.match = { present: present, missing: missing };
+      cashState.reviewIdx = -1;
+      cashState.matchNote = "اتقري " + cashState.files.length + " ملف. موجود " + cashState.match.present.length +
+        " · ناقص " + cashState.match.missing.length +
+        (cashState.unreadable ? " · ملفات مش مدعومة: " + cashState.unreadable : "") + ".";
+      renderCashScreen();
+    }
+
+    /* قايمة المراجعة: الأكواد اللي ليها مستند، بترتيب التقرير */
+    function cashReviewList() {
+      const m = cashState.match;
+      if (!m || !Array.isArray(m.present)) return [];
+      return m.present.filter(function (item) { return !cashIsExcluded(item.code); });
+    }
+
+    function cashReviewCurrent() {
+      const list = cashReviewList();
+      if (!list.length) return null;
+      if (cashState.reviewIdx < 0 || cashState.reviewIdx >= list.length) return list[0];
+      return list[cashState.reviewIdx];
+    }
+
+    function cashDecide(code, decisionState, reason) {
+      const d = cashDigits(code);
+      if (!d) return;
+      if (decisionState === "rejected" && !String(reason || "").trim()) {
+        showToast("اكتب سبب الرفض الأول");
+        return;
+      }
+      cashState.decisions[d] = {
+        state: decisionState,
+        reason: decisionState === "rejected" ? String(reason).trim() : "",
+        at: nowIso()
+      };
+      const list = cashReviewList();
+      let next = cashState.reviewIdx + 1;
+      if (next >= list.length) {
+        next = list.findIndex(function (item) { return !cashState.decisions[cashDigits(item.code)]; });
+      }
+      cashState.reviewIdx = next < 0 ? cashState.reviewIdx : next;
+      renderCashScreen();
+      if (decisionState === "ok") showToast("اتسجل مستند صحيح نقدي — " + cashDisplayCode(d));
+      else showToast("اترفض — " + cashDisplayCode(d));
+    }
+
+    /* ---------------- ٣) الرسم ---------------- */
+
+    function cashMoney(n) {
+      const v = Number(n || 0);
+      return v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function cashFact(label, value) {
+      return '<div class="cash-fact">' + escapeHtml(label) + "<b>" + escapeHtml(String(value)) + "</b></div>";
+    }
+
+    function cashRenderReport() {
+      const pill = document.getElementById("cashReportPill");
+      const nameEl = document.getElementById("cashReportName");
+      const box = document.getElementById("cashReportInfo");
+      if (!box) return;
+      if (nameEl) nameEl.textContent = cashState.fileName || "";
+      const repSel = document.getElementById("cashReportSel");
+      if (repSel) {
+        const list = cashState.reports || [];
+        repSel.innerHTML = list.length
+          ? list.map(function (rep, idx) {
+            const br = cashReportBranchOf(rep);
+            const label = (rep.fileName || "تقرير") + (br.code ? " · فرع " + br.code : "");
+            return '<option value="' + idx + '"' + (idx === cashState.activeReport ? " selected" : "") + ">" + escapeHtml(label) + "</option>";
+          }).join("")
+          : '<option value="">مفيش تقارير مرفوعة</option>';
+        repSel.disabled = !list.length;
+      }
+      if (cashState.reportError) {
+        if (pill) { pill.textContent = "التقرير مقروءش"; pill.className = "pill"; }
+        box.innerHTML = '<div class="cash-warn-box">' + escapeHtml(cashState.reportError) + "</div>";
+        return;
+      }
+      const r = cashState.report;
+      if (!r) {
+        if (pill) pill.textContent = "مفيش تقرير";
+        box.innerHTML = '<div class="cash-empty">لسه مفيش تقرير. اختَر ملف Work amount (xls / xlsx).</div>';
+        return;
+      }
+      if (pill) pill.textContent = "التقرير مقروء";
+      const s = r.stats || {};
+      const t = r.totals || {};
+      const periodText = (r.dateFrom && r.dateFrom.text ? r.dateFrom.text : "؟") + " → " +
+        (r.dateTo && r.dateTo.text ? r.dateTo.text : "؟");
+      const invalid = Number(s.invalidCodeRows || 0);
+      const autoDropped = Number(s.payerIdRows || 0) + Number(s.headerLikeRows || 0);
+      const grandLine = r.grandTotal
+        ? (r.grandMatches
+          ? "الإجمالي مطابق لإجمالي التقرير"
+          : "فرق عن إجمالي التقرير: نقدي " + cashMoney(r.grandDiff ? r.grandDiff.cash : 0) +
+            " · آجل " + cashMoney(r.grandDiff ? r.grandDiff.payer : 0))
+        : "التقرير مفيهوش صف إجمالي عام";
+      let html = '<div class="cash-facts">';
+      html += cashFact("الفرع في التقرير", r.branch || "مفيش اسم فرع");
+      html += cashFact("فترة التسجيل", periodText);
+      html += cashFact("سطور التفاصيل", s.detailRows || 0);
+      html += cashFact("أكواد النقدي", (r.codes || []).length);
+      html += cashFact("أكواد الآجل", (r.ajelCodes || []).length);
+      html += cashFact("إجمالي النقدي", cashMoney(t.cash));
+      html += cashFact("إجمالي الآجل", cashMoney(t.payer));
+      html += cashFact("الإجمالي", cashMoney(t.total));
+      html += "</div>";
+      const notes = [];
+      notes.push(grandLine);
+      if (invalid) {
+        const reasons = Object.keys(r.invalidReasons || {}).slice(0, 3).map(function (k) {
+          return k + " (" + r.invalidReasons[k] + ")";
+        });
+        notes.push("صفوف اتشالت لأنها مش كود صحيح: " + invalid + (reasons.length ? " — " + reasons.join(" · ") : ""));
+      }
+      if (autoDropped) notes.push("صفوف مستثناة تلقائيًا (كود جهة / صف عنوان أو إجمالي): " + autoDropped);
+      if (s.removedAsAjel) notes.push("أكواد ظهرت نقدي وآجل في نفس التقرير واتشالت من النقدي: " + s.removedAsAjel);
+      if (s.duplicateCodes) notes.push("أكواد متكررة في التقرير: " + s.duplicateCodes);
+      if (r.sheet) notes.push("الشيت اللي اتقري: " + r.sheet);
+      html += '<p class="cash-note" style="margin-top:8px;">' + notes.map(escapeHtml).join("<br>") + "</p>";
+      box.innerHTML = html;
+    }
+
+    function cashRenderFolder() {
+      const pill = document.getElementById("cashFolderPill");
+      const info = document.getElementById("cashFolderInfo");
+      const branchSel = document.getElementById("cashBranchFolderSel");
+      const daySel = document.getElementById("cashDayFolderSel");
+      if (!info || !branchSel || !daySel) return;
+      if (pill) pill.textContent = cashState.mainHandle ? ("اتفتح: " + cashState.mainHandle.name) : "مفيش فولدر";
+
+      let opts = '<option value="">— الفولدر نفسه —</option>';
+      cashState.dirNames.forEach(function (n) {
+        opts += '<option value="' + escapeHtml(n) + '"' + (n === cashState.branchDirName ? " selected" : "") + ">" + escapeHtml(n) + "</option>";
+      });
+      branchSel.innerHTML = opts;
+      branchSel.disabled = !cashState.dirNames.length;
+
+      let dayOpts = '<option value="">كل الأيام</option>';
+      cashState.days.forEach(function (d) {
+        dayOpts += '<option value="' + escapeHtml(d.name) + '"' + (d.name === cashState.dayDirName ? " selected" : "") + ">" +
+          escapeHtml(d.name) + " (" + escapeHtml(d.date) + ")</option>";
+      });
+      daySel.innerHTML = dayOpts;
+      daySel.disabled = !cashState.days.length;
+
+      const bits = [];
+      if (cashState.folderNote) bits.push(cashState.folderNote);
+      if (cashState.scanErrors && cashState.scanErrors.length) {
+        bits.push("فولدرات اتخطت: " + cashState.scanErrors.length + " (" + cashState.scanErrors[0].dir + ": " + cashState.scanErrors[0].message + ")");
+      }
+      info.innerHTML = (bits.length ? bits.map(escapeHtml).join("<br>") : '<span class="cash-mini">لسه مفيش فولدر.</span>') +
+        '<br><span id="cashMatchNote" class="cash-mini"></span>';
+      const matchNoteEl = document.getElementById("cashMatchNote");
+      if (matchNoteEl) matchNoteEl.textContent = cashState.matchNote || "";
+    }
+
+    /* صفوف جدول الإيميل: النواقص الأول (بترتيب التقرير) وبعدهم المرفوض */
+    function cashIssueRows() {
+      const rows = [];
+      const m = cashState.match;
+      if (!m) return rows;
+      const missingSet = cashMissingSet();
+      (cashState.report ? cashState.report.codes : []).forEach(function (code) {
+        if (cashIsExcluded(code)) return;
+        if (!missingSet[cashDigits(code)]) return;
+        const info = cashByCode(code) || {};
+        rows.push({
+          branch: cashBranchOf(code),
+          code: cashDisplayCode(code),
+          name: info.name || "",
+          payer: info.payer || "",
+          note: CASH_MISSING_NOTE
+        });
+      });
+      cashReviewList().forEach(function (item) {
+        const dec = cashDecision(item.code);
+        if (!dec || dec.state !== "rejected") return;
+        const info = cashByCode(item.code) || {};
+        rows.push({
+          branch: cashBranchOf(item.code),
+          code: cashDisplayCode(item.code),
+          name: info.name || "",
+          payer: info.payer || "",
+          note: dec.reason || ""
+        });
+      });
+      return rows;
+    }
+
+    function cashRenderResults() {
+      const counters = document.getElementById("cashCounters");
+      const note = document.getElementById("cashResultNote");
+      const invalidNote = document.getElementById("cashInvalidNote");
+      const ajelNote = document.getElementById("cashAjelNote");
+      const body = document.getElementById("cashIssuesBody");
+      const presentBody = document.getElementById("cashPresentBody");
+      const presentPill = document.getElementById("cashPresentPill");
+      if (!body || !presentBody) return;
+      const r = cashState.report;
+      const m = cashState.match;
+
+      if (!r) {
+        if (counters) counters.innerHTML = "";
+        if (note) note.textContent = "";
+        if (invalidNote) invalidNote.textContent = "";
+        if (ajelNote) ajelNote.textContent = "";
+        body.innerHTML = '<tr><td colspan="5" class="cash-empty">لسه مفيش تقرير.</td></tr>';
+        presentBody.innerHTML = '<tr><td colspan="6" class="cash-empty">لسه مفيش مطابقة.</td></tr>';
+        if (presentPill) presentPill.textContent = "0";
+        return;
+      }
+
+      const excludedCount = (r.codes || []).filter(function (c) { return cashIsExcluded(c); }).length;
+      const present = m ? m.present.length : 0;
+      const missing = m ? m.missing.length : 0;
+      const rejected = cashReviewList().filter(function (it) {
+        const dec = cashDecision(it.code);
+        return dec && dec.state === "rejected";
+      }).length;
+      const okCount = cashReviewList().filter(function (it) {
+        const dec = cashDecision(it.code);
+        return dec && dec.state === "ok";
+      }).length;
+
+      if (counters) {
+        counters.innerHTML =
+          '<span>موجود: ' + present + "</span>" +
+          '<span class="cash-miss">ناقص: ' + missing + "</span>" +
+          '<span class="cash-bad">مرفوض: ' + rejected + "</span>" +
+          '<span class="cash-ok">صحيح نقدي: ' + okCount + "</span>" +
+          (excludedCount ? '<span class="cash-mini">مستثنى: ' + excludedCount + "</span>" : "");
+      }
+      if (note) {
+        note.textContent = m
+          ? ("المراجعة شغالة على " + cashReviewList().length + " كود ليهم مستند. القرارات في الصفحة دي بس — مفيش حفظ في قاعدة البيانات.")
+          : "اختَر الفولدر واضغط «مطابقة الأكواد».";
+      }
+      if (invalidNote) {
+        const invalid = Number((r.stats || {}).invalidCodeRows || 0);
+        invalidNote.textContent = invalid ? ("مش كود صحيح: " + invalid + " صف في التقرير (اتشال من المطابقة)") : "";
+        invalidNote.className = invalid ? "cash-note cash-miss" : "cash-note";
+      }
+      if (ajelNote) {
+        const ajel = (r.ajelCodes || []).length;
+        ajelNote.innerHTML = ajel
+          ? ("آجل: " + ajel + " كود بإجمالي " + cashMoney((r.totals || {}).payer) +
+             " — الآجل ملوش مراجعة مستندات هنا، مكانه شاشة استلام التحويلات. " +
+             '<button type="button" class="btn-light" style="padding:3px 9px;font-size:11px;" onclick="cashOpenReceivingForBranch(\'' +
+             escapeHtml(cashReportBranchOf({ report: r }).code) + '\')">افتح شاشة الاستلام على الفرع ده</button>')
+          : "";
+        ajelNote.className = "cash-note";
+      }
+
+      const rows = cashIssueRows();
+      body.innerHTML = rows.length
+        ? rows.map(function (row) {
+          const noteCell = row.note === CASH_MISSING_NOTE
+            ? '<td class="cash-miss">' + escapeHtml(row.note) + "</td>"
+            : "<td>" + escapeHtml(row.note) + "</td>";
+          return "<tr>" +
+            "<td><b>" + escapeHtml(row.branch) + "</b></td>" +
+            '<td dir="ltr" style="text-align:center;">' + escapeHtml(row.code) + "</td>" +
+            "<td>" + escapeHtml(row.name) + "</td>" +
+            "<td>" + escapeHtml(row.payer) + "</td>" +
+            noteCell +
+            "</tr>";
+        }).join("")
+        : '<tr><td colspan="5" class="cash-empty">مفيش نواقص ولا مرفوض.</td></tr>';
+
+      const list = cashReviewList();
+      if (presentPill) presentPill.textContent = String(list.length);
+      presentBody.innerHTML = list.length
+        ? list.map(function (item, idx) {
+          const info = cashByCode(item.code) || {};
+          const dec = cashDecision(item.code);
+          const badge = !dec
+            ? '<span class="badge b-gray">لسه</span>'
+            : (dec.state === "ok"
+              ? '<span class="badge b-green">مستند صحيح نقدي</span>'
+              : '<span class="badge b-red">مرفوض</span>');
+          const files = item.files || [];
+          const first = files[0] ? files[0].name : "";
+          return "<tr>" +
+            '<td dir="ltr" style="text-align:center;">' + escapeHtml(cashDisplayCode(item.code)) + "</td>" +
+            "<td>" + escapeHtml(info.name || "") + "</td>" +
+            "<td>" + escapeHtml(info.payer || "") + "</td>" +
+            '<td class="cash-mini">' + escapeHtml(first) + (files.length > 1 ? " (+" + (files.length - 1) + ")" : "") + "</td>" +
+            "<td>" + badge + (dec && dec.state === "rejected" && dec.reason ? '<div class="cash-mini">' + escapeHtml(dec.reason) + "</div>" : "") + "</td>" +
+            '<td><button type="button" class="btn-light" style="padding:4px 9px;font-size:11px;" onclick="cashOpenReview(' + idx + ')">راجع</button></td>' +
+            "</tr>";
+        }).join("")
+        : '<tr><td colspan="6" class="cash-empty">مفيش أكواد ليها مستند لسه.</td></tr>';
+    }
+
+    /* ---------------- ٤) المراجعة ---------------- */
+
+    window.cashOpenReview = function (idx) {
+      cashState.reviewIdx = Number(idx) || 0;
+      renderCashScreen();
+      const card = document.getElementById("cashReviewCard");
+      if (card && card.scrollIntoView) card.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+
+    window.cashPrev = function () {
+      const list = cashReviewList();
+      if (!list.length) return;
+      cashState.reviewIdx = (cashState.reviewIdx - 1 + list.length) % list.length;
+      renderCashScreen();
+    };
+
+    window.cashNext = function () {
+      const list = cashReviewList();
+      if (!list.length) return;
+      cashState.reviewIdx = (cashState.reviewIdx + 1) % list.length;
+      renderCashScreen();
+    };
+
+    window.cashApprove = function () {
+      const item = cashReviewCurrent();
+      if (!item) return;
+      cashDecide(item.code, "ok", "");
+    };
+
+    window.cashReject = function () {
+      const item = cashReviewCurrent();
+      if (!item) return;
+      const input = document.getElementById("cashRejectReason");
+      cashDecide(item.code, "rejected", input ? input.value : "");
+    };
+
+    window.cashPickFile = function (name) {
+      const item = cashReviewCurrent();
+      if (!item) return;
+      const file = (item.files || []).find(function (f) { return f.name === name; });
+      if (file) cashLoadPreview(file, true);
+    };
+
+    function cashReleasePreview() {
+      if (cashState.objectUrl) {
+        try { URL.revokeObjectURL(cashState.objectUrl); } catch (e) { /* تجاهل */ }
+        cashState.objectUrl = "";
+      }
+    }
+
+    async function cashLoadPreview(fileEntry, force) {
+      const box = document.getElementById("cashPreviewBox");
+      if (!box || !fileEntry) return;
+      const key = String(fileEntry.name || "") + ":" + String(fileEntry.path || "");
+      if (!force && cashState.previewKey === key && cashState.objectUrl) return;
+      cashState.previewKey = key;
+      cashReleasePreview();
+      box.innerHTML = '<span class="cash-mini">بفتح الملف…</span>';
+      let file = null;
+      try {
+        file = await fileEntry.handle.getFile();
+      } catch (e) {
+        box.innerHTML = '<span class="cash-bad">تعذر فتح الملف: ' + escapeHtml((e && e.message) ? e.message : String(e)) + "</span>";
+        return;
+      }
+      if (!file) return;
+      const isPdf = window.AlfaCore ? window.AlfaCore.isPdfName(fileEntry.name) : /\.pdf$/i.test(fileEntry.name);
+      const url = URL.createObjectURL(file);
+      cashState.objectUrl = url;
+      const liveBox = document.getElementById("cashPreviewBox");
+      if (!liveBox) return;
+      if (isPdf) {
+        liveBox.innerHTML = '<iframe src="' + url + '" title="' + escapeHtml(fileEntry.name) + '"></iframe>';
+      } else {
+        liveBox.innerHTML = '<img alt="' + escapeHtml(fileEntry.name) + '" src="' + url + '">';
+      }
+    }
+
+    function cashRenderReview() {
+      const panel = document.getElementById("cashReviewPanel");
+      const pill = document.getElementById("cashReviewPill");
+      if (!panel) return;
+      const list = cashReviewList();
+      if (!list.length) {
+        if (pill) pill.textContent = "0 / 0";
+        panel.innerHTML = '<div class="cash-empty">مفيش أكواد ليها مستند لسه. اختَر التقرير والفولدر واعمل مطابقة.</div>';
+        return;
+      }
+      const item = cashReviewCurrent();
+      const idx = Math.max(0, cashState.reviewIdx);
+      const info = cashByCode(item.code) || {};
+      const row = cashRowOf(item.code) || {};
+      const dec = cashDecision(item.code);
+      const done = list.filter(function (x) { return Boolean(cashDecision(x.code)); }).length;
+      if (pill) pill.textContent = done + " / " + list.length;
+
+      const files = item.files || [];
+      const fileList = files.length > 1
+        ? '<ul class="cash-filelist">' + files.map(function (f) {
+          return '<li><button type="button" onclick="cashPickFile(\'' + escapeHtml(String(f.name).replace(/'/g, "\\'")) + '\')">' + escapeHtml(f.name) + "</button></li>";
+        }).join("") + "</ul>"
+        : (files[0] ? '<p class="cash-mini" style="margin-top:6px;">الملف: ' + escapeHtml(files[0].name) + "</p>" : "");
+
+      const reasons = (state.lookups && state.lookups.mistakes ? state.lookups.mistakes : []);
+      const datalist = '<datalist id="cashReasonsDatalist">' + reasons.map(function (r) {
+        return '<option value="' + escapeHtml(r) + '"></option>';
+      }).join("") + "</datalist>";
+
+      const meta = [];
+      meta.push("الاسم: " + (info.name || "—"));
+      meta.push("الشركة: " + (info.payer || "—"));
+      if (info.contract) meta.push("التعاقد: " + info.contract);
+      meta.push("نقدي: " + cashMoney(row.cash) + (Number(row.payer || 0) ? " · آجل: " + cashMoney(row.payer) : ""));
+      if (row.day) meta.push("تاريخ التسجيل: " + row.day);
+
+      panel.innerHTML =
+        '<div class="cash-review-grid">' +
+          '<div>' +
+            '<div class="cash-preview" id="cashPreviewBox"><span class="cash-mini">بفتح الملف…</span></div>' +
+            fileList +
+          "</div>" +
+          "<div>" +
+            '<div class="cash-code-big">' + escapeHtml(cashDisplayCode(item.code)) + "</div>" +
+            '<p class="cash-note" style="margin-top:6px;">' + meta.map(escapeHtml).join("<br>") + "</p>" +
+            (dec ? '<p class="cash-note">القرار الحالي: <b>' +
+              (dec.state === "ok" ? "مستند صحيح نقدي" : "مرفوض — " + escapeHtml(dec.reason || "")) + "</b></p>" : "") +
+            '<div class="cash-review-actions">' +
+              '<button type="button" class="btn-accent" onclick="cashApprove()">مستند صحيح نقدي</button>' +
+            "</div>" +
+            '<div class="field" style="margin-top:10px;">' +
+              '<label for="cashRejectReason">سبب الرفض (لو هترفض)</label>' +
+              '<input type="text" id="cashRejectReason" list="cashReasonsDatalist" placeholder="اكتب سبب الرفض اللي هيظهر في شيت الأخطاء" value="' + escapeHtml(cashState.reasonDraft || "") + '" />' +
+            "</div>" +
+            datalist +
+            '<div class="cash-review-actions">' +
+              '<button type="button" class="btn-danger" onclick="cashReject()">رفض الكود</button>' +
+            "</div>" +
+            '<div class="cash-review-actions">' +
+              '<button type="button" class="btn-light" onclick="cashPrev()">السابق</button>' +
+              '<button type="button" class="btn-light" onclick="cashNext()">التالي</button>' +
+              '<span class="cash-mini">' + (idx + 1) + " من " + list.length + "</span>" +
+            "</div>" +
+          "</div>" +
+        "</div>";
+
+      const reasonEl = document.getElementById("cashRejectReason");
+      if (reasonEl && !reasonEl.dataset.bound) {
+        reasonEl.dataset.bound = "1";
+        reasonEl.addEventListener("input", function () { cashState.reasonDraft = reasonEl.value; });
+      }
+      if (files[0]) cashLoadPreview(files[0], false);
+    }
+
+    /* ---------------- ٥) مطابقة سجل الاستلام ---------------- */
+
+    function cashRenderReceipt() {
+      const body = document.getElementById("cashReceiptBody");
+      const counters = document.getElementById("cashReceiptCounters");
+      if (!body) return;
+      const r = cashState.report;
+      if (!r) {
+        body.innerHTML = '<tr><td colspan="5" class="cash-empty">لسه مفيش تقرير.</td></tr>';
+        if (counters) counters.innerHTML = "";
+        return;
+      }
+      const index = cashReceiptIndex();
+      let registered = 0;
+      const rows = (r.codes || []).filter(function (c) { return !cashIsExcluded(c); }).map(function (code) {
+        const info = cashByCode(code) || {};
+        const t = index.get(cashDigits(code)) || null;
+        if (t) registered++;
+        const statusCell = t
+          ? '<span class="badge ' + ((STATUS_LABELS[t.status] || {}).cls || "b-gray") + '">' + escapeHtml(cashReceiptLabel(t)) + "</span>"
+          : '<span class="cash-bad">مش مسجل</span>';
+        return "<tr>" +
+          '<td dir="ltr" style="text-align:center;">' + escapeHtml(cashDisplayCode(code)) + "</td>" +
+          "<td>" + escapeHtml(info.name || "") + "</td>" +
+          "<td>" + statusCell + "</td>" +
+          "<td>" + escapeHtml(t ? (t.receivedByName || "-") : "-") + "</td>" +
+          '<td class="cash-mini">' + escapeHtml(t ? (t.createdAtText || "-") : "-") + "</td>" +
+          "</tr>";
+      });
+      const total = rows.length;
+      if (counters) {
+        counters.innerHTML = "<span>مسجل في البرنامج: " + registered + "</span>" +
+          '<span class="cash-bad">مش مسجل: ' + (total - registered) + "</span>";
+      }
+      body.innerHTML = rows.length ? rows.join("") : '<tr><td colspan="5" class="cash-empty">مفيش أكواد نقدي في التقرير.</td></tr>';
+    }
+
+    /* ---------------- ٦) معاينة ما سيُكتب ---------------- */
+
+    function cashPartsOf(code) {
+      const out = { branch: "", branchName: "", year: null, month: null, seq: "" };
+      const info = cashByCode(code);
+      if (info && info.formatted) {
+        const p = String(info.formatted).split("-");
+        if (p.length === 4) {
+          out.branch = p[0];
+          out.year = 2000 + Number(p[1]);
+          out.month = Number(p[2]);
+          out.seq = p[3];
+          out.branchName = info.branchName || "";
+          return out;
+        }
+      }
+      const d = cashDigits(code);
+      const hit = matchBranchPrefixFromDigits(d);
+      const len = hit ? hit.matchedLen : 3;
+      out.branch = d.slice(0, len);
+      out.branchName = hit ? hit.branch.name : "";
+      const period = d.slice(len, len + 4);
+      out.year = period.length === 4 ? 2000 + Number(period.slice(0, 2)) : null;
+      out.month = period.length === 4 ? Number(period.slice(2)) : null;
+      out.seq = d.slice(len + 4);
+      return out;
+    }
+
+    function cashOutcomeOf(code, missingSet) {
+      const d = cashDigits(code);
+      const dec = cashState.decisions[d];
+      if (dec) return dec.state === "ok" ? "correct_cash" : "error";
+      if (missingSet[d]) return "missing";
+      return "unreviewed";
+    }
+
+    function cashWritePlan() {
+      const plan = { transfers: [], errors: [], reviews: [], flags: [] };
+      const r = cashState.report;
+      if (!r) return plan;
+      const receipt = cashReceiptIndex();
+      const missingSet = cashMissingSet();
+      const toggle = document.getElementById("cashMissingAsErrors");
+      const includeMissing = toggle ? Boolean(toggle.checked) : true;
+      const me = getCurrentUser() || {};
+      const now = nowIso();
+
+      (r.codes || []).forEach(function (code) {
+        if (cashIsExcluded(code)) return;
+        const d = cashDigits(code);
+        const info = cashByCode(code) || {};
+        const row = cashRowOf(d) || {};
+        const parts = cashPartsOf(d);
+        const existing = receipt.get(d) || null;
+        const dec = cashDecision(d);
+        const outcome = cashOutcomeOf(d, missingSet);
+        const base = {
+          code: cashDisplayCode(d),
+          digits: d,
+          branch: parts.branch,
+          branchName: parts.branchName,
+          name: info.name || "",
+          payer: info.payer || "",
+          contract: info.contract || "",
+          cash: Number(row.cash || 0),
+          ajel: Number(row.payer || 0),
+          existing: existing
+        };
+
+        if (outcome === "correct_cash") {
+          if (!existing) {
+            plan.transfers.push(Object.assign({}, base, {
+              payload: {
+                barcode_full: d,
+                entry_method: "barcode",
+                branch_code: parts.branch || null,
+                branch_name: parts.branchName || null,
+                code_year: parts.year,
+                code_month: parts.month,
+                sequence_no: parts.seq || null,
+                status: "delivered_to_sorting",
+                received_by: me.id || null,
+                received_at: now,
+                is_archived: false
+              }
+            }));
+          } else if (existing.status !== "delivered_to_sorting") {
+            plan.flags.push({
+              code: base.code,
+              why: "المستند صحيح نقدي، لكن الكود مسجل في البرنامج بحالة «" + cashReceiptLabel(existing) + "» — محتاج قرارك قبل ما حالته تتغير."
+            });
+          }
+        }
+
+        if (outcome === "error") {
+          plan.errors.push(Object.assign({}, base, {
+            mistake: (dec && dec.reason) || "",
+            payload: {
+              transfer_id: existing ? existing.id : null,
+              is_manual_entry: !existing,
+              branch_code: parts.branch || null,
+              branch: parts.branch || "-",
+              acc_n: d,
+              patient_name: info.name || null,
+              contract: info.contract || info.payer || null,
+              mistake: (dec && dec.reason) || "",
+              notes: null,
+              code_year: parts.year,
+              code_month: parts.month,
+              is_resolved: false,
+              created_by: me.id || null,
+              created_at: now,
+              is_archived: false
+            }
+          }));
+          if (existing && existing.status === "delivered_to_sorting") {
+            plan.flags.push({
+              code: base.code,
+              why: "الكود مستلم صحيح في البرنامج، والمستند مرفوض — الخطأ هيتسجل عليه، وحالته مش هتتغير من غير قرارك."
+            });
+          }
+        }
+
+        if (outcome === "missing" && includeMissing) {
+          plan.errors.push(Object.assign({}, base, {
+            mistake: CASH_MISSING_NOTE,
+            payload: {
+              transfer_id: existing ? existing.id : null,
+              is_manual_entry: !existing,
+              branch_code: parts.branch || null,
+              branch: parts.branch || "-",
+              acc_n: d,
+              patient_name: info.name || null,
+              contract: info.contract || info.payer || null,
+              mistake: CASH_MISSING_NOTE,
+              notes: "الكود في تقرير النقدي ومفيش له مستند في فولدر الفرع",
+              code_year: parts.year,
+              code_month: parts.month,
+              is_resolved: false,
+              created_by: me.id || null,
+              created_at: now,
+              is_archived: false
+            }
+          }));
+        }
+
+        if (outcome !== "unreviewed") {
+          plan.reviews.push(Object.assign({}, base, {
+            outcome: outcome,
+            reason: outcome === "error" ? ((dec && dec.reason) || "") : (outcome === "missing" ? CASH_MISSING_NOTE : ""),
+            payload: {
+              batch_id: cashState.batchId || null,
+              report_file: cashState.fileName || null,
+              report_from: (r.dateFrom && r.dateFrom.iso) || null,
+              report_to: (r.dateTo && r.dateTo.iso) || null,
+              branch_code: parts.branch || null,
+              branch_name: parts.branchName || (r.branch || null),
+              acc_n: d,
+              barcode_full: cashDisplayCode(d),
+              patient_name: info.name || null,
+              payer_name: info.payer || null,
+              contract: info.contract || null,
+              outcome: outcome,
+              reason: outcome === "error" ? ((dec && dec.reason) || null) : (outcome === "missing" ? CASH_MISSING_NOTE : null),
+              transfer_id: existing ? existing.id : null,
+              reviewed_by: me.id || null,
+              reviewed_by_name: me.fullName || null,
+              reviewed_at: now
+            }
+          }));
+        }
+      });
+      /* أكواد الآجل اللي المراجع قرر يضيفها في الأخطاء من شاشة الاستلام */
+      Object.keys(cashState.ajelDecisions || {}).forEach(function (code) {
+        if (cashState.ajelDecisions[code] !== "error") return;
+        const info = cashAjelInfo(code);
+        if (!info) return;
+        const parts = { branch: cashDigits(code).slice(0, 3), branchName: "" };
+        const hit = matchBranchPrefixFromDigits(cashDigits(code));
+        if (hit) { parts.branch = String(hit.branch.code); parts.branchName = hit.branch.name; }
+        plan.errors.push({
+          code: info.display || code,
+          digits: code,
+          branch: parts.branch,
+          branchName: parts.branchName,
+          name: info.name,
+          payer: info.payer,
+          contract: info.contract,
+          cash: 0,
+          ajel: info.amount,
+          existing: null,
+          mistake: CASH_AJEL_MISTAKE,
+          payload: {
+            transfer_id: null,
+            is_manual_entry: true,
+            branch_code: parts.branch || null,
+            branch: parts.branch || "-",
+            acc_n: cashDigits(code),
+            patient_name: info.name || null,
+            contract: info.contract || info.payer || null,
+            mistake: CASH_AJEL_MISTAKE,
+            notes: "آجل بدون تحويل", 
+            code_year: null,
+            code_month: null,
+            is_resolved: false,
+            created_by: me.id || null,
+            created_at: now,
+            is_archived: false
+          }
+        });
+      });
+
+      return plan;
+    }
+
+    function cashRenderPlan() {
+      const box = document.getElementById("cashPlanBody");
+      const counters = document.getElementById("cashPlanCounters");
+      if (!box) return;
+      const plan = cashWritePlan();
+      cashState.plan = plan;
+      if (counters) {
+        counters.innerHTML = "<span>استلام: " + plan.transfers.length + "</span>" +
+          '<span class="cash-bad">أخطاء: ' + plan.errors.length + "</span>" +
+          "<span>سجل المراجعة: " + plan.reviews.length + "</span>" +
+          (plan.flags.length ? '<span class="cash-miss">محتاج قرارك: ' + plan.flags.length + "</span>" : "");
+      }
+      const r = cashState.report;
+      if (!r) { box.innerHTML = '<div class="cash-empty">لسه مفيش تقرير.</div>'; return; }
+
+      function table(title, head, rows, emptyText) {
+        let html = '<div class="card-title" style="margin-top:14px;"><span>' + escapeHtml(title) + "</span><span class=\"pill\">" + rows.length + "</span></div>";
+        html += '<div class="table-wrap"><table><thead><tr>' + head.map(function (h) {
+          return "<th>" + escapeHtml(h) + "</th>";
+        }).join("") + "</tr></thead><tbody>";
+        html += rows.length
+          ? rows.map(function (cells) {
+            return "<tr>" + cells.map(function (c, i) {
+              return i === 0 ? '<td dir="ltr" style="text-align:center;">' + escapeHtml(c) + "</td>" : "<td>" + escapeHtml(c) + "</td>";
+            }).join("") + "</tr>";
+          }).join("")
+          : '<tr><td colspan="' + head.length + '" class="cash-empty">' + escapeHtml(emptyText) + "</td></tr>";
+        html += "</tbody></table></div>";
+        return html;
+      }
+
+      let html = "";
+      html += table("استلام جديد في جدول transfers (status = delivered_to_sorting)",
+        ["الكود", "الفرع", "الاسم", "الشركة"],
+        plan.transfers.map(function (x) { return [x.code, x.branch, x.name, x.payer]; }),
+        "مفيش استلام جديد — كل كود صحيح مسجل بالفعل أو لسه ما اتقررش.");
+
+      html += table("سطور في شيت الأخطاء (transfer_errors)",
+        ["الكود", "الفرع", "الاسم", "نوع الخطأ"],
+        plan.errors.map(function (x) { return [x.code, x.branch, x.name, x.mistake]; }),
+        "مفيش أخطاء ولا نواقص داخلة الشيت.");
+
+      html += table("سجل مراجعة النقدي (cash_doc_reviews) — بعد تشغيل ملف SQL",
+        ["الكود", "الفرع", "الاسم", "النتيجة", "السبب"],
+        plan.reviews.map(function (x) {
+          const label = x.outcome === "correct_cash" ? "مستند صحيح نقدي" : (x.outcome === "error" ? "مرفوض" : "نقدي بدون مستند");
+          return [x.code, x.branch, x.name, label, x.reason || ""];
+        }),
+        "مفيش سطور مراجعة — ابدأ المراجعة الأول.");
+
+      if (plan.flags.length) {
+        html += '<div class="cash-warn-box"><b>محتاج قرارك قبل أي كتابة (' + plan.flags.length + "):</b><br>" +
+          plan.flags.map(function (f) { return escapeHtml(f.code + " — " + f.why); }).join("<br>") + "</div>";
+      }
+      html += '<p class="cash-note" style="margin-top:10px;">سجل المراجعة محتاج ملف الـ SQL يتشغل الأول. لحد ساعتها المعاينة دي بتقرا البيانات المحمّلة في الصفحة بس، ومفيش أي كتابة.</p>';
+      box.innerHTML = html;
+    }
+
+    /* ---------------- نسخ ---------------- */
+
+    async function cashCopyRich(html, plain, btn, okText) {
+      let ok = false;
+      if (navigator.clipboard && window.ClipboardItem) {
+        try {
+          await navigator.clipboard.write([new ClipboardItem({
+            "text/html": new Blob([html], { type: "text/html" }),
+            "text/plain": new Blob([plain], { type: "text/plain" })
+          })]);
+          ok = true;
+        } catch (e) { ok = false; }
+      }
+      if (!ok) {
+        try {
+          await navigator.clipboard.writeText(plain);
+          ok = true;
+        } catch (e) { ok = false; }
+      }
+      if (btn) {
+        const old = btn.textContent;
+        btn.textContent = ok ? (okText || "✅ تم النسخ") : "⚠️ فشل النسخ — انسخ من الشاشة";
+        setTimeout(function () { btn.textContent = old; }, 2200);
+      }
+      return ok;
+    }
+
+    function cashCopyTable() {
+      const rows = cashIssueRows();
+      if (!rows.length) { showToast("مفيش صفوف في الجدول"); return; }
+      let html = '<table dir="rtl" border="1" cellpadding="8" cellspacing="0" style="width:650px;border-collapse:collapse;text-align:center;font-family:Arial,sans-serif;font-size:14px;border:1px solid #000000;direction:rtl;background-color:#ffffff;">';
+      html += "<thead><tr>" + CASH_HEADERS.map(function (h) {
+        return '<th bgcolor="#002060" style="background-color:#002060;padding:10px 6px;border:1px solid #000000;text-align:center;white-space:nowrap;"><span style="color:#ffffff !important;"><font color="#ffffff"><b>' +
+          escapeHtml(h) + "</b></font></span></th>";
+      }).join("") + "</tr></thead><tbody>";
+      rows.forEach(function (row) {
+        html += "<tr>" + [row.branch, row.code, row.name, row.payer, row.note].map(function (c) {
+          return '<td style="border:1px solid #000000;padding:8px 6px;background-color:#ffffff;">' + escapeHtml(c || "") + "</td>";
+        }).join("") + "</tr>";
+      });
+      html += "</tbody></table>";
+      const plain = [CASH_HEADERS.join("\t")].concat(rows.map(function (row) {
+        return [row.branch, row.code, row.name, row.payer, row.note].join("\t");
+      })).join("\n");
+      cashCopyRich(html, plain, document.getElementById("cashCopyTableBtn"), "✅ اتنسخ للإيميل");
+    }
+
+    function cashCopyPlan() {
+      const plan = cashState.plan || cashWritePlan();
+      const r = cashState.report;
+      const lines = [];
+      lines.push("معاينة مراجعة النقدي" + (r ? " — " + (r.branch || "") : ""));
+      if (cashState.fileName) lines.push("التقرير: " + cashState.fileName);
+      if (r && r.dateFrom && r.dateTo) lines.push("الفترة: " + r.dateFrom.text + " → " + r.dateTo.text);
+      lines.push("");
+      lines.push("استلام جديد (transfers): " + plan.transfers.length);
+      plan.transfers.forEach(function (x) { lines.push("  " + x.code + " | " + x.branch + " | " + x.name); });
+      lines.push("أخطاء (transfer_errors): " + plan.errors.length);
+      plan.errors.forEach(function (x) { lines.push("  " + x.code + " | " + x.branch + " | " + x.name + " | " + x.mistake); });
+      lines.push("سجل المراجعة (cash_doc_reviews): " + plan.reviews.length);
+      plan.reviews.forEach(function (x) {
+        lines.push("  " + x.code + " | " + x.outcome + " | " + (x.reason || ""));
+      });
+      if (plan.flags.length) {
+        lines.push("");
+        lines.push("محتاج قرارك: " + plan.flags.length);
+        plan.flags.forEach(function (f) { lines.push("  " + f.code + " — " + f.why); });
+      }
+      cashCopyRich("<pre dir=\"rtl\">" + escapeHtml(lines.join("\n")) + "</pre>", lines.join("\n"),
+        document.getElementById("cashCopyPlanBtn"), "✅ اتنسخت");
+    }
+
+    /* ---------------- الرسم الكامل والربط ---------------- */
+
+    function renderCashScreen() {
+      const screen = document.getElementById("screen-cashreview");
+      if (!screen) return;
+      cashRenderReport();
+      cashRenderFolder();
+      cashRenderResults();
+      cashRenderReview();
+      cashRenderReceipt();
+      cashRenderPlan();
+      renderAjelPanel();
+    }
+
+    function bindCashReviewEvents() {
+      const fileInput = document.getElementById("cashReportFile");
+      const pickBtn = document.getElementById("cashPickReportBtn");
+      if (pickBtn && fileInput) {
+        pickBtn.addEventListener("click", function () { fileInput.click(); });
+        fileInput.addEventListener("change", function () {
+          const f = fileInput.files && fileInput.files[0];
+          cashOnReportFile(f);
+        });
+      }
+      const folderBtn = document.getElementById("cashPickFolderBtn");
+      if (folderBtn) folderBtn.addEventListener("click", cashPickFolder);
+      const branchSel = document.getElementById("cashBranchFolderSel");
+      if (branchSel) {
+        branchSel.addEventListener("change", function () { cashSelectBranchFolder(branchSel.value); });
+      }
+      const daySel = document.getElementById("cashDayFolderSel");
+      if (daySel) {
+        daySel.addEventListener("change", function () {
+          cashState.dayDirName = daySel.value || "";
+          cashState.match = null;
+          cashState.reviewIdx = -1;
+          renderCashScreen();
+        });
+      }
+      const runBtn = document.getElementById("cashRunMatchBtn");
+      if (runBtn) runBtn.addEventListener("click", cashRunMatch);
+      const excl = document.getElementById("cashExcluded");
+      if (excl) {
+        excl.addEventListener("input", function () {
+          cashState.excludedText = excl.value;
+          cashParseExcluded();
+          cashState.match = null;
+          cashState.reviewIdx = -1;
+          cashRenderResults();
+          cashRenderPlan();
+        });
+      }
+      const startBtn = document.getElementById("cashStartReviewBtn");
+      if (startBtn) {
+        startBtn.addEventListener("click", function () {
+          const list = cashReviewList();
+          if (!list.length) { showToast("مفيش أكواد ليها مستند بعد المطابقة"); return; }
+          const firstUndecided = list.findIndex(function (it) { return !cashDecision(it.code); });
+          cashState.reviewIdx = firstUndecided < 0 ? 0 : firstUndecided;
+          renderCashScreen();
+          const card = document.getElementById("cashReviewCard");
+          if (card && card.scrollIntoView) card.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+      }
+      const copyBtn = document.getElementById("cashCopyTableBtn");
+      if (copyBtn) copyBtn.addEventListener("click", cashCopyTable);
+      const planBtn = document.getElementById("cashRefreshPlanBtn");
+      if (planBtn) planBtn.addEventListener("click", cashRenderPlan);
+      const copyPlanBtn = document.getElementById("cashCopyPlanBtn");
+      if (copyPlanBtn) copyPlanBtn.addEventListener("click", cashCopyPlan);
+      const missingToggle = document.getElementById("cashMissingAsErrors");
+      if (missingToggle) missingToggle.addEventListener("change", cashRenderPlan);
+      const ajelSel = document.getElementById("ajelBranchSel");
+      if (ajelSel) ajelSel.addEventListener("change", function () { cashSetAjelBranch(ajelSel.value); });
+      const repSel = document.getElementById("cashReportSel");
+      if (repSel) {
+        repSel.addEventListener("change", function () {
+          const idx = Number(repSel.value);
+          const rep = (cashState.reports || [])[idx];
+          if (!rep) return;
+          cashState.activeReport = idx;
+          cashState.report = rep.report;
+          cashState.fileName = rep.fileName;
+          cashState.match = null;
+          cashState.reviewIdx = -1;
+          cashState.decisions = {};
+          const br = cashReportBranchOf(rep);
+          if (br.code) cashState.ajelBranch = br.code;
+          cashState.ajelWarning = null;
+          renderCashScreen();
+        });
+      }
+    }
+
+    /* ============================================================
+       v102 — الآجل: بيتراجع في شاشة استلام التحويلات، مش في شاشة النقدي.
+
+       التقرير المرفوع هو اللي بيحدد لكل فرع أكواد الآجل المتوقعة.
+       أول ما المراجع يختار الفرع اللي بيستلم منه، البرنامج بيقول له
+       كام تحويل آجل متوقع. ولو نقل لفرع تاني وفيه أكواد آجل من الفرع
+       الأول لسه ما اتستلمتش، بتطلع رسالة فيها الأكواد ببياناتها ومعاها
+       اختيارين: تضيفها في الأخطاء «آجل بدون تحويل»، أو تلغيها.
+       مفيش أي كتابة في قاعدة البيانات في النسخة دي.
+       ============================================================ */
+    const CASH_AJEL_MISTAKE = "آجل بدون تحويل";
+
+    function cashReports() {
+      return Array.isArray(cashState.reports) ? cashState.reports : [];
+    }
+
+    function cashReportBranchOf(rep) {
+      const r = rep && rep.report;
+      if (!r) return { code: "", name: "" };
+      const first = (r.rows && r.rows.length) ? r.rows[0] : null;
+      const code = (first && first.formatted) ? String(first.formatted).split("-")[0] : "";
+      return { code: code, name: r.branch || "" };
+    }
+
+    function cashReportForBranch(branchCode) {
+      const want = String(branchCode || "");
+      if (!want) return null;
+      const list = cashReports();
+      for (let i = list.length - 1; i >= 0; i--) {
+        if (cashReportBranchOf(list[i]).code === want) return list[i];
+      }
+      /* لو التقرير مفيهوش كود فرع واضح، نطابق بالاسم */
+      const branch = (BRANCHES || []).find(function (b) { return String(b.code) === want; });
+      if (branch && window.AlfaCore) {
+        const target = window.AlfaCore.normalizeArabic(branch.name);
+        for (let i = list.length - 1; i >= 0; i--) {
+          const nm = window.AlfaCore.normalizeArabic(cashReportBranchOf(list[i]).name);
+          if (nm && (nm === target || nm.indexOf(target) !== -1 || target.indexOf(nm) !== -1)) return list[i];
+        }
+      }
+      return null;
+    }
+
+    function cashAjelRowsOf(rep) {
+      const r = rep && rep.report;
+      if (!r) return [];
+      return (r.ajelCodes || []).map(function (code) {
+        const info = (r.byCode && r.byCode[code]) || {};
+        const row = (r.rows || []).find(function (x) { return x.accNo === code; }) || {};
+        return {
+          code: code,
+          display: info.formatted || code,
+          name: info.name || "",
+          payer: info.payer || "",
+          contract: info.contract || "",
+          amount: Number(row.payer || 0)
+        };
+      });
+    }
+
+    function cashAjelInfo(code) {
+      const list = cashReports();
+      for (let i = list.length - 1; i >= 0; i--) {
+        const rows = cashAjelRowsOf(list[i]);
+        for (let j = 0; j < rows.length; j++) if (rows[j].code === code) return rows[j];
+      }
+      return null;
+    }
+
+    function cashAjelDecision(code) {
+      return (cashState.ajelDecisions || {})[cashDigits(code)] || "";
+    }
+
+    function cashAjelPending(branchCode) {
+      const rep = cashReportForBranch(branchCode);
+      if (!rep) return [];
+      const index = cashReceiptIndex();
+      return cashAjelRowsOf(rep).filter(function (row) {
+        if (index.get(row.code)) return false;
+        return !cashAjelDecision(row.code);
+      });
+    }
+
+    function cashSetAjelBranch(code) {
+      const next = String(code || "");
+      const prev = String(cashState.ajelBranch || "");
+      if (prev && prev !== next) {
+        const pending = cashAjelPending(prev);
+        if (pending.length) {
+          cashState.ajelWarning = { branch: prev, rows: pending };
+        } else {
+          cashState.ajelWarning = null;
+        }
+      }
+      cashState.ajelBranch = next;
+      renderCashScreen();
+    }
+
+    window.cashAjelAddToErrors = function () {
+      const warn = cashState.ajelWarning;
+      if (!warn) return;
+      warn.rows.forEach(function (row) {
+        cashState.ajelDecisions[row.code] = "error";
+      });
+      cashState.ajelWarning = null;
+      renderCashScreen();
+      showToast("اتحدد " + warn.rows.length + " كود آجل للشيت — معاينة بس، مفيش كتابة");
+    };
+
+    window.cashAjelDismiss = function () {
+      const warn = cashState.ajelWarning;
+      if (!warn) return;
+      warn.rows.forEach(function (row) {
+        cashState.ajelDecisions[row.code] = "dismissed";
+      });
+      cashState.ajelWarning = null;
+      renderCashScreen();
+      showToast("اتلغى " + warn.rows.length + " كود آجل من المتابعة");
+    };
+
+    window.cashAjelUndo = function (code) {
+      const d = cashDigits(code);
+      if (cashState.ajelDecisions) delete cashState.ajelDecisions[d];
+      renderCashScreen();
+    };
+
+    window.cashOpenReceivingForBranch = function (code) {
+      cashState.ajelBranch = String(code || "");
+      cashState.ajelWarning = null;
+      activeScreen = "receiving";
+      renderAll();
+    };
+
+    function cashBranchNameOf(code) {
+      const b = (BRANCHES || []).find(function (x) { return String(x.code) === String(code); });
+      return b ? (formatBranch3(b.code) + " - " + b.name) : String(code || "");
+    }
+
+    function renderAjelPanel() {
+      const card = document.getElementById("cashAjelCard");
+      const sel = document.getElementById("ajelBranchSel");
+      const pill = document.getElementById("ajelPill");
+      const counts = document.getElementById("ajelCounts");
+      const body = document.getElementById("ajelBody");
+      if (!card || !sel || !body) return;
+
+      if (cashState.ajelBranch === undefined) cashState.ajelBranch = "";
+      if (!Array.isArray(cashState.reports)) cashState.reports = [];
+      if (!cashState.ajelDecisions) cashState.ajelDecisions = {};
+
+      const options = ['<option value="">— اختَر الفرع اللي بتستلم منه —</option>'];
+      (BRANCHES || []).forEach(function (b) {
+        const value = String(b.code);
+        options.push('<option value="' + escapeHtml(value) + '"' + (value === String(cashState.ajelBranch) ? " selected" : "") + ">" +
+          escapeHtml(formatBranch3(b.code) + " - " + b.name) + "</option>");
+      });
+      sel.innerHTML = options.join("");
+
+      const branchCode = String(cashState.ajelBranch || "");
+      const rep = branchCode ? cashReportForBranch(branchCode) : null;
+      const index = cashReceiptIndex();
+      const rows = rep ? cashAjelRowsOf(rep) : [];
+      const received = rows.filter(function (r) { return Boolean(index.get(r.code)); });
+      const decided = rows.filter(function (r) { return !index.get(r.code) && Boolean(cashAjelDecision(r.code)); });
+      const missing = rows.filter(function (r) { return !index.get(r.code) && !cashAjelDecision(r.code); });
+
+      if (pill) {
+        pill.textContent = !branchCode ? "اختَر فرع" : (rep ? ("تقرير: " + rep.fileName) : "مفيش تقرير للفرع");
+      }
+      if (counts) {
+        counts.innerHTML = !branchCode
+          ? ""
+          : (rep
+            ? '<span>آجل متوقع: ' + rows.length + "</span>" +
+              '<span class="cash-ok">مستلم: ' + received.length + "</span>" +
+              '<span class="cash-miss">ناقص: ' + missing.length + "</span>" +
+              (decided.length ? '<span class="cash-mini">محدد: ' + decided.length + "</span>" : "")
+            : "");
+      }
+
+      const blocks = [];
+
+      /* رسالة الانتقال لفرع تاني وفيه أكواد آجل لسه ما اتستلمتش */
+      const warn = cashState.ajelWarning;
+      if (warn) {
+        const warnRows = warn.rows.map(function (r) {
+          return '<tr><td dir="ltr" style="text-align:center;">' + escapeHtml(r.display) + "</td>" +
+            "<td>" + escapeHtml(r.name) + "</td>" +
+            "<td>" + escapeHtml(r.payer) + "</td>" +
+            '<td dir="ltr">' + cashMoney(r.amount) + "</td></tr>";
+        }).join("");
+        blocks.push(
+          '<div class="cash-warn-box" style="margin-top:10px;">' +
+            "<b>قبل ما تنقل لفرع تاني: فيه " + warn.rows.length + " كود آجل من " + escapeHtml(cashBranchNameOf(warn.branch)) + " لسه ما اتستلمش.</b>" +
+            '<div class="table-wrap" style="margin-top:8px;"><table><thead><tr>' +
+              "<th>الكود</th><th>الاسم</th><th>الشركة</th><th>المبلغ</th>" +
+            "</tr></thead><tbody>" + warnRows + "</tbody></table></div>" +
+            '<div class="cash-bar" style="margin-bottom:0;">' +
+              '<button type="button" class="btn-danger" onclick="cashAjelAddToErrors()">أضِفها في الأخطاء — آجل بدون تحويل</button>' +
+              '<button type="button" class="btn-light" onclick="cashAjelDismiss()">إلغاء</button>' +
+              '<span class="cash-mini">مفيش أي كتابة قبل ما تختار.</span>' +
+            "</div>" +
+          "</div>"
+        );
+      }
+
+      if (!branchCode) {
+        blocks.push('<p class="cash-note" style="margin-top:8px;">اختَر الفرع اللي بتستلم منه. لو رفعت تقرير الـ Work amount من شاشة مراجعة النقدي، البرنامج هيقولك كام تحويل آجل متوقع للفرع ده.</p>');
+      } else if (!rep) {
+        blocks.push('<p class="cash-note" style="margin-top:8px;">مفيش تقرير مرفوع للفرع ده في الصفحة دي. ارفع تقرير الفرع من شاشة «مراجعة النقدي» الأول، وبعدها الآجل المتوقع هيظهر هنا.</p>');
+      } else if (!rows.length) {
+        blocks.push('<p class="cash-note" style="margin-top:8px;">تقرير الفرع ده مفيهوش أي سطر آجل — كله نقدي.</p>');
+      } else {
+        const tableRows = rows.map(function (r) {
+          const t = index.get(r.code);
+          const dec = cashAjelDecision(r.code);
+          let state;
+          if (t) state = '<span class="badge b-green">مستلم</span>';
+          else if (dec === "error") state = '<span class="badge b-red">هيتضاف للأخطاء</span>';
+          else if (dec === "dismissed") state = '<span class="badge b-gray">متلغى</span>';
+          else state = '<span class="cash-miss">ناقص</span>';
+          const undo = (!t && dec)
+            ? ' <button type="button" class="btn-light" style="padding:2px 7px;font-size:10px;" onclick="cashAjelUndo(\'' + escapeHtml(r.code) + '\')">تراجع</button>'
+            : "";
+          return "<tr><td dir=\"ltr\" style=\"text-align:center;\">" + escapeHtml(r.display) + "</td>" +
+            "<td>" + escapeHtml(r.name) + "</td>" +
+            "<td>" + escapeHtml(r.payer) + "</td>" +
+            '<td dir="ltr">' + cashMoney(r.amount) + "</td>" +
+            "<td>" + state + undo + "</td></tr>";
+        }).join("");
+        blocks.push('<div class="table-wrap" style="margin-top:8px;"><table><thead><tr>' +
+          "<th>الكود</th><th>الاسم</th><th>الشركة</th><th>المبلغ الآجل</th><th>الحالة</th>" +
+          "</tr></thead><tbody>" + tableRows + "</tbody></table></div>");
+        blocks.push('<p class="cash-note" style="margin-top:8px;">الآجل مش بيتعرض عليه مستند في شاشة النقدي. لما تنقل لفرع تاني، الأكواد الناقصة بتظهرلك برسالة ومعاها اختيارين: تضيفها في الأخطاء «آجل بدون تحويل» أو تلغيها.</p>');
+      }
+
+      body.innerHTML = blocks.join("");
+    }
+
     function renderAll() {
       applyUiTheme();
       renderHeaderAndNav();
       populateSelects();
+      renderCashScreen();
       renderExceptionsTable();
       renderTransfersTable();
       renderErrorsTable();
