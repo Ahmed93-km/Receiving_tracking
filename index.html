@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v107-receiving-stack" />
+    <meta name="alfa-ui-build" content="v109-inline-review" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -1283,6 +1283,125 @@
       box-sizing: border-box;
     }
     #screen-receiving .receipt-info-empty[hidden] { display: none; }
+
+    /* ================= v108 — اختيار الفرع بالبحث في شاشة الاستلام ================= */
+    #screen-receiving .ajel-combo {
+      position: relative;
+      z-index: 30;
+    }
+    #screen-receiving .ajel-combo-input {
+      width: 250px;
+      max-width: 62vw;
+      padding: 7px 10px;
+      font-size: 13px;
+    }
+    #screen-receiving .ajel-combo-list {
+      position: absolute;
+      top: calc(100% + 4px);
+      right: 0;
+      left: 0;
+      min-width: 100%;
+      max-height: 260px;
+      overflow-y: auto;
+      margin: 0;
+      padding: 4px;
+      list-style: none;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+      z-index: 60;
+    }
+    #screen-receiving .ajel-combo-list[hidden] { display: none; }
+    #screen-receiving .ajel-combo-list li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    #screen-receiving .ajel-combo-list li .ajel-opt-code {
+      font-variant-numeric: tabular-nums;
+      font-weight: 800;
+      color: var(--primary);
+      white-space: nowrap;
+    }
+    #screen-receiving .ajel-combo-list li.is-active {
+      background: var(--bg);
+      box-shadow: inset 0 0 0 1px var(--border);
+    }
+    #screen-receiving .ajel-combo-list li[aria-selected="true"] {
+      font-weight: 800;
+    }
+    #screen-receiving .ajel-combo-msg {
+      position: absolute;
+      top: calc(100% + 4px);
+      right: 0;
+      margin: 0;
+      padding: 8px 10px;
+      font-size: 11px;
+      color: var(--muted);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.1);
+      white-space: nowrap;
+      z-index: 60;
+    }
+    #screen-receiving .ajel-combo-msg[hidden] { display: none; }
+    #screen-receiving .ajel-combo-native {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      border: 0;
+      opacity: 0;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      pointer-events: none;
+    }
+
+    /* ================= v109 — كروت مخفية + قرار من جدول النتيجة ================= */
+    #screen-cashreview .cash-legacy-card {
+      display: none !important;
+    }
+    #screen-cashreview .cash-row-act {
+      white-space: nowrap;
+      text-align: center;
+    }
+    #screen-cashreview .cash-mini-btn {
+      padding: 4px 10px;
+      font-size: 11px;
+      margin-inline-start: 4px;
+    }
+    #screen-cashreview .cash-reject-row > td {
+      background: #fef2f2;
+      padding: 8px 10px;
+    }
+    body.dark-mode #screen-cashreview .cash-reject-row > td {
+      background: #2a1414;
+    }
+    #screen-cashreview .cash-reject-inline {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    #screen-cashreview .cash-reject-inline input {
+      flex: 1 1 240px;
+      min-width: 180px;
+      padding: 7px 10px;
+      font-size: 12px;
+    }
+    #screen-cashreview .cash-reject-lbl {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+    }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
@@ -1383,11 +1502,20 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     <main class="content">
       <!-- 1. شاشة الاستلام وتفكيك الكود -->
       <section id="screen-receiving" class="screen">
-        <!-- v102b — شريط الآجل المتوقع من تقرير الـ Work amount (سطر واحد، من غير أي قايمة) -->
+        <!-- v108 — شريط الآجل: اختيار الفرع بقى بحث بالكود أو بالاسم، والاختيار من القايمة بس -->
         <div class="card" id="cashAjelCard">
           <div class="ajel-strip">
-            <label class="ajel-lbl" for="ajelBranchSel">الفرع اللي بتستلم منه</label>
-            <select id="ajelBranchSel"></select>
+            <label class="ajel-lbl" for="ajelBranchSearch">الفرع اللي بتستلم منه</label>
+            <div class="ajel-combo" id="ajelBranchCombo">
+              <input type="text" id="ajelBranchSearch" class="ajel-combo-input" role="combobox"
+                     aria-expanded="false" aria-controls="ajelBranchList" aria-autocomplete="list"
+                     aria-describedby="ajelBranchMsg" autocomplete="off" spellcheck="false"
+                     placeholder="اكتب كود الفرع أو اسمه..." />
+              <ul class="ajel-combo-list" id="ajelBranchList" role="listbox" aria-label="الفروع" hidden></ul>
+              <p class="ajel-combo-msg" id="ajelBranchMsg" role="status" aria-live="polite" hidden></p>
+            </div>
+            <!-- القايمة الأصلية بتفضل في الصفحة ومخفية: كل الكود القديم بيقرا قيمتها زي ما هو -->
+            <select id="ajelBranchSel" class="ajel-combo-native" tabindex="-1" aria-hidden="true"></select>
             <span class="ajel-counts" id="ajelCounts"></span>
             <button type="button" class="btn-warning ajel-missing-btn" id="ajelMissingBtn" onclick="cashAjelOpenModal(false)" hidden></button>
             <span class="ajel-hint" id="ajelHint"></span>
@@ -1620,7 +1748,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           <div id="cashAjelNote" class="cash-note"></div>
 
           <div class="cash-bar">
-            <button type="button" class="btn-accent" id="cashStartReviewBtn">ابدأ المراجعة</button>
+            <!-- v109 — «ابدأ المراجعة» اتشال: القرار بقى من عمود «إجراء» في جدول الأكواد اللي ليها مستند -->
             <button type="button" class="btn-primary" id="cashPushBtn">أضف إلى أخطاء الفروع</button>
             <span class="cash-note">اللي عليه علامة ✓ بس هو اللي بيروح شيت أخطاء الفروع: الناقص بوصف «نقدي بدون مستند»، والمرفوض بالسبب اللي كتبته.</span>
           </div>
@@ -1654,7 +1782,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
                   <th>الشركة</th>
                   <th>الملف</th>
                   <th>قرارك</th>
-                  <th>إجراء</th>
+                  <th style="width: 150px;">إجراء</th>
                 </tr>
               </thead>
               <tbody id="cashPresentBody"></tbody>
@@ -1662,7 +1790,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           </div>
         </div>
 
-        <div class="card" id="cashReviewCard">
+        <!-- v109 — الكارت ده مخفي عن الشاشة بطلب أحمد. الكود زي ما هو، وممكن يرجعلنا بأمر واحد -->
+        <div class="card cash-legacy-card" id="cashReviewCard" hidden>
           <div class="card-title">
             <span>٤. المراجعة</span>
             <span class="pill" id="cashReviewPill">0 / 0</span>
@@ -1670,7 +1799,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           <div id="cashReviewPanel"></div>
         </div>
 
-        <div class="card" id="cashReceiptCard">
+        <!-- v109 — الكارت ده مخفي عن الشاشة بطلب أحمد. الكود زي ما هو، وممكن يرجعلنا بأمر واحد -->
+        <div class="card cash-legacy-card" id="cashReceiptCard" hidden>
           <div class="card-title">
             <span>٥. مطابقة أكواد التقرير مع سجل الاستلام في البرنامج</span>
             <span class="cash-counts" id="cashReceiptCounters"></span>
@@ -1695,7 +1825,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           </div>
         </div>
 
-        <div class="card" id="cashPlanCard">
+        <!-- v109 — الكارت ده مخفي عن الشاشة بطلب أحمد. الكود زي ما هو، وممكن يرجعلنا بأمر واحد -->
+        <div class="card cash-legacy-card" id="cashPlanCard" hidden>
           <div class="card-title">
             <span>٦. معاينة ما سيُكتب</span>
             <span class="cash-counts" id="cashPlanCounters"></span>
@@ -7993,9 +8124,17 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return { hasAnyName: hasAnyName, headers: hasAnyName ? headers : headers.filter((_, i) => i !== 2) };
     }
 
-    function errorSheetCells(e, hasAnyName, emptyNotes) {
+    /* v108 — خلية الفرع في «نسخ الجدول»: كود بس (197) من غير اسم الفرع. */
+    function errorBranchCellCode(e) {
+      const code = Number((e && e.branchCode) || 0);
+      if (code) return formatBranch3(code);
+      const m = String((e && e.branch) || "").match(/(\d{3})/);
+      return m ? m[1] : String((e && e.branch) || "");
+    }
+
+    function errorSheetCells(e, hasAnyName, emptyNotes, branchCodeOnly) {
       const cells = [
-        (e && e.branch) || "",
+        branchCodeOnly ? errorBranchCellCode(e) : ((e && e.branch) || ""),
         (e && e.accN) || "",
         (e && e.patientName) || "",
         (e && e.contract) || "",
@@ -8133,7 +8272,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
          فشيل علامة سطر مش بيغيّر شكل الأعمدة، بيشيل السطر بس. */
       const shape = errorSheetShape(rows);
       const headers = shape.headers;
-      const dataRows = picked.map((e) => errorSheetCells(e, shape.hasAnyName, "-"));
+      const dataRows = picked.map((e) => errorSheetCells(e, shape.hasAnyName, "-", true));
 
       const plainLines = [
         headers.join("\t"),
@@ -12884,10 +13023,16 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             "<td>" + escapeHtml(info.payer || "") + "</td>" +
             '<td class="cash-mini">' + escapeHtml(first) + (files.length > 1 ? " (+" + (files.length - 1) + ")" : "") + "</td>" +
             "<td>" + badge + (dec && dec.state === "rejected" && dec.reason ? '<div class="cash-mini">' + escapeHtml(dec.reason) + "</div>" : "") + "</td>" +
-            '<td><button type="button" class="btn-light" style="padding:4px 9px;font-size:11px;" onclick="cashOpenReview(' + idx + ')">راجع</button></td>' +
-            "</tr>";
+            /* v109 — القرار بقى من هنا: قبول أو رفض بسبب، من غير ما نروح لكارت المراجعة */
+            '<td class="cash-row-act">' +
+              '<button type="button" class="btn-accent cash-mini-btn" onclick="cashRowApprove(\'' + escapeHtml(String(item.code).replace(/'/g, "\\'")) + '\')">قبول</button>' +
+              '<button type="button" class="btn-danger cash-mini-btn" onclick="cashRowRejectOpen(\'' + escapeHtml(String(item.code).replace(/'/g, "\\'")) + '\')">رفض</button>' +
+            "</td>" +
+            "</tr>" + cashRowRejectRow(item);
         }).join("")
         : '<tr><td colspan="6" class="cash-empty">مفيش أكواد ليها مستند لسه.</td></tr>';
+
+      cashBindRowRejectInput();
     }
 
     /* ---------------- ٤) المراجعة ---------------- */
@@ -13040,7 +13185,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         reasonEl.dataset.bound = "1";
         reasonEl.addEventListener("input", function () { cashState.reasonDraft = reasonEl.value; });
       }
-      if (files[0]) cashLoadPreview(files[0], false);
+      /* v109 — الكارت ده مخفي، فمفيش لزوم نفتح معاينة جواه مع كل رسم */
+      const reviewCardEl = document.getElementById("cashReviewCard");
+      if (files[0] && reviewCardEl && !reviewCardEl.hidden) cashLoadPreview(files[0], false);
     }
 
     /* ---------------- ٥) مطابقة سجل الاستلام ---------------- */
@@ -13683,6 +13830,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
       const ajelSel = document.getElementById("ajelBranchSel");
       if (ajelSel) ajelSel.addEventListener("change", function () { cashSetAjelBranch(ajelSel.value); });
+      bindBranchCombo();
       const repSel = document.getElementById("cashReportSel");
       if (repSel) {
         repSel.addEventListener("change", function () {
@@ -14101,6 +14249,281 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         (rows.length ? rows.join("") : '<div class="code-info-miss">الكود موجود في التقرير من غير بيانات.</div>') +
         '<div class="code-report-note">للعرض بس — المبلغ مش بيتسجل</div>';
       if (empty) empty.hidden = true;
+    }
+
+    /* ============================================================
+       v108 — «الفرع اللي بتستلم منه» بقى بحث:
+       تكتب كود الفرع أو جزء من اسمه، القايمة بتضيق وانت بتكتب،
+       والاختيار من القايمة بس. النص الحر مش بيتقبل: لو مش اختار
+       من القايمة بيرجع لآخر فرع متأكد. الأسهم بتنقّل، Enter بيختار،
+       Esc بيقفل وبيرجع، والكتابة بعد الاختيار بتفلتر من جديد.
+       القايمة الأصلية (ajelBranchSel) بتفضل مخفية وكل الكود القديم
+       بيقرا قيمتها زي ما هو.
+       ============================================================ */
+    var cashBranchCombo = { open: false, items: [], active: -1 };
+
+    function cashBranchComboEls() {
+      return {
+        input: document.getElementById("ajelBranchSearch"),
+        list: document.getElementById("ajelBranchList"),
+        msg: document.getElementById("ajelBranchMsg"),
+        combo: document.getElementById("ajelBranchCombo"),
+        native: document.getElementById("ajelBranchSel")
+      };
+    }
+
+    function cashBranchAll() {
+      return Array.isArray(BRANCHES) ? BRANCHES.slice() : [];
+    }
+
+    function cashBranchLabelOf(b) {
+      return b ? (formatBranch3(b.code) + " - " + b.name) : "";
+    }
+
+    function cashBranchNorm(s) {
+      return String(s == null ? "" : s).replace(/\s+/g, " ").trim().toLowerCase();
+    }
+
+    function cashBranchFind(code) {
+      var c = String(code == null ? "" : code);
+      var list = cashBranchAll();
+      for (var i = 0; i < list.length; i++) {
+        if (String(list[i].code) === c) return list[i];
+      }
+      return null;
+    }
+
+    function cashBranchFiltered(query) {
+      var t = cashBranchNorm(query);
+      var digits = t.replace(/[^\d]/g, "");
+      var list = cashBranchAll();
+      if (!t) return list;
+      return list.filter(function (b) {
+        var code = String(formatBranch3(b.code));
+        if (cashBranchNorm(b.name).indexOf(t) !== -1) return true;
+        if (digits && code.indexOf(digits) !== -1) return true;
+        return false;
+      });
+    }
+
+    function cashBranchExact(text) {
+      var t = cashBranchNorm(text);
+      if (!t) return null;
+      var onlyDigits = t.replace(/\s/g, "");
+      var list = cashBranchAll();
+      for (var i = 0; i < list.length; i++) {
+        if (cashBranchNorm(cashBranchLabelOf(list[i])) === t) return list[i];
+        if (String(formatBranch3(list[i].code)) === onlyDigits) return list[i];
+      }
+      return null;
+    }
+
+    /* النص بيرجع لآخر فرع متأكد — النص الحر مش بيتسجل */
+    function cashBranchSyncInput() {
+      var els = cashBranchComboEls();
+      if (!els.input) return;
+      var b = cashBranchFind(cashState.ajelBranch);
+      els.input.value = cashBranchLabelOf(b);
+      els.input.setAttribute("aria-invalid", "false");
+    }
+
+    function cashBranchHighlight() {
+      var els = cashBranchComboEls();
+      if (!els.list) return;
+      var nodes = els.list.querySelectorAll("li[data-code]");
+      Array.prototype.forEach.call(nodes, function (li, i) {
+        if (i === cashBranchCombo.active) {
+          li.classList.add("is-active");
+          try { li.scrollIntoView({ block: "nearest" }); } catch (e) {}
+        } else {
+          li.classList.remove("is-active");
+        }
+      });
+    }
+
+    function cashBranchOpenList() {
+      var els = cashBranchComboEls();
+      if (!els.input || !els.list) return;
+      var items = cashBranchFiltered(els.input.value);
+      cashBranchCombo.items = items;
+      cashBranchCombo.open = true;
+      cashBranchCombo.active = items.length ? 0 : -1;
+      els.list.innerHTML = items.map(function (b, i) {
+        var code = String(formatBranch3(b.code));
+        var selected = code === String(cashState.ajelBranch || "");
+        return '<li role="option" id="ajelBranchOpt-' + i + '" data-code="' + escapeHtml(code) + '" data-idx="' + i + '"' +
+          ' aria-selected="' + (selected ? "true" : "false") + '">' +
+          "<span>" + escapeHtml(b.name) + "</span>" +
+          '<span class="ajel-opt-code" dir="ltr">' + escapeHtml(code) + "</span></li>";
+      }).join("");
+      els.list.hidden = items.length === 0;
+      els.input.setAttribute("aria-expanded", items.length ? "true" : "false");
+      if (els.msg) {
+        els.msg.hidden = items.length > 0;
+        els.msg.textContent = items.length ? "" : "مفيش فرع بالكود أو الاسم ده — جرّب جزء تاني.";
+      }
+      cashBranchHighlight();
+    }
+
+    function cashBranchCloseList() {
+      var els = cashBranchComboEls();
+      cashBranchCombo.open = false;
+      cashBranchCombo.items = [];
+      cashBranchCombo.active = -1;
+      if (els.list) els.list.hidden = true;
+      if (els.msg) { els.msg.hidden = true; els.msg.textContent = ""; }
+      if (els.input) els.input.setAttribute("aria-expanded", "false");
+    }
+
+    /* الاختيار: بيتحفظ في القايمة الأصلية وبيمشي على نفس مسار تغيير الفرع القديم */
+    function cashBranchPick(code) {
+      var b = cashBranchFind(code);
+      if (!b) return;
+      cashBranchCloseList();
+      var els = cashBranchComboEls();
+      if (els.input) {
+        els.input.value = cashBranchLabelOf(b);
+        els.input.setAttribute("aria-invalid", "false");
+      }
+      cashSetAjelBranch(String(b.code));
+    }
+
+    function cashBranchCancel() {
+      cashBranchCloseList();
+      cashBranchSyncInput();
+    }
+
+    function bindBranchCombo() {
+      var els = cashBranchComboEls();
+      if (!els.input || !els.list) return;
+      if (els.input.dataset.branchComboBound === "1") return;
+      els.input.dataset.branchComboBound = "1";
+
+      els.input.addEventListener("input", function () {
+        cashBranchOpenList();
+      });
+
+      els.input.addEventListener("keydown", function (e) {
+        var key = e.key;
+        if (key === "ArrowDown" || key === "ArrowUp") {
+          e.preventDefault();
+          if (!cashBranchCombo.open) { cashBranchOpenList(); return; }
+          var n = cashBranchCombo.items.length;
+          if (!n) return;
+          var step = key === "ArrowDown" ? 1 : -1;
+          cashBranchCombo.active = (cashBranchCombo.active + step + n) % n;
+          cashBranchHighlight();
+          return;
+        }
+        if (key === "Enter") {
+          if (cashBranchCombo.open && cashBranchCombo.active >= 0 && cashBranchCombo.items[cashBranchCombo.active]) {
+            e.preventDefault();
+            cashBranchPick(cashBranchCombo.items[cashBranchCombo.active].code);
+            return;
+          }
+          var exact = cashBranchExact(els.input.value);
+          if (exact) { e.preventDefault(); cashBranchPick(exact.code); }
+          return;
+        }
+        if (key === "Escape") {
+          if (cashBranchCombo.open || cashBranchCombo.items.length) { e.preventDefault(); }
+          cashBranchCancel();
+          return;
+        }
+        if (key === "Tab") {
+          cashBranchCancel();
+          return;
+        }
+      });
+
+      els.input.addEventListener("blur", function () {
+        cashBranchCancel();
+      });
+
+      /* mousedown بيتنفذ قبل البلور، فالفوكس بيفضل في الخانة والاختيار بيلحق */
+      els.list.addEventListener("mousedown", function (e) { e.preventDefault(); });
+      els.list.addEventListener("click", function (e) {
+        var li = e.target && e.target.closest ? e.target.closest("li[data-code]") : null;
+        if (li) cashBranchPick(li.getAttribute("data-code"));
+      });
+
+      document.addEventListener("mousedown", function (e) {
+        var combo = document.getElementById("ajelBranchCombo");
+        if (combo && e.target && !combo.contains(e.target)) cashBranchCloseList();
+      });
+
+      cashBranchSyncInput();
+    }
+
+    /* بعد كل رسم للشريط: لو الفرع اتغير من مكان تاني، الخانة تتبعه */
+    var cashRenderAjelPanelBase = renderAjelPanel;
+    renderAjelPanel = function () {
+      cashRenderAjelPanelBase();
+      var els = cashBranchComboEls();
+      if (els.input && document.activeElement !== els.input) cashBranchSyncInput();
+    };
+
+    /* ============================================================
+       v109 — قرار المراجعة من جدول «الأكواد اللي ليها مستند»:
+       قبول أو رفض بسبب من نفس السطر، من غير كارت المراجعة.
+       نفس المسار القديم بالحرف: cashDecide هي اللي بتسجّل القرار،
+       والرفض بيروح شيت أخطاء الفروع بالسبب زي ما كان.
+       ============================================================ */
+    function cashRowRejectRow(item) {
+      if (!item) return "";
+      const code = cashDigits(item.code);
+      if (!cashState.rowRejectCode || String(cashState.rowRejectCode) !== String(code)) return "";
+      const jsCode = escapeHtml(String(item.code).replace(/'/g, "\\'"));
+      return '<tr class="cash-reject-row"><td colspan="6">' +
+        '<div class="cash-reject-inline">' +
+          '<span class="cash-reject-lbl">سبب رفض ' + escapeHtml(cashDisplayCode(item.code)) + ' — هيظهر في شيت أخطاء الفروع</span>' +
+          '<input type="text" id="cashRowRejectReason" list="cashReasonsDatalist" autocomplete="off" placeholder="اكتب سبب الرفض..." value="' + escapeHtml(cashState.rowRejectDraft || "") + '" />' +
+          '<button type="button" class="btn-danger cash-mini-btn" onclick="cashRowRejectConfirm(\'' + jsCode + '\')">تأكيد الرفض</button>' +
+          '<button type="button" class="btn-light cash-mini-btn" onclick="cashRowRejectCancel()">إلغاء</button>' +
+        '</div></td></tr>';
+    }
+
+    window.cashRowApprove = function (code) {
+      cashState.rowRejectCode = "";
+      cashState.rowRejectDraft = "";
+      cashDecide(code, "ok", "");
+    };
+
+    window.cashRowRejectOpen = function (code) {
+      cashState.rowRejectCode = cashDigits(code);
+      cashState.rowRejectDraft = "";
+      cashState.rowRejectFocus = true;
+      renderCashScreen();
+    };
+
+    window.cashRowRejectCancel = function () {
+      cashState.rowRejectCode = "";
+      cashState.rowRejectDraft = "";
+      renderCashScreen();
+    };
+
+    window.cashRowRejectConfirm = function (code) {
+      const el = document.getElementById("cashRowRejectReason");
+      const reason = el ? el.value : "";
+      if (!String(reason || "").trim()) {
+        showToast("اكتب سبب الرفض الأول");
+        if (el) el.focus();
+        return;
+      }
+      cashState.rowRejectCode = "";
+      cashState.rowRejectDraft = "";
+      cashDecide(code, "rejected", reason);
+    };
+
+    function cashBindRowRejectInput() {
+      const el = document.getElementById("cashRowRejectReason");
+      if (!el || el.dataset.bound === "1") return;
+      el.dataset.bound = "1";
+      el.addEventListener("input", function () { cashState.rowRejectDraft = el.value; });
+      if (cashState.rowRejectFocus) {
+        cashState.rowRejectFocus = false;
+        el.focus();
+      }
     }
 
     function renderAll() {
