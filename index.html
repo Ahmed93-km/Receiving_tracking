@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v138-company-only" />
+    <meta name="alfa-ui-build" content="v140-combined-line" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -2202,9 +2202,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           </div>
           <div id="cashFolderInfo" class="cash-note"></div>
           <div class="field" style="margin-top: 10px;">
-            <label for="cashExcluded">أكواد شركات مستثناة (اختياري) — كود شركة في كل سطر</label>
-            <!-- v138 — الخانة لكود الشركة بس، وأكواد المرضى بترفض -->
-            <textarea id="cashExcluded" rows="2" placeholder="كود الشركة بس — زي 72 — وكل الشركات اللي في التقرير مكتوبة تحت الخانة"></textarea>
+            <label for="cashExcluded">شركات مستثناة (اختياري) — كود الشركة أو اسمها في كل سطر</label>
+            <!-- v140 — السطر بيقبل كود الشركة واسمها مع بعض زي ما بيتلزق من الشيت -->
+            <textarea id="cashExcluded" rows="2" placeholder="كود الشركة أو اسمها أو الاتنين مع بعض — زي 500119 قائمه اسعار المحافظات — وكل شركات التقرير مكتوبة تحت الخانة"></textarea>
             <div class="cash-excluded-actions">
               <button type="button" class="btn-primary cash-mini-btn" id="cashExcludedSave">حفظ المستثنى</button>
               <span class="cash-mini" id="cashExcludedNote"></span>
@@ -5406,7 +5406,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       rememberRealId(prepared.localId, saved);
       return saved;
     }
-    
+
     async function dbInsertMany(table, rows) {
       if (!rows || !rows.length) return [];
       const prepared = rows.map(function (r) { return prepareRowForInsert(table, r); });
@@ -10437,6 +10437,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         showToast("يرجى السماح بالنوافذ المنبثقة (Pop-ups) لتصدير PDF");
         return;
       }
+
       printWindow.document.open();
       printWindow.document.write(`
         <!DOCTYPE html>
@@ -13170,21 +13171,75 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return br;
     }
 
-    /* v138 — الاستثناء بكود الشركة/الفرع بس (زي 72 = كل أكواد 72).
-       كود المريض الكامل مش بيتقبل في الخانة خلاص، فمفيش مطابقة بالكود. */
+    /* v139 — الاستثناء على «الشركة» (payer) اللي في عمود «الشركة»:
+       ليها كود زي 500111 واسم زي «قائمه 2025»، والخانة بتقبل الاتنين.
+       فرع الكود (72 / 197) مبقاش له علاقة بالاستثناء. */
+    function cashNormPayerName(value) {
+      let s = String(value == null ? "" : value);
+      if (window.AlfaCore && typeof window.AlfaCore.toAsciiDigits === "function") {
+        s = window.AlfaCore.toAsciiDigits(s);
+      }
+      s = s.replace(/[\u0640]/g, "").replace(/[\u064B-\u0652\u0670]/g, "");
+      s = s.replace(/[\u0623\u0625\u0622]/g, "\u0627").replace(/\u0649/g, "\u064A").replace(/\u0629/g, "\u0647");
+      s = s.replace(/\s+/g, " ").trim().toLowerCase();
+      return s;
+    }
+
+    /* شركة الكود: الكود والاسم من صف التقرير نفسه */
+    function cashPayerOf(code) {
+      const info = cashByCode(code) || {};
+      const id = cashDigits(info.payerId || "").replace(/^0+/, "");
+      const name = String(info.payer || "").trim();
+      return { id: id, name: name };
+    }
+
+    /* نتيجة الاستثناء لكل كود بتتحسب مرة واحدة لكل (تقرير + خانة) */
+    let cashExcludedMemo = { ref: null, sig: "", map: null };
+
     function cashIsExcluded(code) {
-      const br = cashCodeBranchCached(code);
-      return Boolean(br && cashState.excluded[br]);
+      const k = cashCodeKey(code);
+      if (!k) return false;
+      const sig = String(cashState.excludedSig || "");
+      if (!cashExcludedMemo || cashExcludedMemo.ref !== cashState.report || cashExcludedMemo.sig !== sig) {
+        cashExcludedMemo = { ref: cashState.report, sig: sig, map: Object.create(null) };
+      }
+      const hit = cashExcludedMemo.map[k];
+      if (hit !== undefined) return hit;
+      const payer = cashPayerOf(code);
+      let val = false;
+      if (payer.id && cashState.excluded["id:" + payer.id]) val = true;
+      else if (payer.name && cashState.excluded["name:" + cashNormPayerName(payer.name)]) val = true;
+      cashExcludedMemo.map[k] = val;
+      return val;
+    }
+
+    /* سطور الخانة زي ما هي (كود شركة أو اسم شركة) */
+    function cashExcludedLines() {
+      return String(cashState.excludedText || "")
+        .split(/\r?\n/)
+        .map(function (line) { return String(line).replace(/\s+/g, " ").trim(); })
+        .filter(Boolean);
     }
 
     function cashParseExcluded() {
       const map = {};
-      String(cashState.excludedText || "").split(/\r?\n/).forEach(function (line) {
-        const key = cashCodeFromLine(line);
-        /* أي سطر مالوش أرقام بيتجاهل — ومفيش أي سطر بيكسر القراءة */
-        if (key) map[key] = true;
+      cashExcludedLines().forEach(function (line) {
+        /* v140 — سطر واحد ممكن يكون كود الشركة واسمها مع بعض
+           («500119 قائمه اسعار المحافظات») زي ما بيتلزق من الشيت:
+           بنفصل الكود عن باقي النص، ونسجل الاتنين. */
+        const codePart = (String(line).match(/^([0-9\u0660-\u0669\u06F0-\u06F9]+)\s*/) || [""])[1] || "";
+        const digits = cashDigits(codePart).replace(/^0+/, "");
+        if (digits) map["id:" + digits] = true;
+        const restText = codePart ? String(line).slice(String(line).indexOf(codePart) + codePart.length) : String(line);
+        const nameKey = cashNormPayerName(restText);
+        if (nameKey) map["name:" + nameKey] = true;
+        restText.split(/[·•,،;؛\|]+/).forEach(function (part) {
+          const k = cashNormPayerName(part);
+          if (k) map["name:" + k] = true;
+        });
       });
       cashState.excluded = map;
+      cashState.excludedSig = String(cashState.excludedText || "");
     }
 
     /* v126 — ترتيب تحديد فرع الفولدر:
@@ -17462,21 +17517,20 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const out = [];
       const seen = {};
       let dropped = 0;
-      const rejected = [];
       String(raw == null ? "" : raw).split(/\r?\n/).forEach(function (line) {
-        if (!String(line).trim()) return;
-        const d = cashCodeFromLine(line);
-        if (!d) { dropped += 1; return; }
-        /* v138 — كود الشركة 1..3 أرقام. أي سطر أطول بيتشال ومش بيتحفظ */
-        if (d.length > 3) {
-          if (!rejected.some(function (x) { return x.key === d; })) rejected.push({ key: d });
-          return;
-        }
-        if (seen[d]) return;
-        seen[d] = true;
-        out.push(d);
+        const text = String(line).replace(/\s+/g, " ").trim();
+        if (!text) return;
+        /* v139 — سطر أرقام بس: بنشيل الفواصل والأصفار زي الأول.
+           سطر فيه حروف (اسم شركة) بيفضل زي ما هو. مفيش قاعدة طول. */
+        const onlyDigits = !/[A-Za-z\u0600-\u06FF]/.test(text);
+        const value = onlyDigits ? cashDigits(text).replace(/^0+/, "") : text;
+        if (!value) { dropped += 1; return; }
+        const key = onlyDigits ? ("d:" + value) : ("n:" + cashNormPayerName(value));
+        if (seen[key]) return;
+        seen[key] = true;
+        out.push(value);
       });
-      return { text: out.join("\n"), codes: out, dropped: dropped, rejected: rejected };
+      return { text: out.join("\n"), codes: out, dropped: dropped, rejected: [] };
     }
 
     function cashExcludedApplyClean(showNote) {
@@ -17490,72 +17544,95 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         cashState.reviewIdx = -1;
       }
       if (showNote) {
-        const issues = [];
-        if (res.dropped) issues.push("اتشال " + res.dropped + " سطر مش فيه أرقام");
-        res.rejected.forEach(function (x) {
-          issues.push("الخانة دي لكود الشركة بس — " + x.key +
-            (cashIsReportCode(x.key) ? " ده كود مريض" : " مش كود شركة"));
-        });
-        cashExcludedState.lastIssue = issues.join("\n");
+        cashExcludedState.lastIssue = res.dropped ? ("اتشال " + res.dropped + " سطر فاضي") : "";
         cashExcludedPaintCurrent();
       }
       return res;
     }
 
-    /* v137 — ملخص اللي المستثنى فعلاً بيعمله، تحت الخانة:
-       «مستثنى: شركة 72 (13 كود) · كود واحد (1)»، ولو السطر مش موجود في
-       التقرير بنقوله صريح بدل ما نسيبه في سكوت. */
-    /* v138 — الخانة لكود الشركة بس. بنفصل اللي اتكتب: شركات موجودة في
-       التقرير، شركات مش في التقرير، وأكواد مرضى (مش بنقبلها). */
-    function cashExcludedAnalysis() {
-      const keys = cashExcludedCodesList();
+    /* v139 — شركات التقرير: كود الشركة (لو موجود في الصف) واسمها وعدد أكوادها */
+    function cashReportPayers() {
       const r = cashState.report;
       const codes = (r && Array.isArray(r.codes)) ? r.codes : [];
-      const branchCount = Object.create(null);
-      const codeSet = Object.create(null);
+      const list = [];
+      const byKey = Object.create(null);
+      let withId = 0;
       codes.forEach(function (c) {
-        const k = cashCodeKey(c);
-        if (k) codeSet[k] = true;
-        const br = cashCodeBranchCached(c);
-        if (br) branchCount[br] = (branchCount[br] || 0) + 1;
+        const p = cashPayerOf(c);
+        if (p.id) withId += 1;
+        const key = p.id ? ("id:" + p.id) : (p.name ? ("name:" + cashNormPayerName(p.name)) : "none");
+        if (!byKey[key]) {
+          byKey[key] = { id: p.id, name: p.name, count: 0 };
+          list.push(byKey[key]);
+        }
+        byKey[key].count += 1;
       });
-      const out = { companies: [], unknown: [], patient: [], other: [], branchCount: branchCount, hasReport: codes.length > 0, keys: keys };
-      keys.forEach(function (key) {
-        if (branchCount[key]) { out.companies.push({ code: key, count: branchCount[key] }); return; }
-        if (key.length > 3) {
-          if (codeSet[key]) out.patient.push(key); else out.other.push(key);
+      list.sort(function (a, b) {
+        if (b.count !== a.count) return b.count - a.count;
+        return String(a.name).localeCompare(String(b.name), "ar");
+      });
+      return { list: list, codesWithId: withId, total: codes.length };
+    }
+
+    function cashPayerLabel(p) {
+      const name = p && p.name ? p.name : "بدون شركة";
+      return p && p.id ? (p.id + " " + name) : name;
+    }
+
+    /* اللي اتكتب في الخانة: أنهي شركات في التقرير اتصابت، وأنهي لأ */
+    function cashExcludedAnalysis() {
+      const lines = cashExcludedLines();
+      const payers = cashReportPayers();
+      const matched = [];
+      const unknown = [];
+      lines.forEach(function (line) {
+        /* v140 — السطر ممكن يكون كود + اسم مع بعض: نفصلهم ونطابق أي منهم */
+        const codePart = (String(line).match(/^([0-9\u0660-\u0669\u06F0-\u06F9]+)\s*/) || [""])[1] || "";
+        const digits = cashDigits(codePart).replace(/^0+/, "");
+        const restText = codePart ? String(line).slice(String(line).indexOf(codePart) + codePart.length) : String(line);
+        const nameKey = cashNormPayerName(restText);
+        let hit = null;
+        if (digits) {
+          hit = payers.list.filter(function (p) { return p.id && p.id === digits; })[0] || null;
+        }
+        if (!hit && nameKey) {
+          hit = payers.list.filter(function (p) { return cashNormPayerName(p.name) === nameKey; })[0] || null;
+        }
+        if (!hit && nameKey) {
+          const parts = restText.split(/[·•,،;؛\|]+/).map(function (x) { return cashNormPayerName(x); }).filter(Boolean);
+          for (let pi = 0; pi < parts.length && !hit; pi++) {
+            hit = payers.list.filter(function (p) { return cashNormPayerName(p.name) === parts[pi]; })[0] || null;
+          }
+        }
+        if (hit) {
+          if (matched.indexOf(hit) === -1) matched.push(hit);
           return;
         }
-        out.unknown.push(key);
+        unknown.push({ line: line, digits: digits });
       });
-      return out;
+      return { lines: lines, payers: payers, matched: matched, unknown: unknown };
     }
 
-    function cashIsReportCode(key) {
-      const r = cashState.report;
-      const codes = (r && Array.isArray(r.codes)) ? r.codes : [];
-      for (let i = 0; i < codes.length; i++) if (cashCodeKey(codes[i]) === String(key || "")) return true;
-      return false;
-    }
-
-    /* النص اللي بيتكتب تحت الخانة: الشركات اللي في التقرير، واللي المستثنى
-       بيعمله، وأي سطر مش مقبول — بكلام صريح مش بسكوت. */
+    /* النص اللي بيتكتب تحت الخانة: شركات التقرير بأكوادها، واللي المستثنى
+       بيعمله، وأي سطر مش شركة في التقرير — بكلام صريح مش بسكوت. */
     function cashExcludedSummaryText() {
       const a = cashExcludedAnalysis();
       const lines = [];
-      const inReport = Object.keys(a.branchCount)
-        .sort(function (x, y) { return Number(x) - Number(y); })
-        .map(function (b) { return b + " (" + a.branchCount[b] + " كود)"; });
-      if (inReport.length) lines.push("الشركات في التقرير: " + inReport.join(" · "));
-      if (a.companies.length) {
-        lines.push("مستثنى: " + a.companies.map(function (c) {
-          return "شركة " + c.code + " (" + c.count + " كود)";
+      if (a.payers.list.length) {
+        lines.push("الشركات في التقرير: " + a.payers.list.map(function (p) {
+          return cashPayerLabel(p) + " (" + p.count + " كود)";
         }).join(" · "));
       }
-      a.unknown.forEach(function (b) { lines.push("شركة " + b + " مش في التقرير"); });
-      a.patient.forEach(function (p) { lines.push("الخانة دي لكود الشركة بس — " + p + " ده كود مريض"); });
-      a.other.forEach(function (p) { lines.push("الخانة دي لكود الشركة بس — " + p + " مش كود شركة"); });
-      if (!a.hasReport && a.keys.length) lines.push("ارفع التقرير عشان الاستثناء يتطبق");
+      if (a.matched.length) {
+        lines.push("مستثنى: " + a.matched.map(function (p) {
+          return cashPayerLabel(p) + " (" + p.count + " كود)";
+        }).join(" · "));
+      }
+      a.unknown.forEach(function (x) { lines.push(x.line + " مش شركة في التقرير"); });
+      if (!a.payers.codesWithId && a.unknown.some(function (x) { return Boolean(x.digits); })) {
+        lines.push("التقرير مفيهوش أكواد شركات — اكتب اسم الشركة زي ما هو في عمود «الشركة»");
+      }
+      if (!a.payers.total && a.lines.length) lines.push("ارفع التقرير عشان الاستثناء يتطبق");
       return lines.join("\n");
     }
 
@@ -17575,19 +17652,6 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       cashExcludedPaintNote(cashExcludedNoteText());
     }
 
-    function cashExcludedCodesList() {
-      const seen = {};
-      const out = [];
-      String(cashState.excludedText || "")
-        .split(/\r?\n/)
-        .forEach(function (line) {
-          const key = cashCodeFromLine(line);
-          if (!key || seen[key]) return;
-          seen[key] = true;
-          out.push(key);
-        });
-      return out;
-    }
 
     async function cashExcludedLoad(force) {
       const key = cashExcludedKey();
