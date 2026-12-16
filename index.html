@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v116-reviewers-permission" />
+    <meta name="alfa-ui-build" content="v122-default-focus" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -1537,6 +1537,282 @@
 
     /* v116 — شاشة متابعة المراجعين: كارت رسالة الصلاحية */
     #reviewersDenied .cash-note { line-height: 1.9; }
+
+    /* v117 — عارض المستند الداخلي */
+    .cash-file-box {
+      width: 100%;
+      max-width: 1040px;
+      max-height: 92vh;
+      display: flex;
+      flex-direction: column;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
+      overflow: hidden;
+    }
+    .cash-file-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .cash-file-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .cash-file-name b { font-size: 13px; direction: ltr; text-align: right; word-break: break-all; }
+    .cash-file-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .cash-file-tools .cash-mini-btn { min-width: 32px; }
+    .cash-file-body {
+      flex: 1 1 auto;
+      min-height: 240px;
+      max-height: 74vh;
+      overflow: auto;
+      background: #0f172a;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 10px;
+    }
+    .cash-file-img {
+      display: block;
+      width: 100%;
+      height: auto;
+      cursor: zoom-in;
+      background: #fff;
+      border-radius: 6px;
+      transition: width 0.12s ease;
+    }
+    .cash-file-pdf { width: 100%; height: 72vh; border: 0; background: #fff; border-radius: 6px; }
+    .cash-file-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 14px;
+      border-top: 1px solid var(--border);
+      background: var(--bg);
+      flex-wrap: wrap;
+    }
+    .cash-file-switch { display: flex; gap: 6px; flex-wrap: wrap; }
+    .cash-file-switch .is-on { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .cash-file-msg { margin: auto; text-align: center; color: #e2e8f0; padding: 18px; max-width: 520px; }
+    .cash-file-msg-title { font-weight: 700; font-size: 15px; margin-bottom: 8px; }
+    .cash-file-msg .cash-note { color: #cbd5e1; }
+    .cash-file-cell { white-space: nowrap; }
+    .cash-file-cell .cash-open-file { margin-inline-start: 6px; }
+    .cash-file-tools [hidden] { display: none !important; }
+
+    /* v118 — لوحة معاينة المستند جنب جدول الأكواد */
+    .cash-present-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr);
+      gap: 12px;
+      align-items: start;
+    }
+    .cash-present-main { min-width: 0; }
+    .cash-sel-row { cursor: pointer; }
+    .cash-sel-row.is-sel > td { background: #dbeafe; }
+    .cash-sel-row.is-sel > td:first-child { box-shadow: inset -4px 0 0 var(--accent); font-weight: 700; }
+    .cash-sel-row:hover > td { background: #f1f5f9; }
+    .cash-preview-panel {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--card);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      position: sticky;
+      top: 8px;
+    }
+    .cash-preview-head {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .cash-preview-head b { font-size: 13px; direction: ltr; text-align: right; }
+    .cash-preview-files { display: flex; gap: 6px; flex-wrap: wrap; padding: 6px 10px; }
+    .cash-preview-files .is-on { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .cash-preview-body {
+      height: clamp(380px, 68vh, 800px);
+      overflow: auto;
+      background: #0f172a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 8px;
+    }
+    .cash-preview-img {
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      display: block;
+      background: #fff;
+      border-radius: 6px;
+      cursor: zoom-in;
+      margin: auto;
+    }
+    .cash-preview-pdf { width: 100%; height: 100%; border: 0; background: #fff; border-radius: 6px; }
+    .cash-preview-foot { padding: 6px 10px; border-top: 1px solid var(--border); background: var(--bg); }
+    .cash-preview-msg { margin: auto; text-align: center; color: #e2e8f0; padding: 14px; }
+    .cash-preview-msg-title { font-weight: 700; margin-bottom: 6px; }
+    .cash-preview-msg .cash-mini { color: #cbd5e1; display: block; margin-bottom: 8px; }
+    @media (max-width: 1100px) {
+      .cash-present-layout { grid-template-columns: minmax(0, 1fr); }
+      .cash-preview-panel { position: static; }
+    }
+    .cash-preview-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .cash-preview-foot [hidden] { display: none !important; }
+
+    /* v119 — معاينة على الشاشة كلها */
+    .cash-preview-panel.is-full {
+      position: fixed;
+      inset: 0;
+      z-index: 320;
+      width: 100%;
+      max-width: none;
+      height: 100vh;
+      border-radius: 0;
+      border: 0;
+      background: #0b1220;
+    }
+    .cash-preview-panel.is-full .cash-preview-head { background: #111c30; border-bottom-color: #1f2b40; }
+    .cash-preview-panel.is-full .cash-preview-head b { color: #e8eefb; font-size: 16px; }
+    .cash-preview-panel.is-full .cash-preview-head .cash-mini { color: #9fb3d1; }
+    .cash-preview-panel.is-full .cash-preview-body { flex: 1 1 auto; height: auto; max-height: none; }
+    .cash-preview-panel.is-full .cash-preview-foot { background: #111c30; border-top-color: #1f2b40; }
+    .cash-preview-panel.is-full .cash-preview-foot .cash-mini { color: #9fb3d1; }
+    .cash-preview-panel.is-full .cash-preview-files { background: #111c30; }
+    .cash-preview-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .cash-preview-head { flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; }
+    .cash-preview-acts { display: flex; gap: 6px; }
+    .cash-preview-acts [hidden] { display: none !important; }
+    /* v119 — جدول الأكواد بيضيق جنب اللوحة الكبيرة: خط ومسافات أصغر وزرار الإجراء تحت بعض */
+    .cash-present-main .table-wrap { overflow-x: auto; }
+    .cash-present-main table { width: 100%; font-size: 11px; }
+    .cash-present-main th, .cash-present-main td { padding: 4px 5px; }
+    .cash-present-main .cash-mini-btn { padding: 2px 7px; font-size: 10px; }
+    .cash-present-main .cash-row-act { display: flex; flex-direction: column; gap: 3px; }
+    .cash-present-main .cash-file-cell { max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cash-preview-panel.is-full { z-index: 9000; }
+    /* v119 — عمود الإجراء بيفضل ظاهر على شمال الجدول لو ضاق، والباقي بيتزحزح تحته */
+    .cash-present-main th:last-child, .cash-present-main td:last-child {
+      position: sticky;
+      left: 0;
+      background: var(--card);
+      z-index: 2;
+      box-shadow: 6px 0 8px -6px rgba(15, 23, 42, 0.25);
+    }
+    .cash-present-main tr.is-sel td:last-child { background: #dbeafe; }
+    #cashPresentTable td { word-break: break-word; }
+
+    /* v120 — شاشة المراجعة واحدة واحدة: المستند في النص وأربع خانات فوقه */
+    .cash-one {
+      position: static;
+      margin-top: 8px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--card);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .cash-one-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 6px 12px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      flex-wrap: wrap;
+    }
+    .cash-one-code { font-size: 18px; font-weight: 800; direction: ltr; text-align: right; letter-spacing: 0.5px; line-height: 1.2; }
+    .cash-one-progress { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .cash-one-done {
+      padding: 6px 12px;
+      background: #ecfdf5;
+      border-bottom: 1px solid #a7f3d0;
+      color: #065f46;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    /* v121 — عمودين: المستند شمال كبير، والبانل اليمين فيه البيانات والأزرار */
+    .cash-one-grid { display: flex; align-items: stretch; gap: 10px; padding: 8px 12px 10px; }
+    .cash-one-side {
+      flex: 0 0 312px;
+      width: 312px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+      min-height: 0;
+    }
+    .cash-one-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+    .cash-one-main .cash-preview-files { padding: 0 0 2px; }
+    .cash-one-field { display: flex; align-items: baseline; gap: 6px; min-width: 0; justify-content: space-between; }
+    .cash-one-lbl { font-size: 11px; color: var(--muted); white-space: nowrap; }
+    .cash-one-val { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; text-align: left; }
+    .cash-one-sep { color: var(--muted); margin: 0 4px; font-weight: 400; }
+    .cash-one-field.is-stack { flex-direction: column; align-items: stretch; gap: 1px; }
+    .cash-one-field.is-stack .cash-one-val { white-space: normal; text-align: right; line-height: 1.35; }
+    .cash-one-field.is-stack .cash-one-val b { font-size: 12.5px; }
+    .cash-one-field.is-stack .cash-one-sub { display: block; font-size: 11px; font-weight: 600; color: var(--muted); }
+    .cash-one-btn { min-width: 0; height: 42px; }
+    .cash-one-btns { display: flex; gap: 8px; margin-top: 4px; }
+    .cash-one-btns .cash-one-btn { flex: 1 1 0; }
+    .cash-one-nav { display: flex; gap: 8px; }
+    .cash-one-nav button { flex: 1 1 0; }
+    .cash-one-doc { height: clamp(300px, 46vh, 460px); flex: 1 1 auto; min-height: 0; }
+    .cash-one-side [hidden] { display: none !important; }
+    /* v122 — «موافق» هو الزرار الافتراضي: حلقة واضحة حواليه كأن الماوس واقف عليه */
+    #cashPreviewApprove:focus,
+    #cashPreviewApprove.is-default {
+      outline: 3px solid #86efac;
+      outline-offset: 2px;
+      box-shadow: 0 8px 18px -8px rgba(22, 163, 74, 0.85), 0 0 0 1px rgba(255, 255, 255, 0.6) inset;
+      filter: brightness(1.07);
+    }
+    #cashPreviewApprove:hover { filter: brightness(1.07); }
+    .cash-preview-pdfimg { cursor: zoom-in; }
+    .cash-preview-loading { margin: auto; }
+    .cash-one-decided { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 8px; }
+    .cash-one-decided.is-ok { background: #ecfdf5; color: #065f46; }
+    .cash-one-decided.is-no { background: #fef2f2; color: #991b1b; }
+    .cash-one-decided[hidden] { display: none !important; }
+    .cash-one-actions #cashPreviewHint { margin-inline-start: auto; }
+    .cash-one-reject {
+      display: flex;
+      gap: 8px;
+      padding: 8px 12px;
+      border-top: 1px solid var(--border);
+      background: #fff7ed;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .cash-one-reject input { flex: 1 1 320px; min-width: 220px; }
+    .cash-one-reject[hidden] { display: none !important; }
+    .cash-preview-panel.is-full .cash-one-bar,
+    .cash-preview-panel.is-full .cash-one-actions { background: #111c30; border-color: #1f2b40; }
+    .cash-preview-panel.is-full .cash-one-code,
+    .cash-preview-panel.is-full .cash-one-val { color: #e8eefb; }
+    .cash-preview-panel.is-full .cash-one-lbl,
+    .cash-preview-panel.is-full .cash-mini { color: #9fb3d1; }
+    .cash-preview-panel.is-full .cash-one-grid { flex: 1 1 auto; min-height: 0; }
+    .cash-preview-panel.is-full .cash-one-side { flex: 0 0 330px; width: 330px; background: #111c30; border-color: #1f2b40; }
+    .cash-preview-panel.is-full .cash-one-main { min-height: 0; }
+    .cash-preview-panel.is-full .cash-one-doc { height: auto; flex: 1 1 auto; min-height: 0; }
+    .cash-one-actions [hidden] { display: none !important; }
+    .cash-one-bar [hidden] { display: none !important; }
   </style>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
@@ -1888,6 +2164,56 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           <div id="cashInvalidNote" class="cash-note"></div>
           <div id="cashAjelNote" class="cash-note"></div>
 
+          <!-- v120 — مراجعة واحدة واحدة: المستند في النص، أربع خانات فوقه، والقرار يوديك للي بعده -->
+          <div class="cash-one cash-preview-panel" id="cashPreviewPanel">
+            <div class="cash-one-bar">
+              <div class="cash-one-code" id="cashPreviewCode">—</div>
+              <div class="cash-one-progress">
+                <span class="pill" id="cashOneProgress">0 من 0</span>
+                <span class="cash-mini" id="cashOneLeft"></span>
+                <span class="cash-mini" id="cashPreviewFile" dir="ltr"></span>
+                <button type="button" class="btn-light cash-mini-btn" id="cashPreviewFullBtn" title="تكبير (F)">تكبير</button>
+                <button type="button" class="btn-light cash-mini-btn" id="cashPreviewNewTab" title="افتح الـPDF كامل في تاب" hidden>فتح في تاب</button>
+              </div>
+            </div>
+            <div class="cash-one-done" id="cashOneDone" hidden></div>
+            <!-- v121 — المستند شمال كبير، والبيانات كلها في بانل على اليمين -->
+            <div class="cash-one-grid">
+              <div class="cash-one-side">
+                <div class="cash-one-field is-stack"><span class="cash-one-lbl">الفرع واليوم</span><span class="cash-one-val" id="cashOneBranchDay">-</span></div>
+                <div class="cash-one-field"><span class="cash-one-lbl">الاسم</span><span class="cash-one-val" id="cashOneName">-</span></div>
+                <div class="cash-one-field"><span class="cash-one-lbl">الشركة</span><span class="cash-one-val" id="cashOneCompany">-</span></div>
+                <div class="cash-one-field"><span class="cash-one-lbl">المبلغ والتأمين</span><span class="cash-one-val"><span id="cashOneAmount">-</span><span class="cash-one-sep">·</span><span id="cashOneInsurance">-</span></span></div>
+                <div class="cash-one-field"><span class="cash-one-lbl">العائد</span><span class="cash-one-val" id="cashOneReturn">-</span></div>
+                <div class="cash-one-field"><span class="cash-one-lbl">عدد المحولين</span><span class="cash-one-val" id="cashOneTransfers">-</span></div>
+                <div class="cash-one-field"><span class="cash-one-lbl">الملفات</span><span class="cash-one-val" id="cashOneFiles">-</span></div>
+                <div class="cash-one-field"><span class="cash-one-lbl">عدد المراجعين</span><span class="cash-one-val" id="cashOneReviewers">-</span></div>
+                <div class="cash-one-btns">
+                  <button type="button" class="btn-accent cash-one-btn is-default" id="cashPreviewApprove">موافق</button>
+                  <button type="button" class="btn-danger cash-one-btn" id="cashPreviewReject">رفض</button>
+                </div>
+                <div class="cash-one-nav">
+                  <button type="button" class="btn-light" id="cashOnePrev">السابق</button>
+                  <button type="button" class="btn-light" id="cashOneNext">التالي</button>
+                </div>
+                <span class="cash-one-decided" id="cashOneDecided" hidden></span>
+                <span class="cash-mini" id="cashPreviewHint">A موافق · R رفض · ↑ ↓ تنقّل · F تكبير</span>
+              </div>
+              <div class="cash-one-main">
+                <div class="cash-preview-files" id="cashPreviewFiles"></div>
+                <div class="cash-preview-body cash-one-doc" id="cashPreviewBody">
+                  <span class="cash-mini">لسه مفيش مطابقة.</span>
+                </div>
+              </div>
+            </div>
+            <div class="cash-one-reject" id="cashOneRejectBox" hidden>
+              <input type="text" id="cashOneReason" list="cashOneReasons" autocomplete="off" placeholder="سبب الرفض — هيظهر في شيت أخطاء الفروع" />
+              <button type="button" class="btn-danger cash-mini-btn" id="cashOneRejectConfirm">تأكيد الرفض</button>
+              <button type="button" class="btn-light cash-mini-btn" id="cashOneRejectCancel">إلغاء</button>
+            </div>
+            <datalist id="cashOneReasons"></datalist>
+          </div>
+
           <div class="cash-bar">
             <!-- v109 — «ابدأ المراجعة» اتشال: القرار بقى من عمود «إجراء» في جدول الأكواد اللي ليها مستند -->
             <button type="button" class="btn-primary" id="cashPushBtn">أضف إلى أخطاء الفروع</button>
@@ -1913,21 +2239,26 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           <div class="card-title" style="margin-top: 16px;">
             <span>الأكواد اللي ليها مستند</span>
             <span class="pill" id="cashPresentPill">0</span>
+            <button type="button" class="btn-light cash-mini-btn" id="cashPresentToggle">عرض كل الأكواد</button>
           </div>
-          <div class="table-wrap">
-            <table id="cashPresentTable">
-              <thead>
-                <tr>
-                  <th>الكود</th>
-                  <th>الاسم</th>
-                  <th>الشركة</th>
-                  <th>الملف</th>
-                  <th>قرارك</th>
-                  <th style="width: 150px;">إجراء</th>
-                </tr>
-              </thead>
-              <tbody id="cashPresentBody"></tbody>
-            </table>
+          <!-- v120 — القايمة الكاملة مخفية ورا زرار «عرض كل الأكواد» -->
+          <div class="cash-present-layout" id="cashPresentWrap" hidden>
+            <div class="cash-present-main">
+              <div class="table-wrap">
+                <table id="cashPresentTable">
+                  <thead>
+                    <tr>
+                      <th>الكود</th>
+                      <th>الاسم</th>
+                      <th>الشركة</th>
+                      <th>قرارك</th>
+                      <th style="width: 150px;">إجراء</th>
+                    </tr>
+                  </thead>
+                  <tbody id="cashPresentBody"></tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -5788,6 +6119,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return "transfers_v90_scope_" + uid + "_" + listKey;
     }
 
+ 
     function scopeChoice(listKey) {
       try {
         return localStorage.getItem(scopeStoreKey(listKey)) === "all" ? "all" : "own";
@@ -11339,7 +11671,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       setStorageText("storageSourceNote", "تعذر قراءة إحصائيات قاعدة البيانات — الأرقام المعروضة تقديرية من بيانات الجلسة الحالية وليست من الخادم." +
         (reason ? " السبب: " + reason : ""));
     }
-
+    
     async function loadStorageStats() {
       if (storageStatsLoading) return;
       storageStatsLoading = true;
@@ -12982,6 +13314,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       });
       cashState.match = { present: present, missing: missing };
       cashState.reviewIdx = -1;
+      /* v120 — شاشة المراجعة تبدأ من أول كود لسه ما اتقررش */
+      cashState.presentIdx = null;
       cashState.matchNote = "اتقري " + cashState.files.length + " ملف. موجود " + cashState.match.present.length +
         " · ناقص " + cashState.match.missing.length +
         (cashState.unreadable ? " · ملفات مش مدعومة: " + cashState.unreadable : "") + ".";
@@ -13300,11 +13634,12 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
               : '<span class="badge b-red">مرفوض</span>');
           const files = item.files || [];
           const first = files[0] ? files[0].name : "";
-          return "<tr>" +
+          const selDigits = cashDigits(item.code);
+          const isSel = cashPreviewIsSelected(selDigits);
+          return '<tr class="cash-sel-row' + (isSel ? " is-sel" : "") + '" data-cash-sel="' + escapeHtml(selDigits) + '">' +
             '<td dir="ltr" style="text-align:center;">' + escapeHtml(cashDisplayCode(item.code)) + "</td>" +
             "<td>" + escapeHtml(info.name || "") + "</td>" +
             "<td>" + escapeHtml(info.payer || "") + "</td>" +
-            '<td class="cash-mini">' + escapeHtml(first) + (files.length > 1 ? " (+" + (files.length - 1) + ")" : "") + "</td>" +
             "<td>" + badge + (dec && dec.state === "rejected" && dec.reason ? '<div class="cash-mini">' + escapeHtml(dec.reason) + "</div>" : "") + "</td>" +
             /* v109 — القرار بقى من هنا: قبول أو رفض بسبب، من غير ما نروح لكارت المراجعة */
             '<td class="cash-row-act">' +
@@ -13313,9 +13648,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             "</td>" +
             "</tr>" + cashRowRejectRow(item);
         }).join("")
-        : '<tr><td colspan="6" class="cash-empty">مفيش أكواد ليها مستند لسه.</td></tr>';
+        : '<tr><td colspan="5" class="cash-empty">مفيش أكواد ليها مستند لسه.</td></tr>';
 
       cashBindRowRejectInput();
+      /* v118 — لوحة المعاينة بتترسم مع الجدول، والكود المختار هو اللي بيتعرض */
+      cashPreviewPaint();
     }
 
     /* ---------------- ٤) المراجعة ---------------- */
@@ -14123,6 +14460,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       /* v115 — شاشة متابعة المراجعين وتفريغ العدّادات على دفعات */
       bindReviewersScreen();
       bindReviewCountFlush();
+      bindCashPreviewPanel();
       const repSel = document.getElementById("cashReportSel");
       if (repSel) {
         repSel.addEventListener("change", function () {
@@ -14766,7 +15104,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const code = cashDigits(item.code);
       if (!cashState.rowRejectCode || String(cashState.rowRejectCode) !== String(code)) return "";
       const jsCode = escapeHtml(String(item.code).replace(/'/g, "\\'"));
-      return '<tr class="cash-reject-row"><td colspan="6">' +
+      return '<tr class="cash-reject-row"><td colspan="5">' +
         '<div class="cash-reject-inline">' +
           '<span class="cash-reject-lbl">سبب رفض ' + escapeHtml(cashDisplayCode(item.code)) + ' — هيظهر في شيت أخطاء الفروع</span>' +
           '<input type="text" id="cashRowRejectReason" list="cashReasonsDatalist" autocomplete="off" placeholder="اكتب سبب الرفض..." value="' + escapeHtml(cashState.rowRejectDraft || "") + '" />' +
@@ -15640,6 +15978,672 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           reviewersCache.day = "";
           renderReviewersScreen(true);
         });
+      }
+    }
+
+    /* ============================================================
+       v120 — مراجعة النقدي واحدة واحدة: كود واحد كبير في نص الكارت،
+       تقبل أو ترفض، ويروح على اللي بعده اللي لسه ما اتقررش.
+       الملف بيتقرا من نفس فولدر المستندات (مفيش رفع ولا نت).
+       القايمة الكاملة والجدول القديم مخفيين ورا زرار.
+       ============================================================ */
+    let cashPreviewState = { digits: "", fileIdx: 0, zoom: 1, url: "", key: "", full: false, rejectOpen: false, pdfToken: 0 };
+
+    function cashPreviewList() {
+      return cashReviewList();
+    }
+
+    function cashPreviewIndexOf(digits) {
+      const want = cashDigits(digits);
+      const list = cashPreviewList();
+      for (let i = 0; i < list.length; i++) {
+        if (cashDigits(list[i].code) === want) return i;
+      }
+      return -1;
+    }
+
+    function cashOneUndecidedIndexes() {
+      const list = cashPreviewList();
+      const out = [];
+      for (let i = 0; i < list.length; i++) {
+        if (!cashDecision(list[i].code)) out.push(i);
+      }
+      return out;
+    }
+
+    function cashOneNextUndecided(from, includeSelf) {
+      const list = cashPreviewList();
+      if (!list.length) return -1;
+      const start = Number.isInteger(from) ? from : 0;
+      for (let k = includeSelf ? 0 : 1; k <= list.length; k++) {
+        const i = (start + k) % list.length;
+        if (!cashDecision(list[i].code)) return i;
+      }
+      return -1;
+    }
+
+    function cashPreviewCurrent() {
+      const list = cashPreviewList();
+      if (!list.length) return null;
+      let idx = Number.isInteger(cashState.presentIdx) ? cashState.presentIdx : -1;
+      if (idx < 0 || idx >= list.length) {
+        /* أول كود لسه ما اتقررش هو اللي يظهر لوحده */
+        const firstOpen = cashOneNextUndecided(-1, false);
+        idx = firstOpen === -1 ? 0 : firstOpen;
+      }
+      cashState.presentIdx = idx;
+      return list[idx];
+    }
+
+    function cashPreviewIsSelected(digits) {
+      const current = cashPreviewCurrent();
+      return Boolean(current) && cashDigits(current.code) === cashDigits(digits);
+    }
+
+    function cashPreviewReleaseUrl() {
+      if (cashPreviewState.url) {
+        try { URL.revokeObjectURL(cashPreviewState.url); } catch (e) { /* تجاهل */ }
+        cashPreviewState.url = "";
+      }
+    }
+
+    function cashPreviewMarkRows() {
+      const body = document.getElementById("cashPresentBody");
+      if (!body) return;
+      const current = cashPreviewCurrent();
+      const want = current ? cashDigits(current.code) : "";
+      Array.prototype.forEach.call(body.querySelectorAll("tr[data-cash-sel]"), function (tr) {
+        if (tr.dataset.cashSel === want) tr.classList.add("is-sel");
+        else tr.classList.remove("is-sel");
+      });
+    }
+
+    function cashPreviewScrollRowIntoView() {
+      const body = document.getElementById("cashPresentBody");
+      if (!body || body.closest("[hidden]")) return;
+      const current = cashPreviewCurrent();
+      if (!current) return;
+      const tr = body.querySelector('tr[data-cash-sel="' + cashDigits(current.code) + '"]');
+      if (tr && tr.scrollIntoView) tr.scrollIntoView({ block: "nearest" });
+    }
+
+    function cashPreviewSelect(digits) {
+      const idx = cashPreviewIndexOf(digits);
+      if (idx === -1) return;
+      cashState.presentIdx = idx;
+      cashPreviewState.rejectOpen = false;
+      cashPreviewMarkRows();
+      cashPreviewScrollRowIntoView();
+      cashPreviewPaint(true);
+    }
+
+    function cashPreviewStep(step) {
+      const list = cashPreviewList();
+      if (!list.length) return;
+      let idx = (Number.isInteger(cashState.presentIdx) ? cashState.presentIdx : 0) + step;
+      if (idx < 0) idx = list.length - 1;
+      if (idx >= list.length) idx = 0;
+      cashState.presentIdx = idx;
+      cashPreviewState.rejectOpen = false;
+      cashPreviewMarkRows();
+      cashPreviewScrollRowIntoView();
+      cashPreviewPaint(true);
+    }
+
+    /* بعد القرار: نروح على اللي بعده اللي لسه ما اتقررش، ولو خلصوا نفضل مكاننا */
+    function cashOneAfterDecision() {
+      const list = cashPreviewList();
+      const cur = Number.isInteger(cashState.presentIdx) ? cashState.presentIdx : 0;
+      const next = cashOneNextUndecided(cur, false);
+      if (next !== -1 && list.length) cashState.presentIdx = next;
+      cashPreviewState.rejectOpen = false;
+      cashPreviewMarkRows();
+      cashPreviewScrollRowIntoView();
+      cashPreviewPaint(true);
+    }
+
+    function cashOneDecide(state, reason) {
+      const cur = cashPreviewCurrent();
+      if (!cur) return;
+      cashDecide(cur.code, state, reason || "");
+      cashOneAfterDecision();
+    }
+
+    function cashOneOpenReject() {
+      const cur = cashPreviewCurrent();
+      if (!cur) return;
+      cashPreviewState.rejectOpen = true;
+      const box = document.getElementById("cashOneRejectBox");
+      const input = document.getElementById("cashOneReason");
+      if (box) box.hidden = false;
+      if (input) {
+        input.value = "";
+        input.focus();
+      }
+    }
+
+    function cashOneCancelReject() {
+      cashPreviewState.rejectOpen = false;
+      const box = document.getElementById("cashOneRejectBox");
+      if (box) box.hidden = true;
+      cashOneFocusApprove();
+    }
+
+    function cashOneConfirmReject() {
+      const input = document.getElementById("cashOneReason");
+      const reason = input ? input.value : "";
+      if (!String(reason || "").trim()) {
+        showToast("اكتب سبب الرفض الأول");
+        if (input) input.focus();
+        return;
+      }
+      cashOneDecide("rejected", reason);
+    }
+
+    function cashPreviewZoomApply() {
+      const img = document.getElementById("cashPreviewImg");
+      if (img) {
+        if (cashPreviewState.zoom > 1) {
+          img.style.maxWidth = "none";
+          img.style.maxHeight = "none";
+          img.style.width = (cashPreviewState.zoom * 100) + "%";
+          img.style.height = "auto";
+        } else {
+          img.style.maxWidth = "100%";
+          img.style.maxHeight = "100%";
+          img.style.width = "auto";
+          img.style.height = "auto";
+        }
+      }
+      const hint = document.getElementById("cashPreviewHint");
+      const isPdfNow = !!document.querySelector("#cashPreviewBody iframe");
+      const isPdfImg = !!document.querySelector("#cashPreviewBody .cash-preview-pdfimg");
+      if (hint && !isPdfNow) {
+        const base = isPdfImg
+          ? (cashPreviewState.full
+              ? "صورة أول صفحة من الـPDF · A موافق · R رفض · ↑ ↓ تنقّل · Esc يرجّع للكارت"
+              : "أول صفحة من الـPDF · «فتح في تاب» فوق للـPDF كامل · A موافق · R رفض · F تكبير")
+          : (cashPreviewState.full
+              ? "A موافق · R رفض · ↑ ↓ تنقّل · F أو «تصغير» يرجّع · Esc يرجّع للكارت"
+              : "A موافق · R رفض · ↑ ↓ تنقّل · F تكبير");
+        hint.textContent = cashPreviewState.zoom === 1
+          ? base
+          : ("تكبير " + Math.round(cashPreviewState.zoom * 100) + "% · Esc يرجّع الحجم · " + (cashPreviewState.full ? "F تصغير" : "F تكبير"));
+      }
+    }
+
+    function cashPreviewZoom(next) {
+      cashPreviewState.zoom = Math.min(4, Math.max(1, Math.round(next * 100) / 100));
+      cashPreviewZoomApply();
+    }
+
+    function cashPreviewZoomCycle() {
+      const steps = cashPreviewState.full ? [1, 2, 3, 4] : [1, 2];
+      const cur = steps.indexOf(cashPreviewState.zoom);
+      cashPreviewZoom(steps[(cur === -1 ? 0 : cur + 1) % steps.length]);
+    }
+
+    function cashPreviewSetFull(on) {
+      const panel = document.getElementById("cashPreviewPanel");
+      cashPreviewState.full = Boolean(on);
+      if (panel) {
+        if (cashPreviewState.full) panel.classList.add("is-full");
+        else panel.classList.remove("is-full");
+        const banner = document.querySelector(".db-error-banner");
+        const bannerOn = banner && window.getComputedStyle(banner).display !== "none";
+        const bh = bannerOn ? Math.round(banner.getBoundingClientRect().height) : 0;
+        panel.style.top = cashPreviewState.full && bh ? bh + "px" : "";
+        panel.style.height = cashPreviewState.full && bh ? "calc(100vh - " + bh + "px)" : "";
+      }
+      document.body.style.overflow = cashPreviewState.full ? "hidden" : "";
+      const btn = document.getElementById("cashPreviewFullBtn");
+      if (btn) btn.textContent = cashPreviewState.full ? "تصغير" : "تكبير";
+      if (!cashPreviewState.full) {
+        cashPreviewZoom(1);
+        /* v121 — بعد Esc الصفحة بترجع لكارت المراجعة بدل ما تفضل متنزّلة تحت */
+        if (panel && typeof panel.scrollIntoView === "function") {
+          try { panel.scrollIntoView({ block: "start" }); } catch (e) { panel.scrollIntoView(); }
+        }
+      }
+      cashPreviewZoomApply();
+    }
+
+    function cashPreviewPaintFiles(item) {
+      const box = document.getElementById("cashPreviewFiles");
+      if (!box) return;
+      const files = (item && item.files) || [];
+      if (files.length <= 1) { box.innerHTML = ""; return; }
+      box.innerHTML = files.map(function (f, i) {
+        return '<button type="button" class="btn-light cash-mini-btn' + (i === cashPreviewState.fileIdx ? " is-on" : "") +
+          '" data-cash-prev-file="' + i + '">' + escapeHtml(f.name) + "</button>";
+      }).join("");
+      box.querySelectorAll("[data-cash-prev-file]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          cashPreviewState.fileIdx = Number(b.dataset.cashPrevFile) || 0;
+          cashPreviewState.key = "";
+          cashPreviewPaint(true);
+        });
+      });
+    }
+
+    function cashPreviewMissing(entry) {
+      const body = document.getElementById("cashPreviewBody");
+      if (!body) return;
+      body.innerHTML =
+        '<div class="cash-preview-msg">' +
+          '<div class="cash-preview-msg-title">الملف مش موجود على الجهاز</div>' +
+          '<p class="cash-mini">مفيش وصول للملف <b dir="ltr">' + escapeHtml(entry ? entry.name : "") + "</b> دلوقتي — يا إما الفولدر اتغيّر، أو الصفحة اتعملها Refresh، أو الملف اتنقل/اتشال.</p>" +
+          '<button type="button" class="btn-primary cash-mini-btn" id="cashPreviewPickAgain">اختَر فولدر المستندات تاني</button>' +
+        "</div>";
+      const btn = document.getElementById("cashPreviewPickAgain");
+      if (btn) btn.addEventListener("click", function () {
+        if (typeof cashPickFolder === "function") cashPickFolder();
+      });
+    }
+
+    /* ============================================================
+       v122 — الـPDF بيتعرض كصورة لأول صفحة (pdf.js من CDN).
+       كده الشاشة ما تبقاش فاضية لو المتصفح مش عارض الـPDF بنفسه.
+       لو المكتبة نفسها مش راضية تحمّل (نت مقطوع)، بنرجع لعارض المتصفح
+       القديم وبنقول للمستخدم يستخدم «فتح في تاب».
+       ============================================================ */
+    const CASH_PDF_SRC = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js";
+    const CASH_PDF_WORKER_SRC = "https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js";
+    let cashPdfLibPromise = null;
+
+    function cashPdfLibLoad() {
+      if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+      if (cashPdfLibPromise) return cashPdfLibPromise;
+      cashPdfLibPromise = new Promise(function (resolve, reject) {
+        const tag = document.createElement("script");
+        tag.src = window.CASH_PDF_SRC || CASH_PDF_SRC;
+        tag.async = true;
+        tag.onload = function () {
+          if (!window.pdfjsLib) { cashPdfLibPromise = null; reject(new Error("pdf lib missing")); return; }
+          try { window.pdfjsLib.GlobalWorkerOptions.workerSrc = window.CASH_PDF_WORKER_SRC || CASH_PDF_WORKER_SRC; } catch (e) { /* تجاهل */ }
+          resolve(window.pdfjsLib);
+        };
+        tag.onerror = function () { cashPdfLibPromise = null; reject(new Error("pdf lib load failed")); };
+        document.head.appendChild(tag);
+      });
+      return cashPdfLibPromise;
+    }
+
+    /* رجوع لعارض المتصفح لو الصورة مش ممكن تتجهّز */
+    function cashPdfEmbedFallback(box, name) {
+      if (!box) return;
+      box.innerHTML = '<iframe class="cash-preview-pdf" src="' + cashPreviewState.url + '" title="' + escapeHtml(name || "") + '"></iframe>';
+      const hint = document.getElementById("cashPreviewHint");
+      if (hint) hint.textContent = "PDF في عارض المتصفح · «فتح في تاب» لو عايزه أكبر · A موافق · R رفض";
+    }
+
+    /* الصورة بتتجهّز في دالة جوه، وبيراقبها مؤقت: لو pdf.js اتأخر أو
+       وقف لأي سبب، بنرجع لعارض المتصفح على طول — مفيش شاشة فاضية. */
+    async function cashRenderPdfFirstInner(box, file, entry, token) {
+      const lib = await cashPdfLibLoad();
+      const data = await file.arrayBuffer();
+      const doc = await lib.getDocument({ data: data }).promise;
+      const page = await doc.getPage(1);
+      const first = page.getViewport({ scale: 1 });
+      const wide = Math.max(520, Math.min(1600, (box.clientWidth || 700) - 24));
+      const scale = Math.min(3, Math.max(0.6, wide / first.width));
+      const viewport = page.getViewport({ scale: scale });
+      const canvas = document.createElement("canvas");
+      canvas.className = "cash-preview-img cash-preview-pdfimg";
+      canvas.id = "cashPreviewImg";
+      canvas.width = Math.round(viewport.width);
+      canvas.height = Math.round(viewport.height);
+      await page.render({ canvasContext: canvas.getContext("2d"), viewport: viewport }).promise;
+      if (token !== cashPreviewState.pdfToken) return;
+      const live = document.getElementById("cashPreviewBody");
+      if (!live) return;
+      live.innerHTML = "";
+      live.appendChild(canvas);
+      canvas.addEventListener("click", function () { cashPreviewZoomCycle(); });
+      const hint = document.getElementById("cashPreviewHint");
+      if (hint) hint.textContent = "أول صفحة من الـPDF · A موافق · R رفض · F تكبير";
+      cashPreviewZoomApply();
+    }
+
+    async function cashRenderPdfFirst(box, file, entry) {
+      const token = ++cashPreviewState.pdfToken;
+      let timer = 0;
+      try {
+        await Promise.race([
+          cashRenderPdfFirstInner(box, file, entry, token),
+          new Promise(function (_, reject) {
+            timer = setTimeout(function () { reject(new Error("pdf timeout")); }, 9000);
+          })
+        ]);
+      } catch (e) {
+        if (token !== cashPreviewState.pdfToken) return;
+        cashPdfEmbedFallback(document.getElementById("cashPreviewBody"), entry && entry.name);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+
+    /* v122 — «موافق» هو الزرار الافتراضي: الفوكس عليه أول ما الشاشة تفتح وبعد كل قرار،
+       فدوسة Enter واحدة (أو كليك واحدة) بتوافق على الكود وتنقل للي بعده. */
+    function cashOneFocusApprove() {
+      if (typeof activeScreen !== "undefined" && activeScreen !== "cashreview") return;
+      if (cashPreviewState.rejectOpen) return;
+      const panel = document.getElementById("cashPreviewPanel");
+      if (!panel || (panel.closest && panel.closest("[hidden]"))) return;
+      const act = document.activeElement;
+      if (act && act !== document.body) {
+        const tag = String(act.tagName || "").toUpperCase();
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || act.isContentEditable) return;
+      }
+      const btn = document.getElementById("cashPreviewApprove");
+      if (!btn || btn.disabled) return;
+      try { btn.focus({ preventScroll: true }); } catch (e) { btn.focus(); }
+    }
+
+    /* v121 — يوم التقرير بصيغة DD/MM/YYYY زي شيت البرنامج */
+    function cashOneDayText(iso) {
+      const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) return "";
+      return m[3] + "/" + m[2] + "/" + m[1];
+    }
+
+    /* v121 — إجمالي الفرع في اليوم: من التقرير المطابَق لو موجود، وإلا من عدّادات المراجعين */
+    function cashOneBranchTotal(branch) {
+      const rep = cashState.report || {};
+      if (Array.isArray(rep.codes) && rep.codes.length) return rep.codes.length;
+      const t = (reviewCountState && reviewCountState.pendingTotals) ? reviewCountState.pendingTotals[String(branch || "")] : null;
+      if (t) return Number(t.cash || 0) + Number(t.ajel || 0);
+      return 0;
+    }
+
+    function cashOnePaintMeta(item) {
+      const nameEl = document.getElementById("cashOneName");
+      const compEl = document.getElementById("cashOneCompany");
+      const amtEl = document.getElementById("cashOneAmount");
+      const insEl = document.getElementById("cashOneInsurance");
+      const progEl = document.getElementById("cashOneProgress");
+      const leftEl = document.getElementById("cashOneLeft");
+      const decEl = document.getElementById("cashOneDecided");
+      const doneEl = document.getElementById("cashOneDone");
+      const list = cashPreviewList();
+      const info = item ? (cashByCode(item.code) || {}) : {};
+      const row = item ? (cashRowOf(item.code) || {}) : {};
+      /* البيانات من صف التقرير لنفس الكود — للعرض بس، مفيش أي مبلغ بيتخزن */
+      if (nameEl) nameEl.textContent = item ? (info.name || "-") : "-";
+      if (compEl) compEl.textContent = item ? (info.contract || "-") : "-";
+      if (insEl) insEl.textContent = item ? (info.payer || "-") : "-";
+      if (amtEl) {
+        let amount = "";
+        if (item) {
+          const cashN = Number(row.cash || 0);
+          const ajelN = Number(row.payer || 0);
+          if (cashN > 0) amount = cashMoney(row.cash);
+          else if (ajelN > 0) amount = cashMoney(row.payer);
+        }
+        amtEl.textContent = amount || "-";
+      }
+      /* v121 — بانل البيانات على اليمين: الفرع واليوم، العائد، عدد المحولين، الملفات، عدد المراجعين */
+      const bdEl = document.getElementById("cashOneBranchDay");
+      const retEl = document.getElementById("cashOneReturn");
+      const trEl = document.getElementById("cashOneTransfers");
+      const flEl = document.getElementById("cashOneFiles");
+      const rvEl = document.getElementById("cashOneReviewers");
+      const rep = cashState.report || {};
+      if (bdEl) {
+        if (!item) {
+          bdEl.textContent = "-";
+        } else {
+          const brName = info.branchName || cashBranchNameOf(item.code) || rep.branch || "";
+          const dayText = cashOneDayText(row.day) ||
+            cashOneDayText(cashState.dayDirName) ||
+            cashOneDayText(rep.dateTo && (rep.dateTo.iso || rep.dateTo)) ||
+            cashOneDayText(rep.dateFrom && (rep.dateFrom.iso || rep.dateFrom)) ||
+            cashOneDayText(cashTodayKey());
+          bdEl.innerHTML = "<b>" + escapeHtml(brName || "-") + "</b>" +
+            '<span class="cash-one-sub">' + escapeHtml("النقدي" + (dayText ? " · " + dayText : "")) + "</span>";
+        }
+      }
+      if (retEl) {
+        /* العائد = إجمالي اليوم من التقرير المطابَق (نقدي + آجل) — عرض بس */
+        const tot = Number((rep.totals && rep.totals.total) || 0);
+        retEl.textContent = item && tot > 0 ? cashMoney(tot) : "-";
+      }
+      if (trEl) {
+        const n = item ? (Array.isArray(rep.codes) ? rep.codes.length : 0) : 0;
+        trEl.textContent = item && n ? String(n) : "-";
+      }
+      if (flEl) {
+        const nf = item ? ((item.files || []).length) : 0;
+        flEl.textContent = item ? String(nf) : "-";
+      }
+      if (rvEl) {
+        /* عدد المراجعين = اللي اتراجع من إجمالي الفرع في اليوم */
+        const listR = cashPreviewList();
+        const doneN = listR.filter(function (x) { return Boolean(cashDecision(x.code)); }).length;
+        const totalN = item ? cashOneBranchTotal(cashBranchOf(item.code)) : 0;
+        rvEl.textContent = item ? (doneN + " من " + (totalN || listR.length)) : "-";
+      }
+      const undecided = cashOneUndecidedIndexes().length;
+      const pos = item ? (Number(cashState.presentIdx) + 1) : 0;
+      if (progEl) progEl.textContent = pos + " من " + list.length;
+      if (leftEl) leftEl.textContent = undecided ? ("فاضل " + undecided) : "كلهم اتقرروا";
+      const dec = item ? cashDecision(item.code) : null;
+      if (decEl) {
+        if (!dec) {
+          decEl.hidden = true;
+          decEl.className = "cash-one-decided";
+          decEl.textContent = "";
+        } else {
+          decEl.hidden = false;
+          decEl.className = "cash-one-decided " + (dec.state === "ok" ? "is-ok" : "is-no");
+          decEl.textContent = dec.state === "ok"
+            ? "قرارك: مستند صحيح نقدي"
+            : ("قرارك: مرفوض — " + (dec.reason || "من غير سبب"));
+        }
+      }
+      if (doneEl) {
+        if (list.length && undecided === 0) {
+          const okN = list.filter(function (x) { const d = cashDecision(x.code); return d && d.state === "ok"; }).length;
+          doneEl.hidden = false;
+          doneEl.innerHTML = "كل الأكواد اتقررت (" + list.length + " كود): صحيح نقدي " + okN + " · مرفوض " + (list.length - okN) +
+            ' — <button type="button" class="btn-light cash-mini-btn" id="cashOneShowAll">عرض كل الأكواد</button>';
+          const b = document.getElementById("cashOneShowAll");
+          if (b) b.addEventListener("click", function () { cashOneToggleList(true); });
+        } else {
+          doneEl.hidden = true;
+          doneEl.innerHTML = "";
+        }
+      }
+      const reasons = (state.lookups && state.lookups.mistakes) ? state.lookups.mistakes : [];
+      const dl = document.getElementById("cashOneReasons");
+      if (dl) {
+        dl.innerHTML = reasons.map(function (r) { return '<option value="' + escapeHtml(r) + '"></option>'; }).join("");
+      }
+      const box = document.getElementById("cashOneRejectBox");
+      if (box) box.hidden = !cashPreviewState.rejectOpen;
+    }
+
+    async function cashPreviewPaint(force) {
+      const body = document.getElementById("cashPreviewBody");
+      const codeEl = document.getElementById("cashPreviewCode");
+      const fileEl = document.getElementById("cashPreviewFile");
+      if (!body) return;
+      const item = cashPreviewCurrent();
+      cashOnePaintMeta(item);
+      cashOneFocusApprove();
+      if (!item) {
+        cashPreviewReleaseUrl();
+        cashPreviewState.key = "";
+        if (codeEl) codeEl.textContent = "—";
+        cashPreviewPaintFiles(null);
+        body.innerHTML = '<span class="cash-mini">مفيش أكواد ليها مستند لسه.</span>';
+        return;
+      }
+      const digits = cashDigits(item.code);
+      if (digits !== cashPreviewState.digits) {
+        cashPreviewState.digits = digits;
+        cashPreviewState.fileIdx = 0;
+        cashPreviewState.zoom = 1;
+        cashPreviewState.key = "";
+      }
+      const files = item.files || [];
+      if (cashPreviewState.fileIdx >= files.length) cashPreviewState.fileIdx = 0;
+      const entry = files[cashPreviewState.fileIdx] || null;
+      if (codeEl) codeEl.textContent = cashDisplayCode(item.code);
+      if (fileEl) fileEl.textContent = entry ? ("الملف: " + entry.name) : "";
+      cashPreviewPaintFiles(item);
+      const key = digits + "|" + cashPreviewState.fileIdx + "|" + (entry ? entry.name : "");
+      if (!force && key === cashPreviewState.key && cashPreviewState.url) {
+        cashPreviewZoomApply();
+        return;
+      }
+      cashPreviewReleaseUrl();
+      cashPreviewState.key = key;
+      if (!entry) {
+        body.innerHTML = '<span class="cash-mini">مفيش ملف مرتبط بالكود ده.</span>';
+        const tb0 = document.getElementById("cashPreviewNewTab");
+        if (tb0) tb0.hidden = true;
+        return;
+      }
+      body.innerHTML = '<span class="cash-mini">بفتح الملف…</span>';
+      let file = null;
+      try {
+        if (!entry.handle || typeof entry.handle.getFile !== "function") throw new Error("no handle");
+        file = await entry.handle.getFile();
+      } catch (e) {
+        cashPreviewState.key = "";
+        const tb1 = document.getElementById("cashPreviewNewTab");
+        if (tb1) tb1.hidden = true;
+        cashPreviewMissing(entry);
+        return;
+      }
+      if (!file) { cashPreviewMissing(entry); return; }
+      const isPdf = /\.pdf$/i.test(String(entry.name || ""));
+      const url = URL.createObjectURL(file);
+      cashPreviewState.url = url;
+      const live = document.getElementById("cashPreviewBody");
+      if (!live) return;
+      const tabBtn = document.getElementById("cashPreviewNewTab");
+      if (tabBtn) tabBtn.hidden = !isPdf;
+      if (isPdf) {
+        /* v122 — صورة أول صفحة بدل عارض المتصفح، عشان المستند يبان على طول */
+        live.innerHTML = '<span class="cash-mini">بجهّز صورة المستند…</span>';
+        cashRenderPdfFirst(live, file, entry);
+      } else {
+        live.innerHTML = '<img class="cash-preview-img" id="cashPreviewImg" alt="' + escapeHtml(entry.name) + '" src="' + url + '">';
+        const img = document.getElementById("cashPreviewImg");
+        if (img) {
+          img.addEventListener("click", function () { cashPreviewZoomCycle(); });
+        }
+      }
+      cashPreviewZoomApply();
+    }
+
+    function cashOneToggleList(on) {
+      const wrap = document.getElementById("cashPresentWrap");
+      const btn = document.getElementById("cashPresentToggle");
+      if (!wrap) return;
+      const show = typeof on === "boolean" ? on : wrap.hidden;
+      wrap.hidden = !show;
+      if (btn) btn.textContent = show ? "إخفاء القائمة" : "عرض كل الأكواد";
+      if (show) cashPreviewMarkRows();
+    }
+
+    function cashPreviewHandleKey(ev) {
+      if (activeScreen !== "cashreview") return;
+      const t = ev.target;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+      if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      const list = cashPreviewList();
+      if (!list.length) return;
+      const current = cashPreviewCurrent();
+      if (!current) return;
+      const key = ev.key;
+      if (key === "ArrowDown" || key === "ArrowUp") {
+        ev.preventDefault();
+        cashPreviewStep(key === "ArrowDown" ? 1 : -1);
+      } else if (key === "Enter") {
+        const okBtn = document.getElementById("cashPreviewApprove");
+        if (okBtn && document.activeElement === okBtn) return;  /* الزرار بيعمل كليك لوحده */
+        ev.preventDefault();
+        cashOneDecide("ok", "");
+      } else if (key === "a" || key === "A") {
+        ev.preventDefault();
+        cashOneDecide("ok", "");
+      } else if (key === "r" || key === "R") {
+        ev.preventDefault();
+        cashOneOpenReject();
+      } else if (key === "f" || key === "F") {
+        ev.preventDefault();
+        cashPreviewSetFull(!cashPreviewState.full);
+      } else if (key === "Escape") {
+        if (cashPreviewState.rejectOpen) { ev.preventDefault(); cashOneCancelReject(); }
+        else if (cashPreviewState.zoom !== 1) { ev.preventDefault(); cashPreviewZoom(1); }
+        else if (cashPreviewState.full) { ev.preventDefault(); cashPreviewSetFull(false); }
+      }
+    }
+
+    function bindCashPreviewPanel() {
+      const fullBtn = document.getElementById("cashPreviewFullBtn");
+      if (fullBtn && !fullBtn.dataset.bound) {
+        fullBtn.dataset.bound = "1";
+        fullBtn.addEventListener("click", function () { cashPreviewSetFull(!cashPreviewState.full); });
+      }
+      const okBtn = document.getElementById("cashPreviewApprove");
+      if (okBtn && !okBtn.dataset.bound) {
+        okBtn.dataset.bound = "1";
+        okBtn.addEventListener("click", function () { cashOneDecide("ok", ""); });
+      }
+      const noBtn = document.getElementById("cashPreviewReject");
+      if (noBtn && !noBtn.dataset.bound) {
+        noBtn.dataset.bound = "1";
+        noBtn.addEventListener("click", function () { cashOneOpenReject(); });
+      }
+      const prevBtn = document.getElementById("cashOnePrev");
+      if (prevBtn && !prevBtn.dataset.bound) {
+        prevBtn.dataset.bound = "1";
+        prevBtn.addEventListener("click", function () { cashPreviewStep(-1); });
+      }
+      const nextBtn = document.getElementById("cashOneNext");
+      if (nextBtn && !nextBtn.dataset.bound) {
+        nextBtn.dataset.bound = "1";
+        nextBtn.addEventListener("click", function () { cashPreviewStep(1); });
+      }
+      const confBtn = document.getElementById("cashOneRejectConfirm");
+      if (confBtn && !confBtn.dataset.bound) {
+        confBtn.dataset.bound = "1";
+        confBtn.addEventListener("click", function () { cashOneConfirmReject(); });
+      }
+      const cancBtn = document.getElementById("cashOneRejectCancel");
+      if (cancBtn && !cancBtn.dataset.bound) {
+        cancBtn.dataset.bound = "1";
+        cancBtn.addEventListener("click", function () { cashOneCancelReject(); });
+      }
+      const togBtn = document.getElementById("cashPresentToggle");
+      if (togBtn && !togBtn.dataset.bound) {
+        togBtn.dataset.bound = "1";
+        togBtn.addEventListener("click", function () { cashOneToggleList(); });
+      }
+      const tabBtn = document.getElementById("cashPreviewNewTab");
+      if (tabBtn && !tabBtn.dataset.bound) {
+        tabBtn.dataset.bound = "1";
+        tabBtn.addEventListener("click", function () {
+          if (cashPreviewState.url) window.open(cashPreviewState.url, "_blank", "noopener");
+        });
+      }
+      const body = document.getElementById("cashPresentBody");
+      if (body && !body.dataset.selBound) {
+        body.dataset.selBound = "1";
+        body.addEventListener("click", function (ev) {
+          const tr = ev.target.closest ? ev.target.closest("tr[data-cash-sel]") : null;
+          if (!tr) return;
+          if (ev.target.closest("button, input, a, select, textarea")) return;
+          cashPreviewSelect(tr.dataset.cashSel);
+        });
+      }
+      if (!document.body.dataset.cashPreviewKeys) {
+        document.body.dataset.cashPreviewKeys = "1";
+        document.addEventListener("keydown", cashPreviewHandleKey);
       }
     }
 
