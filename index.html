@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v126-branch-from-files" />
+    <meta name="alfa-ui-build" content="v129-real-file-names" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -5246,6 +5246,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const definite = error?.code && !/^(?:08|PGRST5)/.test(String(error.code));
       return label + ": " + (definite ? "الطلب اترفض. " : "تعذّر تأكيد الحفظ. حدّث السجل قبل التكرار. ") + pgErrorText(error);
     }
+    
     function reportDbError(label, error) {
       const banner = document.getElementById("dbErrorBanner");
       const detail = document.getElementById("dbErrorDetail");
@@ -10623,7 +10624,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     }
 
     let permsModalUserId = null;
-        function canManagePermissions() {
+
+    function canManagePermissions() {
       /* الكتابة في user_permission_overrides تتطلب admin.manage_roles و is_active_admin() معًا */
       return isActiveAdmin() && hasPerm("admin.manage_roles");
     }
@@ -10976,7 +10978,6 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
        فالقيمة الفاضية "" مقصودة، مش نسيان. باقي الأعمدة: id و sort_order و is_visible
        ليهم قيم افتراضية، و required_perm_key و badge_color بيقبلوا null. */
     const NAV_INSERT_FALLBACKS = { icon_name: "", route_path: "" };
-
     function buildNavInsertRow(item, sortOrder) {  /* بياخد label و visible من البند نفسه، وده اللي saveNavRow بيعدله قبل الحفظ */
       return {
         nav_key: item.key,
@@ -13056,11 +13057,19 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     }
 
     function cashBranchOf(code) {
+      /* v129 — الفرع من محرّك الأكواد الأول: هو اللي بيعرف إن 72 فرع من رقمين
+         و197 من تلاتة. أول 3 أرقام كانت بتطلّع «722» لفرع 72. */
+      const byEngine = cashBranchFromDigits(code);
+      if (byEngine) return byEngine;
       const info = cashByCode(code);
-      if (info && info.formatted && info.formatted.indexOf("-") !== -1) return info.formatted.split("-")[0];
+      if (info && info.formatted && info.formatted.indexOf("-") !== -1) {
+        const f = info.formatted.split("-")[0];
+        const known = (window.AlfaCodes && window.AlfaCodes.BRANCHES && window.AlfaCodes.BRANCHES[f]);
+        if (known) return f;
+      }
       const parsed = parseCode(cashDigits(code));
       if (parsed && parsed.valid) return String(parsed.branchCode);
-      return cashDigits(code).slice(0, 3);
+      return "";
     }
 
     function cashIsExcluded(code) {
@@ -13082,27 +13091,110 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     /* v126 — ترتيب تحديد فرع الفولدر:
        1) أول 3 أرقام في اسم الفولدر  2) أكواد الملفات اللي جوه الفولدر
        3) أول سطر في التقرير المحمّل. والملاحظة بتقول الفرع جاي منين. */
+    /* v127 — فرع الملف بيتقرا بمحرّك الأكواد نفسه (parseTransferCode)، مش بأول
+       3 أرقام: فرع 72 كوده 11 رقم (72261234826)، فأول 3 أرقام بتدّي 722 غلط. */
+    function cashBranchFromDigits(digits) {
+      const d = cashDigits(digits);
+      if (!d || d.length < 6) return "";
+      const api = window.AlfaCodes;
+      if (api && typeof api.parseTransferCode === "function") {
+        const p = api.parseTransferCode(d);
+        /* بنقبل الفرع بس لو المحرّك عارفه — عشان ما نطلعش «فرع 722» وهمي */
+        if (p && p.ok && p.branch && p.branchKnown) return String(p.branch);
+        /* v128 — لو فيه أكتر من قراءة (زي 197261200125: ممكن «1» أو «197»)،
+           بنختار اللي شهره صح (01..12)، وبعدها الأطول. */
+        const tries = [];
+        for (let len = 1; len <= 3; len++) {
+          if (d.length <= len + 4) continue;
+          const branchText = d.slice(0, len);
+          const period = d.slice(len, len + 4);
+          const seq = d.slice(len + 4);
+          if (!seq) continue;
+          const month = Number(period.slice(2, 4));
+          const knownBranch = api.BRANCHES && api.BRANCHES[branchText];
+          if (knownBranch && month >= 1 && month <= 12) tries.push(branchText);
+        }
+        if (tries.length) {
+          tries.sort(function (a, b) { return b.length - a.length; });
+          return tries[0];
+        }
+      }
+      return "";
+    }
+
+    /* v128 — قراءة كود من اسم الملف بأكتر من شكل:
+       فرع-فترة-تسلسل (197-26-12-00125 أو 197261200125)،
+       أو التسلسل الأول والفرع في الآخر (00125-12-26-197). */
+    function cashCodeFromFileName(name) {
+      const base = String(name || "").replace(/\.[^.]+$/, "");
+      const runs = base.match(/\d+/g) || [];
+      if (!runs.length) return { branch: "", digits: "" };
+      const concat = runs.join("");
+      let br = cashBranchFromDigits(concat);
+      if (br) return { branch: br, digits: concat };
+      if (runs.length >= 3) {
+        const api = window.AlfaCodes;
+        const last = String(runs[runs.length - 1]).replace(/^0+/, "");
+        const knownLast = api && api.BRANCHES && api.BRANCHES[last];
+        if (knownLast) {
+          const seq = runs[0];
+          const mm = runs.length >= 4 ? runs[runs.length - 3] : runs[1];
+          const yy = runs.length >= 4 ? runs[runs.length - 2] : runs[2];
+          const rebuilt = last + yy + mm + seq;
+          br = cashBranchFromDigits(rebuilt);
+          if (br) return { branch: br, digits: rebuilt };
+        }
+      }
+      return { branch: "", digits: concat };
+    }
+
+    /* اسم فولدر زي «72 أكتوبر…» أو «197 الشروق…»: بنجرب الأرقام اللي في أوله
+       على قايمة الفروع، ولو مش معروفة بنقص رقم ونعيد. */
+    function cashBranchFromLabel(name) {
+      const m = String(name || "").match(/^(\d{1,3})/);
+      if (!m) return "";
+      const run = m[1];
+      const known = function (b) {
+        if (window.AlfaCodes && window.AlfaCodes.BRANCHES && window.AlfaCodes.BRANCHES[b]) return true;
+        if (typeof BRANCHES !== "undefined" && Array.isArray(BRANCHES)) {
+          return BRANCHES.some(function (x) { return String(x.code) === b; });
+        }
+        return false;
+      };
+      if (known(run)) return run;
+      for (let len = run.length - 1; len >= 1; len--) {
+        if (known(run.slice(0, len))) return run.slice(0, len);
+      }
+      return "";
+    }
+
     function cashBranchFromFileNames(files) {
       const counts = {};
+      let unreadable = 0;
+      const samples = [];
       (files || []).forEach(function (f) {
-        const d = cashDigits(f && f.name);
-        if (d.length < 3) return;
-        const b = d.slice(0, 3);
-        counts[b] = (counts[b] || 0) + 1;
+        const got = cashCodeFromFileName(f && f.name);
+        if (!got.branch) {
+          unreadable += 1;
+          if (samples.length < 3) samples.push(String(f && f.name || ""));
+          return;
+        }
+        counts[got.branch] = (counts[got.branch] || 0) + 1;
       });
       let best = "", bestN = 0;
       Object.keys(counts).forEach(function (b) {
         if (counts[b] > bestN) { best = b; bestN = counts[b]; }
       });
-      return { code: best, count: bestN, others: Object.keys(counts).filter(function (b) { return b !== best; }) };
+      return { code: best, count: bestN, unreadable: unreadable, samples: samples, others: Object.keys(counts).filter(function (b) { return b !== best; }) };
     }
 
     function cashResolveBranch(files) {
       const dir = String(cashState.branchDirName || "");
-      const m = dir.match(/^(\d{2,3})/);
-      if (m) return { code: m[1], from: "name" };
+      const fromName = cashBranchFromLabel(dir);
+      if (fromName) return { code: fromName, from: "name" };
       const fromFiles = cashBranchFromFileNames(files || cashState.files || []);
-      if (fromFiles.code) return { code: fromFiles.code, from: "files", count: fromFiles.count, others: fromFiles.others };
+      if (fromFiles.code) return { code: fromFiles.code, from: "files", count: fromFiles.count, others: fromFiles.others, unreadable: fromFiles.unreadable, samples: fromFiles.samples };
+      if (fromFiles.unreadable) return { code: "", from: "none", unreadable: fromFiles.unreadable, samples: fromFiles.samples };
       if (typeof cashReportBranchOf === "function") {
         const rep = cashReportBranchOf({ fileName: cashState.fileName, report: cashState.report });
         if (rep && rep.code) return { code: String(rep.code), from: "report" };
@@ -13114,6 +13206,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const res = cashState.branchResolved;
       if (res && res.code) return String(res.code);
       return cashResolveBranch(cashState.files || []).code;
+    }
+
+    /* الفرع اللي الكود بتاعه نفسه بيقول عليه — للمقارنة والتشخيص */
+    function cashCodeBranchByEngine(code) {
+      const byEngine = cashBranchFromDigits(code);
+      if (byEngine) return byEngine;
+      return String(cashBranchOf(code) || "");
     }
 
     function cashCodeBranch(code) {
@@ -13142,7 +13241,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const active = cashActiveBranch();
       return r.codes.filter(function (code) {
         if (cashIsExcluded(code)) return false;
-        if (active && cashCodeBranch(code) !== active) return false;
+        if (active && cashCodeBranchByEngine(code) !== active) return false;
         return true;
       });
     }
@@ -13391,6 +13490,18 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       cashState.scanErrors = res.errors || [];
       /* v126 — الفرع بيتحدد قبل المطابقة: اسم الفولدر، وإلا أكواد الملفات، وإلا التقرير */
       cashState.branchResolved = cashResolveBranch(cashState.files);
+      /* v128 — لو فيه ملفات ومش عارفين فرعها، مابنطابقش خالص: أحسن من إننا
+         نحسب أكواد فروع تانية «ناقص» وتطلع أخطاء غلط */
+      if (!cashState.branchResolved.code && (cashState.files || []).length) {
+        cashState.match = { present: [], missing: [] };
+        cashState.presentIdx = null;
+        cashState.matchNote = "مش قادر أقرا فرع الفولدر من أسماء الملفات" +
+          (cashState.branchResolved.unreadable ? " (" + cashState.branchResolved.unreadable + " ملف)" : "") +
+          (cashState.branchResolved.samples && cashState.branchResolved.samples.length ? " — زي: " + cashState.branchResolved.samples.join(" · ") : "") +
+          " — مفيش مطابقة. اتأكد إن اسم الملف فيه الكود، أو اختَر فولدر الفرع من القائمة.";
+        renderCashScreen();
+        return;
+      }
       /* المطابقة بمحرّك الإضافة v1.9 نفسه: codes.js بيفهرس الأرقام الموصولة
          في اسم الملف، فـ 197-26-12-00125.jpg و 197261200125.jpg و
          197 26 12 00125 (1).jpg كلهم يتطابقوا مع نفس الكود. */
@@ -13415,8 +13526,12 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const srcText = resBr.from === "name" ? "الفرع اتحدد من اسم الفولدر"
         : resBr.from === "files" ? ("الفرع اتحدد من الأكواد اللي جوه الفولدر" + (resBr.count ? " (" + resBr.count + " ملف)" : ""))
         : resBr.from === "report" ? "الفرع اتحدد من التقرير (أول سطر)"
-        : "مفيش فرع محدد";
+        : "مش قادر أقرا فرع الفولدر من الأسماء";
       bits.push(label ? ("المراجعة على فرع " + label + " · " + srcText) : srcText);
+      if (resBr.unreadable) {
+        bits.push("مش قادر أقرا كود " + resBr.unreadable + " ملف من أسمائهم" +
+          (resBr.samples && resBr.samples.length ? " (زي: " + resBr.samples.join(" · ") + ")" : ""));
+      }
       if (!cashState.branchDirName) {
         bits.push("الفولدر المفتوح هو اللي بيتقرا كله");
       }
@@ -13425,8 +13540,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         bits.push("التقرير المحمّل مفيهوش أي كود للفرع ده — اتأكد إن التقرير والفولدر على نفس الفرع");
       }
       const otherBranchFiles = activeBr ? (cashState.files || []).filter(function (f) {
-        const d = cashDigits(f.name || "");
-        return d.length >= 3 && d.slice(0, 3) !== activeBr;
+        const b = cashCodeFromFileName(f && f.name).branch;
+        return b && b !== activeBr;
       }).length : 0;
       if (otherBranchFiles) {
         bits.push("فيه " + otherBranchFiles + " ملف لكود فرع تاني في نفس الفولدر — اتشالوا من المطابقة");
@@ -14651,7 +14766,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       /* v124 — آجل الفرع الحالي بس لو الشيت فيه أكتر من فرع */
       const active = (typeof cashActiveBranch === "function") ? cashActiveBranch() : "";
       return (r.ajelCodes || []).filter(function (code) {
-        return !active || String(cashBranchOf(code)) === active;
+        return !active || String(cashCodeBranchByEngine(code)) === active;
       }).map(function (code) {
         const info = (r.byCode && r.byCode[code]) || {};
         const row = (r.rows || []).find(function (x) { return x.accNo === code; }) || {};
@@ -15782,7 +15897,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const active = cashActiveBranch();
       const cashCount = cashCodes().length;
       const ajelCount = (rep.ajelCodes || []).filter(function (c) {
-        return !active || String(cashBranchOf(c)) === active;
+        return !active || String(cashCodeBranchByEngine(c)) === active;
       }).length;
       reviewCountSetTotals(branch, cashCount, ajelCount);
     }
@@ -16558,7 +16673,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         if (!item) {
           bdEl.textContent = "-";
         } else {
-          const brName = info.branchName || cashBranchNameOf(item.code) || rep.branch || "";
+          /* v129 — اسم الفرع من الكود نفسه الأول، مش من قراءة التقرير */
+          const brName = cashBranchNameOf(cashBranchOf(item.code)) || info.branchName || rep.branch || "";
           const dayText = cashOneDayText(row.day) ||
             cashOneDayText(cashState.dayDirName) ||
             cashOneDayText(rep.dateTo && (rep.dateTo.iso || rep.dateTo)) ||
