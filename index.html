@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v130-excluded-saved" />
+    <meta name="alfa-ui-build" content="v134-branch-picker" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -1831,6 +1831,36 @@
     .cash-preview-panel.is-full .cash-one-doc { height: auto; flex: 1 1 auto; min-height: 0; }
     .cash-one-actions [hidden] { display: none !important; }
     .cash-one-bar [hidden] { display: none !important; }
+
+/* v133 — بانر نهاية المراجعة ونتيجة الإضافة */
+.cash-done-banner {
+  margin: 4px 0 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #2e7d32;
+  background: #e8f5e9;
+  color: #1b5e20;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.7;
+}
+.cash-done-banner.is-bad {
+  border-color: var(--danger);
+  background: #fdecea;
+  color: #a01b12;
+}
+.cash-done-banner.is-info {
+  border-color: #b58900;
+  background: #fff8e1;
+  color: #7a5b00;
+}
+.cash-done-banner .cash-done-sub {
+  display: block;
+  margin-top: 3px;
+  font-size: 11.5px;
+  font-weight: 400;
+  opacity: .9;
+}
   </style>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
@@ -2164,6 +2194,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             <select id="cashBranchFolderSel"></select>
             <label class="cash-note" for="cashDayFolderSel">اليوم</label>
             <select id="cashDayFolderSel"></select>
+            <!-- v134 — الفرع اللي المراجعة بتمشي عليه، وأحمد يغيّره بنفسه -->
+            <label class="cash-note" for="cashBranchPick">الفرع</label>
+            <select id="cashBranchPick" style="max-width: 240px;" title="اختَر الفرع اللي هتراجع عليه — المطابقة والعدادات وشيت الأخطاء كلهم عليه"></select>
+            <button type="button" class="btn-light cash-mini-btn" id="cashBranchAuto" hidden title="رجّع الفرع اللي البرنامج استنتجه من الفولدر">تلقائي</button>
             <button type="button" class="btn-accent" id="cashRunMatchBtn">مطابقة الأكواد</button>
           </div>
           <div id="cashFolderInfo" class="cash-note"></div>
@@ -2182,6 +2216,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
             <span>٣. النتيجة</span>
             <span class="cash-counts" id="cashCounters"></span>
           </div>
+          <!-- v133 — بانر واضح: خلصت المراجعة / نتيجة الإضافة لشيت أخطاء الفروع -->
+          <div id="cashDoneBanner" class="cash-done-banner" hidden></div>
           <div id="cashResultNote" class="cash-note"></div>
           <div id="cashInvalidNote" class="cash-note"></div>
           <div id="cashAjelNote" class="cash-note"></div>
@@ -2239,7 +2275,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           <div class="cash-bar">
             <!-- v109 — «ابدأ المراجعة» اتشال: القرار بقى من عمود «إجراء» في جدول الأكواد اللي ليها مستند -->
             <button type="button" class="btn-primary" id="cashPushBtn">أضف إلى أخطاء الفروع</button>
-            <span class="cash-note">اللي عليه علامة ✓ بس هو اللي بيروح شيت أخطاء الفروع: الناقص بوصف «نقدي بدون مستند»، والمرفوض بالسبب اللي كتبته.</span>
+            <span class="cash-note">اللي عليه علامة ✓ بس هو اللي بيروح شيت أخطاء الفروع: الناقص بيتسجل من غير أي كلام في الملاحظات، والمرفوض بالسبب اللي كتبته.</span>
           </div>
           <div id="cashPushNote" class="cash-note"></div>
           <div class="table-wrap">
@@ -5620,7 +5656,6 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       Object.keys(profileNames).forEach(function (k) { delete profileNames[k]; });
       T.profiles.forEach(function (p) { profileNames[p.id] = p.full_name || p.username || "مستخدم"; });
       const nameOf = function (id) { return id ? profileNames[id] || "" : ""; };
-      
 
       /* ---------- الأدوار والصلاحيات ---------- */
       permCatalog = T.permissions;
@@ -5678,7 +5713,6 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       });
       profileRow = T.profiles.find(function (p) { return p.id === currentProfileId; }) || null;
       state.currentUser = profileRow ? (state.users.find(function (u) { return u.id === profileRow.id; }) || null) : null;
-
       /* ---------- الفروع ---------- */
       branchesFallbackUsed = false;
       BRANCHES = T.branches
@@ -11078,7 +11112,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       saveState();
       renderAll();
     };
-        function canRestoreArchived(entry) {
+
+    function canRestoreArchived(entry) {
       const policy = entry && Object.values(ARCHIVE_UI_POLICY).find((rule) => rule.table === entry.table);
       if (!policy || !(isActiveAdmin() || policy.restore.some((key) => hasPerm(key)))) return false;
       const row = state[policy.collection].find((item) => sameId(item.id, entry.rawId));
@@ -11256,6 +11291,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       }
       return 1 - row[n] / Math.max(m, n);
     }
+    
     function findMistakeMatch(value) {
       const list = (state.lookups && state.lookups.mistakes) || [];
       const raw = String(value || "").trim();
@@ -13010,7 +13046,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
        النسخة دي معاينة بس: مفيش أي كتابة في قاعدة البيانات.
        ============================================================ */
     const CASH_SCREEN_KEY = "cashreview";
-    const CASH_MISSING_NOTE = "نقدي بدون مستند";
+    /* v133 — «نواقص النقدي» بتتسجل من غير أي كلام في الملاحظات (بطلب أحمد) */
+    const CASH_MISSING_NOTE = "";
     const CASH_HEADERS = ["كود الفرع", "Acc.N", "الاسم", "الشركة", "ملاحظات"];
 
     const cashState = {
@@ -13033,9 +13070,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       dayDirName: "",
       dirNames: [],
       days: [],
+      daySkipped: [],
       files: [],
       match: null,
       branchResolved: null,
+      branchManual: "",          /* v134 — الفرع اللي أحمد اختاره بنفسه (فاضي = التلقائي من الفولدر) */
       decisions: {},
       excludedText: "",
       excluded: {},
@@ -13108,7 +13147,14 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (api && typeof api.parseTransferCode === "function") {
         const p = api.parseTransferCode(d);
         /* بنقبل الفرع بس لو المحرّك عارفه — عشان ما نطلعش «فرع 722» وهمي */
-        if (p && p.ok && p.branch && p.branchKnown) return String(p.branch);
+        if (p && p.ok && p.branch && p.branchKnown) {
+          /* v134 — بنقبل قراية المحرّك بس لو شهرها 1..12. من غير الشرط ده
+             «15926125870» كانت بتتحسب فرع «1» بفترة «5926»، فأكواد الفروع
+             1xx (159 و117 و135 و197 …) كانت بتختفي من المراجعة */
+          const per = String(p.period || "");
+          const month = per.length === 4 ? Number(per.slice(2, 4)) : NaN;
+          if (month >= 1 && month <= 12) return String(p.branch);
+        }
         /* v128 — لو فيه أكتر من قراءة (زي 197261200125: ممكن «1» أو «197»)،
            بنختار اللي شهره صح (01..12)، وبعدها الأطول. */
         const tries = [];
@@ -13119,7 +13165,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           const seq = d.slice(len + 4);
           if (!seq) continue;
           const month = Number(period.slice(2, 4));
-          const knownBranch = api.BRANCHES && api.BRANCHES[branchText];
+          /* v134 — الفرع المعروف بييجي من قايمة المحرّك أو من جدول الفروع
+             في البرنامج (159 و117 و135 مش في قايمة المحرّك الثابتة) */
+          const knownBranch = (api.BRANCHES && api.BRANCHES[branchText]) ||
+            ((typeof BRANCHES !== "undefined" && Array.isArray(BRANCHES)) &&
+              BRANCHES.some(function (b) { return String(b.code) === branchText; }));
           if (knownBranch && month >= 1 && month <= 12) tries.push(branchText);
         }
         if (tries.length) {
@@ -13211,6 +13261,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     }
 
     function cashActiveBranch() {
+      /* v134 — لو أحمد اختار الفرع من خانة «الفرع»، اختياره هو اللي يمشي
+         على المطابقة والعدادات وشيت الأخطاء وقايمة المراجعة */
+      if (cashState.branchManual) return String(cashState.branchManual);
       const res = cashState.branchResolved;
       if (res && res.code) return String(res.code);
       return cashResolveBranch(cashState.files || []).code;
@@ -13243,6 +13296,73 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return name ? (code + " — " + name) : code;
     }
 
+    /* v134 — خانة «الفرع» بتعرض الفروع اللي ليها أكواد في التقرير اللي
+       اترفع بس (مش كل فروع البرنامج)، وكل سطر فيه كود الفرع واسمه.
+       الفرع اللي اتحدد من الفولدر بيتحط كمان عشان يبان مختار من الأول. */
+    function cashReportBranches() {
+      const r = cashState.report;
+      const out = [];
+      const seen = {};
+      const add = function (code) {
+        const c = String(code || "");
+        if (!c || seen[c]) return;
+        seen[c] = true;
+        out.push({ code: c, label: cashBranchNameOf(c) });
+      };
+      cashReportBranchCodes().forEach(add);
+      /* الفرع التلقائي (أو اللي أحمد اختاره) لازم يبقى في القايمة، وإلا
+         الخانة مش هتقدر تعرضه وهو مختار */
+      add(cashState.branchManual || (cashState.branchResolved && cashState.branchResolved.code) || "");
+      out.sort(function (a, b) { return Number(a.code) - Number(b.code); });
+      return out;
+    }
+
+    /* v134 — فروع التقرير من غير حساب متكرر مع كل رسم */
+    function cashReportBranchCodes() {
+      const r = cashState.report;
+      if (!r || !Array.isArray(r.codes)) return [];
+      const cache = cashState.reportBranchesCache;
+      if (cache && cache.ref === r && cache.len === r.codes.length) return cache.list;
+      const seen = {};
+      const list = [];
+      r.codes.forEach(function (code) {
+        const br = cashBranchFromDigits(code) || cashBranchOf(code);
+        if (!br || seen[br]) return;
+        seen[br] = true;
+        list.push(br);
+      });
+      cashState.reportBranchesCache = { ref: r, len: r.codes.length, list: list };
+      return list;
+    }
+
+    /* v134 — أحمد بيختار الفرع بنفسه. القيمة الفاضية = «تلقائي» (اللي
+       البرنامج استنتجه من الفولدر). التغيير بيعيد المطابقة على نفس الملفات
+       المقروءة، من غير رفع تقرير ولا اختيار فولدر تاني. */
+    function cashBranchPickChange(value) {
+      const v = String(value || "");
+      if (v === String(cashState.branchManual || "")) return;
+      cashState.branchManual = v;
+      /* المراجعة بتبدأ من أول كود في الفرع الجديد */
+      cashState.presentIdx = null;
+      cashState.reviewIdx = -1;
+      cashState.pushBanner = null;
+      cashState.doneScrollKey = "";
+      /* علامات التحديد بتاعة الفرع القديم مالهاش لازمة في الفرع الجديد */
+      cashState.selected = {};
+      const hasFiles = (cashState.files || []).length > 0;
+      if (cashState.report && (hasFiles || cashState.mainHandle)) {
+        if (hasFiles) {
+          /* نفس الملفات المقروءة: إعادة مطابقة على طول */
+          cashApplyMatch().catch(function () { renderCashScreen(); });
+        } else {
+          cashRunMatch();
+        }
+      } else {
+        renderCashScreen();
+      }
+      if (v) showToast("المراجعة على فرع " + cashActiveBranchLabel() + " — اختيارك");
+    }
+
     function cashCodes() {
       const r = cashState.report;
       if (!r || !Array.isArray(r.codes)) return [];
@@ -13254,6 +13374,15 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       });
     }
 
+    /* v133 — كل أكواد الفرع الحالي (بالمستثنى كمان) — للعدّادات بس */
+    function cashCodesAll() {
+      const r = cashState.report;
+      if (!r || !Array.isArray(r.codes)) return [];
+      const active = cashActiveBranch();
+      if (!active) return [];
+      return r.codes.filter(function (code) { return cashCodeBranchByEngine(code) === active; });
+    }
+
     /* صفوف التقرير بتاعة الفرع الحالي (للعائد وإجماليات البانل) */
     function cashRowsOfActiveBranch() {
       const r = cashState.report;
@@ -13261,15 +13390,27 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const active = cashActiveBranch();
       if (!active) return r.rows;
       return r.rows.filter(function (row) {
+        /* v134 — الفرع بيتقرا من الكود نفسه بنفس قراءة الشاشة كلها
+           (فرع 72 كوده 11 رقم، فأول جزء من الشكل المعروض بيطلّع «722» غلط) */
+        const byEngine = cashCodeBranchByEngine(row.accNo || row.formatted || "");
+        if (byEngine) return byEngine === active;
         const f = String(row.formatted || row.accNo || "");
         return f.split("-")[0] === active;
       });
     }
 
+    /* v133 — الناقص بيتحسب لفرع المراجعة بس. من غير فرع محدد مفيش «ناقص» خالص،
+       عشان مايتسرّبش كود فرع تاني لشيت أخطاء الفروع. */
     function cashMissingSet() {
       const set = {};
       const m = cashState.match;
-      if (m && Array.isArray(m.missing)) m.missing.forEach(function (code) { set[cashDigits(code)] = true; });
+      const active = cashActiveBranch();
+      if (!active || !m || !Array.isArray(m.missing)) return set;
+      m.missing.forEach(function (code) {
+        if (cashIsExcluded(code)) return;
+        if (cashCodeBranchByEngine(code) !== active) return;
+        set[cashDigits(code)] = true;
+      });
       return set;
     }
 
@@ -13314,6 +13455,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       cashState.fileName = file ? file.name : "";
       cashState.report = null;
       cashState.reportError = "";
+      cashState.branchManual = "";
       cashState.match = null;
       cashState.decisions = {};
       cashState.reviewIdx = -1;
@@ -13401,15 +13543,67 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       cashState.branchDirName = "";
       cashState.dayDirName = "";
       cashState.branchResolved = null;
+      /* v134 — فولدر جديد = الفرع التلقائي من جديد */
+      cashState.branchManual = "";
       cashState.match = null;
       cashState.reviewIdx = -1;
       await cashLoadFolderTree();
+    }
+
+    /* v132 — تاريخ فولدر اليوم: الشكل الكامل بيتقرا من محرّك الإضافة،
+       والشكل الناقص (15/12) بيتقرا هنا ويوم الأول دايمًا، والسنة الحالية. */
+    function cashIsoDay(y, m, d) {
+      y = parseInt(y, 10); m = parseInt(m, 10); d = parseInt(d, 10);
+      if (!(y >= 2000 && y <= 2100) || !(m >= 1 && m <= 12) || !(d >= 1 && d <= 31)) return "";
+      const dt = new Date(Date.UTC(y, m - 1, d));
+      if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return "";
+      return y + "-" + (m < 10 ? "0" : "") + m + "-" + (d < 10 ? "0" : "") + d;
+    }
+
+    function cashShortDateInName(name) {
+      const raw = String(name == null ? "" : name);
+      const s = window.AlfaCore.toAsciiDigits ? window.AlfaCore.toAsciiDigits(raw) : raw;
+      /* رقمين + فاصل + رقمين، ومش جزء من تاريخ تلات أجزاء */
+      const re = /(^|\D)(\d{1,2})\s*([-_.\/])\s*(\d{1,2})(?!\s*[-_.\/]\s*\d)(?!\d)/g;
+      let m;
+      while ((m = re.exec(s)) !== null) {
+        let a = parseInt(m[2], 10), b = parseInt(m[4], 10);
+        let d = a, mo = b;
+        if (a > 12 && b <= 12) { d = a; mo = b; }            /* 15/12 — يوم الأول */
+        else if (b > 12 && a <= 12) { d = b; mo = a; }       /* 12/15 — الشكل التاني */
+        else if (a <= 12 && b <= 12) { d = a; mo = b; }      /* 15/12 دايمًا يوم/شهر */
+        else { continue; }
+        const now = new Date();
+        let iso = cashIsoDay(now.getFullYear(), mo, d);
+        if (!iso) continue;
+        /* فولدر بتاريخ لسه بعيد عن النهارده (أكتر من 45 يوم) يبقى سنة فاتت */
+        const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+        const t = Date.parse(iso + "T00:00:00Z");
+        if (t - todayUtc > 45 * 86400000) iso = cashIsoDay(now.getFullYear() - 1, mo, d) || iso;
+        return iso;
+      }
+      return "";
+    }
+
+    function cashDayFolders(names) {
+      const out = [];
+      (names || []).forEach(function (name) {
+        const full = window.AlfaCore.detectDateInName ? window.AlfaCore.detectDateInName(name) : null;
+        const day = full || cashShortDateInName(name);
+        if (day) out.push({ name: name, date: day, shortYear: !full });
+      });
+      out.sort(function (a, b) {
+        if (a.date === b.date) return a.name < b.name ? -1 : 1;
+        return a.date < b.date ? 1 : -1;
+      });
+      return out;
     }
 
     async function cashLoadFolderTree() {
       const main = cashState.mainHandle;
       cashState.dirNames = [];
       cashState.days = [];
+      cashState.daySkipped = [];
       if (!main) { renderCashScreen(); return; }
       const kids = await window.AlfaCore.listChildren(main);
       const hasFilesHere = kids.files.some(function (f) { return cashSupportedName(f.name); });
@@ -13423,6 +13617,20 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       }
       renderCashScreen();
       await cashAutoPickBranchFolder();
+      /* v132 — لو الفولدر اللي اتفتح هو فولدر الفرع نفسه (جواه فولدرات أيام)،
+         الأيام بتظهر في «اليوم» على طول بدل ما تفضل مخفية */
+      if (!cashState.branchDirName && !cashState.days.length) {
+        const asDays = cashDayFolders(cashState.dirNames);
+        if (asDays.length) {
+          const seen2 = {};
+          asDays.forEach(function (d) { seen2[d.name] = 1; });
+          cashState.daySkipped = cashState.dirNames.filter(function (n) { return !seen2[n]; });
+          cashState.dirNames = [];
+          cashState.days = asDays;
+          cashState.folderNote = "الفولدر اللي اخترته هو فولدر الفرع — الأيام اللي جواه بتظهر في «اليوم».";
+          renderCashScreen();
+        }
+      }
     }
 
     async function cashAutoPickBranchFolder() {
@@ -13445,15 +13653,22 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     async function cashSelectBranchFolder(name) {
       cashState.branchDirName = name || "";
       cashState.branchResolved = null;
+      /* v134 — اختيار فولدر فرع جديد بيرجّع الفرع التلقائي */
+      cashState.branchManual = "";
       cashState.dayDirName = "";
       cashState.days = [];
+      cashState.daySkipped = [];
       cashState.match = null;
       cashState.reviewIdx = -1;
       if (!name) { renderCashScreen(); return; }
       const dir = await cashChildDir(cashState.mainHandle, name);
       if (dir) {
         const kids = await window.AlfaCore.listChildren(dir);
-        cashState.days = window.AlfaCore.dayFolders(kids.dirs.map(function (d) { return d.name; }));
+        const dayNames = kids.dirs.map(function (d) { return d.name; });
+        cashState.days = cashDayFolders(dayNames);
+        const seen = {};
+        cashState.days.forEach(function (d) { seen[d.name] = 1; });
+        cashState.daySkipped = dayNames.filter(function (n) { return !seen[n]; });
       }
       renderCashScreen();
     }
@@ -13469,12 +13684,18 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           const dayDir = await cashChildDir(branchDir, cashState.dayDirName);
           scanHandle = dayDir || branchDir;
         }
+      } else if (cashState.dayDirName) {
+        /* v132 — الفولدر المفتوح هو فولدر الفرع: اليوم بيتقرا منه على طول */
+        const dayDir = await cashChildDir(cashState.mainHandle, cashState.dayDirName);
+        if (dayDir) scanHandle = dayDir;
       }
       if (!scanHandle) { showToast("اختَر فولدر المستندات الأول"); return; }
       if (!window.AlfaCore) { showToast("محرّك المطابقة مش محمّل في الصفحة. أعد تحميل الصفحة."); return; }
 
       cashState.scanToken++;
       const token = cashState.scanToken;
+      cashState.pushBanner = null;
+      cashState.doneScrollKey = "";
       cashState.matchNote = "بقرأ أسماء الملفات…";
       renderCashScreen();
       let res;
@@ -13496,13 +13717,23 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       cashState.files = res.files || [];
       cashState.unreadable = res.unsupported || 0;
       cashState.scanErrors = res.errors || [];
-      /* v126 — الفرع بيتحدد قبل المطابقة: اسم الفولدر، وإلا أكواد الملفات، وإلا التقرير */
+      /* v134 — المطابقة نفسها بقت في cashApplyMatch، عشان تغيير الفرع
+         يعيد المطابقة على نفس الملفات من غير قراءة الفولدر تاني */
+      await cashApplyMatch();
+    }
+
+    /* v134 — المطابقة على الملفات المقروءة: الفرع إما اختيار أحمد أو اللي
+       اتحدد من الفولدر (اسم الفولدر، وإلا أكواد الملفات، وإلا التقرير) */
+    async function cashApplyMatch() {
+      /* v126 — الفرع بيتحدد قبل المطابقة */
       cashState.branchResolved = cashResolveBranch(cashState.files);
       /* v130 — المستثنى المحفوظ قايمة واحدة لكل الفروع: بنتأكد إنها محمّلة */
       try { await cashExcludedLoad(); } catch (e) { /* تجاهل */ }
       /* v128 — لو فيه ملفات ومش عارفين فرعها، مابنطابقش خالص: أحسن من إننا
          نحسب أكواد فروع تانية «ناقص» وتطلع أخطاء غلط */
-      if (!cashState.branchResolved.code && (cashState.files || []).length) {
+      /* v134 — لو أحمد اختار الفرع بنفسه، المطابقة بتكمل حتى لو اسم الفولدر
+         مش مقروء: هو اللي قال على الفرع */
+      if (!cashActiveBranch() && (cashState.files || []).length) {
         cashState.match = { present: [], missing: [] };
         cashState.presentIdx = null;
         cashState.matchNote = "مش قادر أقرا فرع الفولدر من أسماء الملفات" +
@@ -13537,13 +13768,19 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         : resBr.from === "files" ? ("الفرع اتحدد من الأكواد اللي جوه الفولدر" + (resBr.count ? " (" + resBr.count + " ملف)" : ""))
         : resBr.from === "report" ? "الفرع اتحدد من التقرير (أول سطر)"
         : "مش قادر أقرا فرع الفولدر من الأسماء";
-      bits.push(label ? ("المراجعة على فرع " + label + " · " + srcText) : srcText);
+      /* v134 — لما يكون الفرع اختيار أحمد، السطر بيقول كده بوضوح */
+      bits.push(label
+        ? ("المراجعة على فرع " + label + (cashState.branchManual ? " (اختيارك)" : " · " + srcText))
+        : srcText);
       if (resBr.unreadable) {
         bits.push("مش قادر أقرا كود " + resBr.unreadable + " ملف من أسمائهم" +
           (resBr.samples && resBr.samples.length ? " (زي: " + resBr.samples.join(" · ") + ")" : ""));
       }
       if (!cashState.branchDirName) {
-        bits.push("الفولدر المفتوح هو اللي بيتقرا كله");
+        const dayPick2 = (cashState.days || []).filter(function (d) { return d.name === cashState.dayDirName; })[0];
+        bits.push(dayPick2
+          ? ("الفولدر المفتوح هو فولدر الفرع · بيتقرا يوم " + cashOneDayText(dayPick2.date) + " بس")
+          : "الفولدر المفتوح هو اللي بيتقرا كله");
       }
       const branchCodeCount = cashCodes().length;
       if (activeBr && branchCodeCount === 0) {
@@ -13573,7 +13810,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     function cashReviewList() {
       const m = cashState.match;
       if (!m || !Array.isArray(m.present)) return [];
-      return m.present.filter(function (item) { return !cashIsExcluded(item.code); });
+      const active = cashActiveBranch();
+      return m.present.filter(function (item) {
+        if (cashIsExcluded(item.code)) return false;
+        /* v133 — كود فرع تاني مايظهرش في مراجعة الفرع ده */
+        if (active && cashCodeBranchByEngine(item.code) !== active) return false;
+        return true;
+      });
     }
 
     function cashReviewCurrent() {
@@ -13721,10 +13964,43 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       daySel.innerHTML = dayOpts;
       daySel.disabled = !cashState.days.length;
 
+      /* v134 — خانة «الفرع»: الافتراضي هو الفرع اللي البرنامج استنتجه،
+         وأحمد يقدر يغيّره، واختياره هو اللي المطابقة بتمشي عليه */
+      const pick = document.getElementById("cashBranchPick");
+      const autoBtn = document.getElementById("cashBranchAuto");
+      const activePick = cashActiveBranch();
+      if (pick) {
+        const choices = cashReportBranches();
+        let pickHtml = "";
+        if (!cashState.report) {
+          pickHtml = '<option value="">— ارفع تقرير الأول —</option>';
+        } else if (!choices.length) {
+          pickHtml = '<option value="">التقرير مفيهوش أكواد</option>';
+        } else {
+          choices.forEach(function (b) {
+            pickHtml += '<option value="' + escapeHtml(b.code) + '"' + (b.code === activePick ? " selected" : "") + ">" +
+              escapeHtml(b.label) + "</option>";
+          });
+        }
+        pick.innerHTML = pickHtml;
+        pick.value = activePick || "";
+        pick.disabled = !choices.length;
+      }
+      if (autoBtn) {
+        /* زرار «تلقائي» بيظهر بس لما يكون الفرع مختار بالإيد —
+           وبنخفي بـ style لأن CSS الأزرار بيغلب خاصية hidden */
+        autoBtn.hidden = !cashState.branchManual;
+        autoBtn.style.display = cashState.branchManual ? "" : "none";
+      }
+
       const bits = [];
       if (cashState.folderNote) bits.push(cashState.folderNote);
       if (cashState.scanErrors && cashState.scanErrors.length) {
         bits.push("فولدرات اتخطت: " + cashState.scanErrors.length + " (" + cashState.scanErrors[0].dir + ": " + cashState.scanErrors[0].message + ")");
+      }
+      if (cashState.daySkipped && cashState.daySkipped.length) {
+        bits.push("فولدرات مش بتاريخ (مش داخلة في اليوم): " + cashState.daySkipped.slice(0, 3).join(" · ") +
+          (cashState.daySkipped.length > 3 ? " و" + (cashState.daySkipped.length - 3) + " غيرها" : ""));
       }
       info.innerHTML = (bits.length ? bits.map(escapeHtml).join("<br>") : '<span class="cash-mini">لسه مفيش فولدر.</span>') +
         '<br><span id="cashMatchNote" class="cash-mini"></span>';
@@ -13738,8 +14014,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const m = cashState.match;
       if (!m) return rows;
       const missingSet = cashMissingSet();
-      (cashState.report ? cashState.report.codes : []).forEach(function (code) {
-        if (cashIsExcluded(code)) return;
+      /* v133 — أكواد فرع المراجعة بس (cashCodes مفلترة بالفرع وبالمستثنى) */
+      cashCodes().forEach(function (code) {
         if (!missingSet[cashDigits(code)]) return;
         const info = cashByCode(code) || {};
         rows.push({
@@ -13748,12 +14024,14 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           code: cashDisplayCode(code),
           name: info.name || "",
           payer: info.payer || "",
-          note: CASH_MISSING_NOTE
+          note: "",
+          missing: true
         });
       });
       cashReviewList().forEach(function (item) {
         const dec = cashDecision(item.code);
         if (!dec || dec.state !== "rejected") return;
+        if (cashActiveBranch() && cashCodeBranchByEngine(item.code) !== cashActiveBranch()) return;
         const info = cashByCode(item.code) || {};
         rows.push({
           digits: cashDigits(item.code),
@@ -13765,6 +14043,49 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         });
       });
       return rows;
+    }
+
+    /* v133 — بانر نهاية المراجعة ونتيجة الإضافة لشيت أخطاء الفروع */
+    function cashPaintDoneBanner() {
+      const el = document.getElementById("cashDoneBanner");
+      if (!el) return;
+      const pb = cashState.pushBanner;
+      const m = cashState.match;
+      const list = cashReviewList();
+      const undecided = list.filter(function (it) { return !cashDecision(it.code); }).length;
+      const okN = list.filter(function (it) { const d = cashDecision(it.code); return d && d.state === "ok"; }).length;
+      const badN = list.filter(function (it) { const d = cashDecision(it.code); return d && d.state === "rejected"; }).length;
+      const excN = cashCodesAll().filter(function (c) { return cashIsExcluded(c); }).length;
+      const brLabel = cashActiveBranchLabel();
+
+      if (pb && pb.text) {
+        el.hidden = false;
+        el.className = "cash-done-banner" + (pb.kind === "bad" ? " is-bad" : pb.kind === "info" ? " is-info" : "");
+        el.innerHTML = escapeHtml(pb.text) +
+          '<span class="cash-done-sub">' +
+          escapeHtml("فرع " + (brLabel || "-") + " · " + okN + " صحيح نقدي · " + badN + " مرفوض" + (excN ? " · " + excN + " مستثنى" : "")) +
+          "</span>";
+        return;
+      }
+
+      if (m && list.length && undecided === 0) {
+        el.hidden = false;
+        el.className = "cash-done-banner";
+        el.innerHTML = escapeHtml("خلصت مراجعة " + (brLabel ? "فرع " + brLabel + " — " : "") + list.length + " كود: صحيح نقدي " + okN + " · مرفوض " + badN + (excN ? " · مستثنى " + excN : "")) +
+          '<span class="cash-done-sub">' +
+          escapeHtml("الخطوة الجاية: علّم على السطور اللي عايزها تحت واضغط «أضف إلى أخطاء الفروع».") +
+          "</span>";
+        const key = String(cashActiveBranch()) + "|" + list.length + "|" + okN + "|" + badN;
+        if (cashState.doneScrollKey !== key) {
+          cashState.doneScrollKey = key;
+          try { el.scrollIntoView({ block: "center" }); } catch (e) { /* مش مشكلة لو مش مدعوم */ }
+        }
+        return;
+      }
+
+      el.hidden = true;
+      el.className = "cash-done-banner";
+      el.innerHTML = "";
     }
 
     function cashRenderResults() {
@@ -13788,12 +14109,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         presentBody.innerHTML = '<tr><td colspan="6" class="cash-empty">لسه مفيش مطابقة.</td></tr>';
         if (presentPill) presentPill.textContent = "0";
         cashSyncPushControls();
+        cashPaintDoneBanner();
         return;
       }
 
-      const excludedCount = (r.codes || []).filter(function (c) { return cashIsExcluded(c); }).length;
-      const present = m ? m.present.length : 0;
-      const missing = m ? m.missing.length : 0;
+      const excludedCount = cashCodesAll().filter(function (c) { return cashIsExcluded(c); }).length;
+      const present = cashReviewList().length;
+      const missing = m ? Object.keys(cashMissingSet()).length : 0;
       const rejected = cashReviewList().filter(function (it) {
         const dec = cashDecision(it.code);
         return dec && dec.state === "rejected";
@@ -13840,8 +14162,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           const pushed = cashRowPushed(row);
           const picked = !pushed && cashIsSelected(row.digits);
           const failed = cashState.pushFailed[row.digits];
-          let noteCell = row.note === CASH_MISSING_NOTE
-            ? '<td class="cash-miss">' + escapeHtml(row.note) + "</td>"
+          /* v133 — خانة الملاحظات فاضية للنواقص، والمرفوض فيها سبب الرفض */
+          let noteCell = row.missing
+            ? "<td></td>"
             : "<td>" + escapeHtml(row.note) + "</td>";
           if (pushed) {
             noteCell = noteCell.replace("</td>",
@@ -13897,6 +14220,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       cashBindRowRejectInput();
       /* v118 — لوحة المعاينة بتترسم مع الجدول، والكود المختار هو اللي بيتعرض */
       cashPreviewPaint();
+      cashPaintDoneBanner();
     }
 
     /* ---------------- ٤) المراجعة ---------------- */
@@ -14138,8 +14462,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const me = getCurrentUser() || {};
       const now = nowIso();
 
-      (r.codes || []).forEach(function (code) {
-        if (cashIsExcluded(code)) return;
+      /* v133 — اللي بيتكتب لشيت أخطاء الفروع أكواد فرع المراجعة بس */
+      cashCodes().forEach(function (code) {
         const d = cashDigits(code);
         const info = cashByCode(code) || {};
         const row = cashRowOf(d) || {};
@@ -14186,7 +14510,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         }
 
         const alreadyPushed = Boolean(cashState.pushed[d]) ||
-          Boolean(cashAlreadyInSheet(d, outcome === "error" ? ((dec && dec.reason) || "") : CASH_MISSING_NOTE));
+          Boolean(cashAlreadyInSheet(d, outcome === "error" ? ((dec && dec.reason) || "") : "", outcome === "missing"));
         if (alreadyPushed && (outcome === "error" || outcome === "missing")) {
           plan.pushedCount = (plan.pushedCount || 0) + 1;
         }
@@ -14222,7 +14546,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
         if (outcome === "missing" && includeMissing && !alreadyPushed) {
           plan.errors.push(Object.assign({}, base, {
-            mistake: CASH_MISSING_NOTE,
+            mistake: "",
+            missing: true,
             payload: {
               transfer_id: existing ? existing.id : null,
               is_manual_entry: !existing,
@@ -14231,8 +14556,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
               acc_n: d,
               patient_name: info.name || null,
               contract: info.contract || info.payer || null,
-              mistake: CASH_MISSING_NOTE,
-              notes: "الكود في تقرير النقدي ومفيش له مستند في فولدر الفرع",
+              mistake: "",
+              notes: "",
               code_year: parts.year,
               code_month: parts.month,
               is_resolved: false,
@@ -14246,7 +14571,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         if (outcome !== "unreviewed") {
           plan.reviews.push(Object.assign({}, base, {
             outcome: outcome,
-            reason: outcome === "error" ? ((dec && dec.reason) || "") : (outcome === "missing" ? CASH_MISSING_NOTE : ""),
+            reason: outcome === "error" ? ((dec && dec.reason) || "") : "",
             payload: {
               batch_id: cashState.batchId || null,
               report_file: cashState.fileName || null,
@@ -14260,7 +14585,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
               payer_name: info.payer || null,
               contract: info.contract || null,
               outcome: outcome,
-              reason: outcome === "error" ? ((dec && dec.reason) || null) : (outcome === "missing" ? CASH_MISSING_NOTE : null),
+              reason: outcome === "error" ? ((dec && dec.reason) || null) : null,
               transfer_id: existing ? existing.id : null,
               reviewed_by: me.id || null,
               reviewed_by_name: me.fullName || null,
@@ -14412,21 +14737,23 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     /* حماية من التكرار بعد إعادة تحميل الصفحة: لو فيه سطر مفتوح في شيت
        الأخطاء بنفس الكود ونفس نوع الخطأ، يبقى الكود ده اتضاف خلاص. */
-    function cashAlreadyInSheet(digits, mistake) {
+    function cashAlreadyInSheet(digits, mistake, isMissing) {
       const list = state.errors || [];
       const wantMistake = String(mistake || "").trim();
       for (let i = 0; i < list.length; i++) {
         const e = list[i];
         if (!e || e.archived) continue;
         if (String(e.accN || "") !== String(digits || "")) continue;
-        if (String(e.mistake || "").trim() !== wantMistake) continue;
+        /* v133 — سطر النقص ملاحظاته فاضية، فبنطابقه على الفاضي مش على نص */
+        const eMistake = String(e.mistake || "").trim();
+        if (isMissing ? eMistake !== "" : eMistake !== wantMistake) continue;
         return e;
       }
       return null;
     }
 
     function cashRowPushed(row) {
-      return cashState.pushed[row.digits] || cashAlreadyInSheet(row.digits, row.note);
+      return cashState.pushed[row.digits] || cashAlreadyInSheet(row.digits, row.note, row.missing === true);
     }
 
     function cashPushableRows() {
@@ -14487,7 +14814,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     function cashErrorPayload(row, existing, me, now) {
       const parts = cashPartsOf(row.digits);
       const info = cashByCode(row.digits) || {};
-      const isMissing = row.note === CASH_MISSING_NOTE;
+      const isMissing = row.missing === true;
       const branchObj = (BRANCHES || []).find(function (b) { return String(b.code) === String(parts.branch); });
       const contractText = info.payer || info.contract || "";
       return {
@@ -14499,9 +14826,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         patient_name: info.name || null,
         contract: contractText || null,
         contract_id: (lookupIds.contracts && lookupIds.contracts[contractText]) || null,
-        mistake: row.note,
-        error_catalog_id: (lookupIds.mistakes && lookupIds.mistakes[row.note]) || null,
-        notes: isMissing ? "الكود في تقرير النقدي ومفيش له مستند في فولدر الفرع" : null,
+        mistake: isMissing ? "" : row.note,
+        error_catalog_id: (!isMissing && lookupIds.mistakes && lookupIds.mistakes[row.note]) || null,
+        notes: null,
         code_year: parts.year || null,
         code_month: parts.month || null,
         is_resolved: false,
@@ -14513,16 +14840,31 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       };
     }
 
+    function cashScrollDoneBanner() {
+      const el = document.getElementById("cashDoneBanner");
+      if (el && !el.hidden) { try { el.scrollIntoView({ block: "center" }); } catch (e) { /* مش مشكلة */ } }
+    }
+
     async function cashPushToErrors() {
       if (cashState.pushBusy) return;
       if (!requirePerm("errors.add", "ليس لديك صلاحية تسجيل الأخطاء")) return;
       const rows = cashPushableRows();
       if (!rows.length) {
+        const allRows = cashIssueRows().filter(function (row) { return !cashRowPushed(row); });
+        cashState.pushBanner = {
+          kind: "info",
+          text: allRows.length
+            ? "مفيش سطور متحددة — علّم على السطور اللي عايز تضيفها الأول (" + allRows.length + " سطر متاح)"
+            : "مفيش حاجة تتحط في شيت أخطاء الفروع: كل السطور اتضافت خلاص."
+        };
         showToast("مفيش سطور متحددة للإضافة — علّم على اللي عايزه الأول");
+        renderAll();
+        cashScrollDoneBanner();
         return;
       }
       cashState.pushBusy = true;
       cashState.pushResult = null;
+      cashState.pushBanner = null;
       cashState.pushNote = "بيتضاف… 0 من " + rows.length;
       cashRenderResults();
 
@@ -14577,7 +14919,19 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
       if (ok && !failed.length) showToast("اتضاف " + ok + " سطر لشيت أخطاء الفروع");
       if (failed.length) showToast("اتضاف " + ok + " · متحفظش " + failed.length + " — شوف السطور المعلّمة بالأحمر");
+      /* v133 — نتيجة الإضافة بتفضل مكتوبة في بانر فوق النتيجة، مش توست بيطير */
+      cashState.pushBanner = failed.length
+        ? {
+          kind: "bad",
+          text: "اتضاف " + ok + " سطر · متحفظش " + failed.length + " — أول سبب: " + failed[0].code + " — " + failed[0].message
+        }
+        : {
+          kind: "ok",
+          text: (ok ? "اتضاف " + ok + " سطر لشيت أخطاء الفروع" : "مفيش سطور اتضافت") +
+            " · " + cashExcludedWhen(now)
+        };
       renderAll();
+      cashScrollDoneBanner();
     }
 
     function cashCopyPlan() {
@@ -14648,6 +15002,15 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       }
       const runBtn = document.getElementById("cashRunMatchBtn");
       if (runBtn) runBtn.addEventListener("click", cashRunMatch);
+      /* v134 — تغيير الفرع بيعيد المطابقة على طول */
+      const branchPickEl = document.getElementById("cashBranchPick");
+      if (branchPickEl) {
+        branchPickEl.addEventListener("change", function () { cashBranchPickChange(branchPickEl.value); });
+      }
+      const branchAutoEl = document.getElementById("cashBranchAuto");
+      if (branchAutoEl) {
+        branchAutoEl.addEventListener("click", function () { cashBranchPickChange(""); });
+      }
       const excl = document.getElementById("cashExcluded");
       if (excl) {
         excl.addEventListener("input", function () {
@@ -15727,6 +16090,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       cashState.report = null;
       cashState.reportError = "";
       cashState.reportsNote = "";
+      cashState.branchManual = "";
       cashState.match = null;
       cashState.decisions = {};
       cashState.reviewIdx = -1;
@@ -16686,7 +17050,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         } else {
           /* v129 — اسم الفرع من الكود نفسه الأول، مش من قراءة التقرير */
           const brName = cashBranchNameOf(cashBranchOf(item.code)) || info.branchName || rep.branch || "";
+          const dayPick = (cashState.days || []).filter(function (d) { return d.name === cashState.dayDirName; })[0];
           const dayText = cashOneDayText(row.day) ||
+            cashOneDayText(dayPick ? dayPick.date : "") ||
             cashOneDayText(cashState.dayDirName) ||
             cashOneDayText(rep.dateTo && (rep.dateTo.iso || rep.dateTo)) ||
             cashOneDayText(rep.dateFrom && (rep.dateFrom.iso || rep.dateFrom)) ||
@@ -16994,6 +17360,45 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       cashState.reviewIdx = -1;
     }
 
+    /* v131 — الخانة بتاخد أكواد بس: بنشيل أي كلام، وبنوري الأكواد اللي هتتحفظ */
+    function cashExcludedCleanText(raw) {
+      const out = [];
+      const seen = {};
+      let dropped = 0;
+      String(raw == null ? "" : raw).split(/\r?\n/).forEach(function (line) {
+        const runs = String(line).match(/\d{6,}/g) || [];
+        if (!runs.length) {
+          if (String(line).trim()) dropped += 1;
+          return;
+        }
+        const pick = runs.filter(function (r) { return cashBranchFromDigits(r); })[0] || runs[0];
+        const d = cashDigits(pick);
+        if (!d || seen[d]) return;
+        seen[d] = true;
+        out.push(d);
+      });
+      return { text: out.join("\n"), codes: out, dropped: dropped };
+    }
+
+    function cashExcludedApplyClean(showNote) {
+      const res = cashExcludedCleanText(cashState.excludedText);
+      const box = document.getElementById("cashExcluded");
+      const changed = res.text !== String(cashState.excludedText || "");
+      if (changed) {
+        if (box) box.value = res.text;
+        cashState.excludedText = res.text;
+        cashParseExcluded();
+        cashState.match = null;
+        cashState.reviewIdx = -1;
+      }
+      if (showNote) {
+        cashExcludedPaintNote(res.dropped
+          ? ("اتشال " + res.dropped + " سطر مش كود — الأكواد اللي هتتحفظ: " + res.codes.length)
+          : ("الأكواد اللي هتتحفظ: " + res.codes.length + " كود"));
+      }
+      return res;
+    }
+
     function cashExcludedCodesList() {
       return String(cashState.excludedText || "")
         .split(/\r?\n/)
@@ -17036,7 +17441,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const key = cashExcludedKey();
       if (typeof sb === "undefined" || !sb) { showToast("مفيش اتصال بقاعدة البيانات"); return; }
       if (cashExcludedState.saving) return;
-      const list = cashExcludedCodesList();
+      const clean = cashExcludedApplyClean(false);
+      const list = clean.codes;
       cashExcludedState.saving = true;
       cashExcludedPaintNote("بحفظ…");
       try {
@@ -17047,7 +17453,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           codes: list,
           updated_by: me.id || null,
           updated_at: stamp
-        }, { onConflict: "branch_code" });
+        }, { onConflict: "scope" });   /* v131 — المفتاح اسمه scope مش branch_code */
         if (res && res.error) throw res.error;
         cashExcludedState.branch = key;
         cashExcludedState.loaded = true;
@@ -17060,7 +17466,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           try { await cashRunMatch(); } catch (e) { /* المطابقة ما تمنعش الحفظ */ }
         }
       } catch (e) {
-        cashExcludedPaintNote("مش اتحفظ: " + pgErrorText(e));
+        const code = (e && e.code) ? (" [" + e.code + "]") : "";
+        cashExcludedPaintNote("مش اتحفظ: " + pgErrorText(e) + code + " — الجدول " + CASH_EXCLUDED_TABLE);
         showToast("المستثنى ما اتحفظش — شوف الرسالة تحت الخانة");
       } finally {
         cashExcludedState.saving = false;
@@ -17079,7 +17486,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         box.addEventListener("input", function () {
           cashExcludedState.dirty = true;
           cashExcludedPaintNote("فيه تعديلات مش محفوظة — اضغط «حفظ المستثنى»");
+          /* v131 — بعد ما يبطّل كتابة، بنشيل الكلام ونسيب الأكواد بس */
+          if (box.__cleanTimer) clearTimeout(box.__cleanTimer);
+          box.__cleanTimer = setTimeout(function () { cashExcludedApplyClean(true); }, 800);
         });
+        box.addEventListener("blur", function () { cashExcludedApplyClean(true); });
       }
       cashExcludedPaintNote(cashExcludedState.note || "");
       /* v130 — بنجيب القايمة المحفوظة مرة واحدة أول ما الشاشة تفتح */
