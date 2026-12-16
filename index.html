@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v123-fullscreen" />
+    <meta name="alfa-ui-build" content="v124-multi-branch" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -5598,7 +5598,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         ["transfer_lifecycle_events", function (q) { return q.order("occurred_at", { ascending: true }); }],
         ["audit_logs", function (q) { return q.order("created_at", { ascending: false }).limit(500); }]
       ];
-
+      
       const loaded = await Promise.all(defs.map(function (d) { return grab(d[0], d[1]); }));
       const T = {};
       defs.forEach(function (d, i) { T[d[0]] = loaded[i] || []; });
@@ -5899,7 +5899,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
       state.archivedItems = buildArchiveList();
     }
-        function buildArchiveList() {
+
+    function buildArchiveList() {
       const list = [];
       const archivedTransfers = scopeRows(state.transfers, "receivedBy").filter(function (t) { return t.archived; });
       archivedTransfers.forEach(function (t) {
@@ -10689,7 +10690,6 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       }
       return data;
     }
-    
 
     /* ============================================================
        v31 — كلمة المرور
@@ -11137,6 +11137,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     ];
 
     function deleteArchivedCode(entry, reason) {
+      
       const code = String(entry.ref || "");
       const transferId = entry.rawId;
       if (!code || transferId == null) { showToast("الكود غير معروف — مفيش حذف"); return; }
@@ -13079,10 +13080,44 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       cashState.excluded = map;
     }
 
+    /* v124 — لو الشيت فيه أكتر من فرع: بنشتغل على فرع الفولدر المختار بس.
+       كل سطر في التقرير شايل فرعه من الكود نفسه، فالتقسيم بيمشي سطر بسطر. */
+    function cashActiveBranch() {
+      const dir = String(cashState.branchDirName || "");
+      const m = dir.match(/^(\d{2,3})/);
+      if (m) return m[1];
+      if (typeof cashReportBranchOf === "function") {
+        const rep = cashReportBranchOf({ fileName: cashState.fileName, report: cashState.report });
+        if (rep && rep.code) return String(rep.code);
+      }
+      return "";
+    }
+
+    function cashCodeBranch(code) {
+      return String(cashBranchOf(code) || "");
+    }
+
     function cashCodes() {
       const r = cashState.report;
       if (!r || !Array.isArray(r.codes)) return [];
-      return r.codes.filter(function (code) { return !cashIsExcluded(code); });
+      const active = cashActiveBranch();
+      return r.codes.filter(function (code) {
+        if (cashIsExcluded(code)) return false;
+        if (active && cashCodeBranch(code) !== active) return false;
+        return true;
+      });
+    }
+
+    /* صفوف التقرير بتاعة الفرع الحالي (للعائد وإجماليات البانل) */
+    function cashRowsOfActiveBranch() {
+      const r = cashState.report;
+      if (!r || !Array.isArray(r.rows)) return [];
+      const active = cashActiveBranch();
+      if (!active) return r.rows;
+      return r.rows.filter(function (row) {
+        const f = String(row.formatted || row.accNo || "");
+        return f.split("-")[0] === active;
+      });
     }
 
     function cashMissingSet() {
@@ -14542,7 +14577,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     function cashAjelRowsOf(rep) {
       const r = rep && rep.report;
       if (!r) return [];
-      return (r.ajelCodes || []).map(function (code) {
+      /* v124 — آجل الفرع الحالي بس لو الشيت فيه أكتر من فرع */
+      const active = (typeof cashActiveBranch === "function") ? cashActiveBranch() : "";
+      return (r.ajelCodes || []).filter(function (code) {
+        return !active || String(cashBranchOf(code)) === active;
+      }).map(function (code) {
         const info = (r.byCode && r.byCode[code]) || {};
         const row = (r.rows || []).find(function (x) { return x.accNo === code; }) || {};
         return {
@@ -15668,8 +15707,12 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (!rep) return;
       const branch = cashReportBranchOf({ fileName: cashState.fileName, report: rep }).code;
       if (!branch) return;
-      const cashCount = (rep.codes || []).filter(function (c) { return !cashIsExcluded(c); }).length;
-      const ajelCount = (rep.ajelCodes || []).length;
+      /* v124 — إجمالي الفرع الحالي بس، لو الشيت فيه أكتر من فرع */
+      const active = cashActiveBranch();
+      const cashCount = cashCodes().length;
+      const ajelCount = (rep.ajelCodes || []).filter(function (c) {
+        return !active || String(cashBranchOf(c)) === active;
+      }).length;
       reviewCountSetTotals(branch, cashCount, ajelCount);
     }
 
@@ -16455,12 +16498,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         }
       }
       if (retEl) {
-        /* العائد = إجمالي اليوم من التقرير المطابَق (نقدي + آجل) — عرض بس */
-        const tot = Number((rep.totals && rep.totals.total) || 0);
+        /* v124 — العائد = إجمالي فرع المستند الحالي في اليوم (نقدي + آجل)، مش إجمالي الملف */
+        const rowsB = cashRowsOfActiveBranch();
+        const tot = rowsB.reduce(function (n, row) { return n + Number(row.total || 0); }, 0);
         retEl.textContent = item && tot > 0 ? cashMoney(tot) : "-";
       }
       if (trEl) {
-        const n = item ? (Array.isArray(rep.codes) ? rep.codes.length : 0) : 0;
+        const n = item ? cashCodes().length : 0;
         trEl.textContent = item && n ? String(n) : "-";
       }
       if (flEl) {
@@ -16471,7 +16515,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         /* عدد المراجعين = اللي اتراجع من إجمالي الفرع في اليوم */
         const listR = cashPreviewList();
         const doneN = listR.filter(function (x) { return Boolean(cashDecision(x.code)); }).length;
-        const totalN = item ? cashOneBranchTotal(cashBranchOf(item.code)) : 0;
+        const totalN = item ? cashCodes().length : 0;
         rvEl.textContent = item ? (doneN + " من " + (totalN || listR.length)) : "-";
       }
       const undecided = cashOneUndecidedIndexes().length;
