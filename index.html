@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v124-multi-branch" />
+    <meta name="alfa-ui-build" content="v126-branch-from-files" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -5598,7 +5598,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         ["transfer_lifecycle_events", function (q) { return q.order("occurred_at", { ascending: true }); }],
         ["audit_logs", function (q) { return q.order("created_at", { ascending: false }).limit(500); }]
       ];
-      
+
       const loaded = await Promise.all(defs.map(function (d) { return grab(d[0], d[1]); }));
       const T = {};
       defs.forEach(function (d, i) { T[d[0]] = loaded[i] || []; });
@@ -10623,8 +10623,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     }
 
     let permsModalUserId = null;
-
-    function canManagePermissions() {
+        function canManagePermissions() {
       /* الكتابة في user_permission_overrides تتطلب admin.manage_roles و is_active_admin() معًا */
       return isActiveAdmin() && hasPerm("admin.manage_roles");
     }
@@ -11137,7 +11136,6 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     ];
 
     function deleteArchivedCode(entry, reason) {
-      
       const code = String(entry.ref || "");
       const transferId = entry.rawId;
       if (!code || transferId == null) { showToast("الكود غير معروف — مفيش حذف"); return; }
@@ -13028,6 +13026,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       days: [],
       files: [],
       match: null,
+      branchResolved: null,
       decisions: {},
       excludedText: "",
       excluded: {},
@@ -13080,21 +13079,61 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       cashState.excluded = map;
     }
 
-    /* v124 — لو الشيت فيه أكتر من فرع: بنشتغل على فرع الفولدر المختار بس.
-       كل سطر في التقرير شايل فرعه من الكود نفسه، فالتقسيم بيمشي سطر بسطر. */
-    function cashActiveBranch() {
+    /* v126 — ترتيب تحديد فرع الفولدر:
+       1) أول 3 أرقام في اسم الفولدر  2) أكواد الملفات اللي جوه الفولدر
+       3) أول سطر في التقرير المحمّل. والملاحظة بتقول الفرع جاي منين. */
+    function cashBranchFromFileNames(files) {
+      const counts = {};
+      (files || []).forEach(function (f) {
+        const d = cashDigits(f && f.name);
+        if (d.length < 3) return;
+        const b = d.slice(0, 3);
+        counts[b] = (counts[b] || 0) + 1;
+      });
+      let best = "", bestN = 0;
+      Object.keys(counts).forEach(function (b) {
+        if (counts[b] > bestN) { best = b; bestN = counts[b]; }
+      });
+      return { code: best, count: bestN, others: Object.keys(counts).filter(function (b) { return b !== best; }) };
+    }
+
+    function cashResolveBranch(files) {
       const dir = String(cashState.branchDirName || "");
       const m = dir.match(/^(\d{2,3})/);
-      if (m) return m[1];
+      if (m) return { code: m[1], from: "name" };
+      const fromFiles = cashBranchFromFileNames(files || cashState.files || []);
+      if (fromFiles.code) return { code: fromFiles.code, from: "files", count: fromFiles.count, others: fromFiles.others };
       if (typeof cashReportBranchOf === "function") {
         const rep = cashReportBranchOf({ fileName: cashState.fileName, report: cashState.report });
-        if (rep && rep.code) return String(rep.code);
+        if (rep && rep.code) return { code: String(rep.code), from: "report" };
       }
-      return "";
+      return { code: "", from: "none" };
+    }
+
+    function cashActiveBranch() {
+      const res = cashState.branchResolved;
+      if (res && res.code) return String(res.code);
+      return cashResolveBranch(cashState.files || []).code;
     }
 
     function cashCodeBranch(code) {
       return String(cashBranchOf(code) || "");
+    }
+
+    /* v125 — اسم الفرع اللي بنشتغل عليه، للعرض وللرسائل */
+    function cashActiveBranchName() {
+      const code = cashActiveBranch();
+      if (!code) return "";
+      if (window.AlfaCodes && window.AlfaCodes.BRANCHES && window.AlfaCodes.BRANCHES[code]) return window.AlfaCodes.BRANCHES[code];
+      const b = (typeof BRANCHES !== "undefined" && Array.isArray(BRANCHES)) ? BRANCHES.find(function (x) { return String(x.code) === code; }) : null;
+      return b ? b.name : "";
+    }
+
+    function cashActiveBranchLabel() {
+      const code = cashActiveBranch();
+      if (!code) return "";
+      const name = cashActiveBranchName();
+      return name ? (code + " — " + name) : code;
     }
 
     function cashCodes() {
@@ -13254,6 +13293,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       cashState.mainHandle = handle;
       cashState.branchDirName = "";
       cashState.dayDirName = "";
+      cashState.branchResolved = null;
       cashState.match = null;
       cashState.reviewIdx = -1;
       await cashLoadFolderTree();
@@ -13297,6 +13337,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
     async function cashSelectBranchFolder(name) {
       cashState.branchDirName = name || "";
+      cashState.branchResolved = null;
       cashState.dayDirName = "";
       cashState.days = [];
       cashState.match = null;
@@ -13348,6 +13389,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       cashState.files = res.files || [];
       cashState.unreadable = res.unsupported || 0;
       cashState.scanErrors = res.errors || [];
+      /* v126 — الفرع بيتحدد قبل المطابقة: اسم الفولدر، وإلا أكواد الملفات، وإلا التقرير */
+      cashState.branchResolved = cashResolveBranch(cashState.files);
       /* المطابقة بمحرّك الإضافة v1.9 نفسه: codes.js بيفهرس الأرقام الموصولة
          في اسم الملف، فـ 197-26-12-00125.jpg و 197261200125.jpg و
          197 26 12 00125 (1).jpg كلهم يتطابقوا مع نفس الكود. */
@@ -13364,9 +13407,37 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       cashState.reviewIdx = -1;
       /* v120 — شاشة المراجعة تبدأ من أول كود لسه ما اتقررش */
       cashState.presentIdx = null;
-      cashState.matchNote = "اتقري " + cashState.files.length + " ملف. موجود " + cashState.match.present.length +
-        " · ناقص " + cashState.match.missing.length +
-        (cashState.unreadable ? " · ملفات مش مدعومة: " + cashState.unreadable : "") + ".";
+      /* v125 — الشاشة بتقول بوضوح بتشتغل على فرع إيه، ولو الفولدر فيه فروع تانية */
+      const activeBr = cashActiveBranch();
+      const label = cashActiveBranchLabel();
+      const bits = [];
+      const resBr = cashState.branchResolved || cashResolveBranch(cashState.files || []);
+      const srcText = resBr.from === "name" ? "الفرع اتحدد من اسم الفولدر"
+        : resBr.from === "files" ? ("الفرع اتحدد من الأكواد اللي جوه الفولدر" + (resBr.count ? " (" + resBr.count + " ملف)" : ""))
+        : resBr.from === "report" ? "الفرع اتحدد من التقرير (أول سطر)"
+        : "مفيش فرع محدد";
+      bits.push(label ? ("المراجعة على فرع " + label + " · " + srcText) : srcText);
+      if (!cashState.branchDirName) {
+        bits.push("الفولدر المفتوح هو اللي بيتقرا كله");
+      }
+      const branchCodeCount = cashCodes().length;
+      if (activeBr && branchCodeCount === 0) {
+        bits.push("التقرير المحمّل مفيهوش أي كود للفرع ده — اتأكد إن التقرير والفولدر على نفس الفرع");
+      }
+      const otherBranchFiles = activeBr ? (cashState.files || []).filter(function (f) {
+        const d = cashDigits(f.name || "");
+        return d.length >= 3 && d.slice(0, 3) !== activeBr;
+      }).length : 0;
+      if (otherBranchFiles) {
+        bits.push("فيه " + otherBranchFiles + " ملف لكود فرع تاني في نفس الفولدر — اتشالوا من المطابقة");
+      }
+      bits.push("اتقري " + cashState.files.length + " ملف");
+      bits.push("موجود " + cashState.match.present.length + " · ناقص " + cashState.match.missing.length);
+      if (!cashState.match.present.length && cashState.match.missing.length) {
+        bits.push("مفيش أي مستند في الفولدر ده يطابق أكواد الفرع");
+      }
+      if (cashState.unreadable) bits.push("ملفات مش مدعومة: " + cashState.unreadable);
+      cashState.matchNote = bits.join(" · ") + ".";
       /* v115 — إجمالي الفرع (كام كود في التقرير) بيتسجل مع المطابقة، عشان شاشة
          متابعة المراجعين تعرف «راجع كام من كام». أرقام أكواد بس، مفيش مبالغ. */
       try { reviewCountSetTotalsForActiveReport(); } catch (e) { /* الإجمالي ما يمنعش المطابقة */ }
