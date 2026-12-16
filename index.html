@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v129-real-file-names" />
+    <meta name="alfa-ui-build" content="v130-excluded-saved" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
@@ -1795,6 +1795,10 @@
     }
     #cashPreviewReject:hover { filter: brightness(1.07); }
 
+    /* v130 — زرار حفظ المستثنى تحت الخانة */
+    .cash-excluded-actions { display: flex; align-items: center; gap: 10px; margin-top: 6px; flex-wrap: wrap; }
+    .cash-excluded-actions .cash-mini { color: var(--muted); }
+
     /* v123 — قايمة الأكواد اتشالت من شاشة المراجعة خلاص: مالهاش أي مساحة */
     #cashPresentToggle, #cashPresentWrap { display: none !important; }
     .cash-preview-pdfimg { cursor: zoom-in; }
@@ -2166,6 +2170,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           <div class="field" style="margin-top: 10px;">
             <label for="cashExcluded">أكواد مستثناة (اختياري) — كود في كل سطر</label>
             <textarea id="cashExcluded" rows="2" placeholder="أكواد مش محتاجة مستند — مش هتتحسب نواقص ومش هتظهر في الجدول"></textarea>
+            <div class="cash-excluded-actions">
+              <button type="button" class="btn-primary cash-mini-btn" id="cashExcludedSave">حفظ المستثنى</button>
+              <span class="cash-mini" id="cashExcludedNote"></span>
+            </div>
           </div>
         </div>
 
@@ -5246,7 +5254,6 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const definite = error?.code && !/^(?:08|PGRST5)/.test(String(error.code));
       return label + ": " + (definite ? "الطلب اترفض. " : "تعذّر تأكيد الحفظ. حدّث السجل قبل التكرار. ") + pgErrorText(error);
     }
-    
     function reportDbError(label, error) {
       const banner = document.getElementById("dbErrorBanner");
       const detail = document.getElementById("dbErrorDetail");
@@ -5613,6 +5620,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       Object.keys(profileNames).forEach(function (k) { delete profileNames[k]; });
       T.profiles.forEach(function (p) { profileNames[p.id] = p.full_name || p.username || "مستخدم"; });
       const nameOf = function (id) { return id ? profileNames[id] || "" : ""; };
+      
 
       /* ---------- الأدوار والصلاحيات ---------- */
       permCatalog = T.permissions;
@@ -10978,6 +10986,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
        فالقيمة الفاضية "" مقصودة، مش نسيان. باقي الأعمدة: id و sort_order و is_visible
        ليهم قيم افتراضية، و required_perm_key و badge_color بيقبلوا null. */
     const NAV_INSERT_FALLBACKS = { icon_name: "", route_path: "" };
+
     function buildNavInsertRow(item, sortOrder) {  /* بياخد label و visible من البند نفسه، وده اللي saveNavRow بيعدله قبل الحفظ */
       return {
         nav_key: item.key,
@@ -11069,8 +11078,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       saveState();
       renderAll();
     };
-
-    function canRestoreArchived(entry) {
+        function canRestoreArchived(entry) {
       const policy = entry && Object.values(ARCHIVE_UI_POLICY).find((rule) => rule.table === entry.table);
       if (!policy || !(isActiveAdmin() || policy.restore.some((key) => hasPerm(key)))) return false;
       const row = state[policy.collection].find((item) => sameId(item.id, entry.rawId));
@@ -13490,6 +13498,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       cashState.scanErrors = res.errors || [];
       /* v126 — الفرع بيتحدد قبل المطابقة: اسم الفولدر، وإلا أكواد الملفات، وإلا التقرير */
       cashState.branchResolved = cashResolveBranch(cashState.files);
+      /* v130 — المستثنى المحفوظ قايمة واحدة لكل الفروع: بنتأكد إنها محمّلة */
+      try { await cashExcludedLoad(); } catch (e) { /* تجاهل */ }
       /* v128 — لو فيه ملفات ومش عارفين فرعها، مابنطابقش خالص: أحسن من إننا
          نحسب أكواد فروع تانية «ناقص» وتطلع أخطاء غلط */
       if (!cashState.branchResolved.code && (cashState.files || []).length) {
@@ -14695,6 +14705,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       bindReviewersScreen();
       bindReviewCountFlush();
       bindCashPreviewPanel();
+      bindCashExcluded();
       const repSel = document.getElementById("cashReportSel");
       if (repSel) {
         repSel.addEventListener("change", function () {
@@ -16935,6 +16946,144 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         document.body.dataset.cashPreviewKeys = "1";
         document.addEventListener("keydown", cashPreviewHandleKey);
       }
+    }
+
+    /* ============================================================
+       v130 — الأكواد المستثناة بتتخزن مرة واحدة لكل الفروع في الداتابيز.
+       سطر واحد بس (scope = all) عشان الضغط يفضل خفيف، والقايمة نفسها
+       بتتطبق على أي فرع تفتحه.
+       ============================================================ */
+    const CASH_EXCLUDED_TABLE = "cash_excluded_codes";
+
+    let cashExcludedState = {
+      branch: "",
+      loaded: false,
+      loading: false,
+      saving: false,
+      dirty: false,
+      updatedAt: "",
+      note: ""
+    };
+
+    const CASH_EXCLUDED_SCOPE = "all";
+
+    /* القايمة واحدة لكل الفروع — مفيش مفتاح فرع */
+    function cashExcludedKey() {
+      return CASH_EXCLUDED_SCOPE;
+    }
+
+    function cashExcludedPaintNote(text) {
+      if (typeof text === "string") cashExcludedState.note = text;
+      const el = document.getElementById("cashExcludedNote");
+      if (el) el.textContent = cashExcludedState.note || "";
+    }
+
+    function cashExcludedWhen(iso) {
+      const d = iso ? new Date(iso) : new Date();
+      if (isNaN(d.getTime())) return "";
+      const pad = function (n) { return String(n).padStart(2, "0"); };
+      return pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+    }
+
+    function cashExcludedSetText(text) {
+      const box = document.getElementById("cashExcluded");
+      if (box) box.value = text || "";
+      cashState.excludedText = text || "";
+      cashParseExcluded();
+      cashState.match = null;
+      cashState.reviewIdx = -1;
+    }
+
+    function cashExcludedCodesList() {
+      return String(cashState.excludedText || "")
+        .split(/\r?\n/)
+        .map(function (line) { return cashDigits(line); })
+        .filter(Boolean);
+    }
+
+    async function cashExcludedLoad(force) {
+      const key = cashExcludedKey();
+      if (!force && cashExcludedState.loaded) return;
+      if (typeof sb === "undefined" || !sb) return;
+      cashExcludedState.branch = key;
+      cashExcludedState.loading = true;
+      cashExcludedPaintNote("بقرأ المستثنى المحفوظ…");
+      try {
+        const res = await sb.from(CASH_EXCLUDED_TABLE)
+          .select("scope,codes,updated_at")
+          .eq("scope", key)
+          .limit(1);
+        if (res && res.error) throw res.error;
+        const row = (res && res.data && res.data[0]) || null;
+        const list = (row && Array.isArray(row.codes)) ? row.codes : [];
+        cashExcludedSetText(list.join("\n"));
+        cashExcludedState.loaded = true;
+        cashExcludedState.dirty = false;
+        cashExcludedState.updatedAt = row ? String(row.updated_at || "") : "";
+        cashExcludedPaintNote(list.length
+          ? ("محفوظ لكل الفروع: " + list.length + " كود" + (cashExcludedState.updatedAt ? " · آخر تحديث " + cashExcludedWhen(cashExcludedState.updatedAt) : ""))
+          : "مفيش مستثنى محفوظ — اكتب الأكواد واضغط «حفظ المستثنى»");
+        renderCashScreen();
+      } catch (e) {
+        cashExcludedState.loaded = false;
+        cashExcludedPaintNote("مش قادر أقرا المستثنى من الداتابيز: " + pgErrorText(e));
+      } finally {
+        cashExcludedState.loading = false;
+      }
+    }
+
+    async function cashExcludedSave() {
+      const key = cashExcludedKey();
+      if (typeof sb === "undefined" || !sb) { showToast("مفيش اتصال بقاعدة البيانات"); return; }
+      if (cashExcludedState.saving) return;
+      const list = cashExcludedCodesList();
+      cashExcludedState.saving = true;
+      cashExcludedPaintNote("بحفظ…");
+      try {
+        const me = getCurrentUser() || {};
+        const stamp = nowIso();
+        const res = await sb.from(CASH_EXCLUDED_TABLE).upsert({
+          scope: key,
+          codes: list,
+          updated_by: me.id || null,
+          updated_at: stamp
+        }, { onConflict: "branch_code" });
+        if (res && res.error) throw res.error;
+        cashExcludedState.branch = key;
+        cashExcludedState.loaded = true;
+        cashExcludedState.dirty = false;
+        cashExcludedState.updatedAt = stamp;
+        cashExcludedPaintNote("اتحفظ لكل الفروع: " + list.length + " كود · " + cashExcludedWhen(stamp));
+        showToast("اتحفظ المستثنى (" + list.length + " كود) — بيتطبق على كل الفروع");
+        /* بنعيد المطابقة على طول عشان القايمة تظهر بالقايمة الجديدة */
+        if (cashState.report && cashState.mainHandle) {
+          try { await cashRunMatch(); } catch (e) { /* المطابقة ما تمنعش الحفظ */ }
+        }
+      } catch (e) {
+        cashExcludedPaintNote("مش اتحفظ: " + pgErrorText(e));
+        showToast("المستثنى ما اتحفظش — شوف الرسالة تحت الخانة");
+      } finally {
+        cashExcludedState.saving = false;
+      }
+    }
+
+    function bindCashExcluded() {
+      const btn = document.getElementById("cashExcludedSave");
+      if (btn && !btn.dataset.bound) {
+        btn.dataset.bound = "1";
+        btn.addEventListener("click", function () { cashExcludedSave(); });
+      }
+      const box = document.getElementById("cashExcluded");
+      if (box && !box.dataset.boundExcluded) {
+        box.dataset.boundExcluded = "1";
+        box.addEventListener("input", function () {
+          cashExcludedState.dirty = true;
+          cashExcludedPaintNote("فيه تعديلات مش محفوظة — اضغط «حفظ المستثنى»");
+        });
+      }
+      cashExcludedPaintNote(cashExcludedState.note || "");
+      /* v130 — بنجيب القايمة المحفوظة مرة واحدة أول ما الشاشة تفتح */
+      try { cashExcludedLoad(); } catch (e) { /* الشبكة ما تمنعش الشاشة */ }
     }
 
     function renderAll() {
