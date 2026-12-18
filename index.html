@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v181-site" />
+    <meta name="alfa-ui-build" content="v182-site" />
   <link rel="stylesheet" href="vendor/fonts.css" />
   <style>
     :root {
@@ -5644,6 +5644,25 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       ];
     }
 
+    /* v182 — اسم البند في القايمة الجانبية حسب اللغة:
+       - عربي: اسمه اللي كتبه هو في «إدارة المستخدمين والواجهة» زي ما هو.
+       - إنجليزي: الاسم الإنجليزي المدمج للشاشة المعروفة، مش الاسم المخزّن.
+       - مفتاح مش معروف للبناء: الاسم المخزّن زي ما هو (ومفيش شاشة له أصلًا). */
+    function navLabelFor(item) {
+      const key = String((item && item.key) || "");
+      const stored = String((item && item.label) || "");
+      const builtin = defaultNavItems().find(function (d) { return d.key === key; });
+      if (!builtin) return stored || key;
+      let en = false;
+      try { en = Boolean(window.AlfaI18n && window.AlfaI18n.lang === "en"); } catch (e) {}
+      if (!en) return stored || builtin.label;
+      try {
+        const t = window.AlfaI18n.t(builtin.label);
+        if (t && t !== builtin.label) return t;
+      } catch (e) { /* القاموس مش محمّل */ }
+      return builtin.label;
+    }
+
     /* مفتاح الشاشة القادم من ui_navigation_items قد يكون اسمًا قديمًا غير موجود في
        جدول permissions؛ نترجمه إلى مفتاح قاعدة البيانات، وإذا لم يكن معروفًا نرجع
        لمفتاح الشاشة الافتراضي حتى لا تختفي شاشة بسبب صف قديم في القاعدة. */
@@ -7257,7 +7276,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       sidebar.innerHTML = visibleNavs
         .map(
           (n) =>
-            `<button type="button" class="nav-btn ${n.key === activeScreen ? "active" : ""}" data-nav="${escapeHtml(n.key)}">${escapeHtml(n.label)}</button>`
+            `<button type="button" class="nav-btn ${n.key === activeScreen ? "active" : ""}" data-nav="${escapeHtml(n.key)}">${escapeHtml(navLabelFor(n))}</button>`
         )
         .join("");
 
@@ -20637,6 +20656,7 @@ window.ALFA_I18N_DICT = {
  "النتيجة": "Result",
  "النوع": "Type",
  "الوضع الليلي": "Dark mode",
+ "الوضع النهاري": "Day mode",
  "اليوم": "Day",
  "امسح الباركود أو اكتب الكود هنا...": "Scan the barcode or type the code here...",
  "امسح الباركود أو اكتب الكود...": "Scan the barcode or type the code...",
