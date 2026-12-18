@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v180-site" />
+    <meta name="alfa-ui-build" content="v181-site" />
   <link rel="stylesheet" href="vendor/fonts.css" />
   <style>
     :root {
@@ -2040,6 +2040,13 @@
     }
   </style>
   <!-- v179-site — كل الزراير تتنقل بالأسهم، واللي عليه التركيز ينفّذ بـEnter -->
+  <!-- v181 — تفاصيل اتجاه/طول النص في الإنجليزي: اللابل والعنوان المختصر ميتقطعوش -->
+  <style id="langfit-v181">
+    .lang-en label { white-space: nowrap; }
+    .lang-en #errTickCount { white-space: nowrap; min-width: max-content; }
+    .lang-en .branch-actions-bar { flex-wrap: wrap; row-gap: 6px; }
+    .lang-en .cash-bar { flex-wrap: wrap; row-gap: 6px; }
+  </style>
   <style id="kbnav-v179">
     button:focus-visible,
     .nav-btn:focus-visible,
@@ -5790,6 +5797,12 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (!iso) return "";
       const d = new Date(iso);
       if (Number.isNaN(d.getTime())) return "";
+      /* v181 — في الإنجليزي التاريخ بأرقام لاتينية وبترتيب إنجليزي (كان بيفضل عربي) */
+      try {
+        if (window.AlfaI18n && window.AlfaI18n.lang === "en") {
+          return d.toLocaleString("en-GB", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true });
+        }
+      } catch (e) { /* تجاهل */ }
       return d.toLocaleString("ar-EG", { timeZone: "Africa/Cairo" });
     }
 
@@ -7175,7 +7188,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       document.documentElement.style.setProperty("--primary", state.ui.primaryColor || "#0f4c81");
       document.getElementById("appTitle").textContent = state.ui.appTitle;
       document.getElementById("companyName").textContent = state.ui.companyName;
-      document.getElementById("appLogo").textContent = (state.ui.appTitle || "ت").trim().charAt(0);
+      paintLogoLetter();
       document.body.classList.toggle("dark-mode", Boolean(state.ui.darkMode));
       document.getElementById("themeToggleBtn").textContent = state.ui.darkMode ? "الوضع النهاري" : "الوضع الليلي";
 
@@ -7189,6 +7202,36 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       } else {
         banner.classList.remove("active");
       }
+    }
+
+    /* v181 — حرف اللوجو كان بيفضل عربي في الإنجليزي؛ بقى يتبع لغة الواجهة */
+    function paintLogoLetter() {
+      const el = document.getElementById("appLogo");
+      if (!el) return;
+      if (!window.__alfaLangBound) {
+        window.__alfaLangBound = true;
+        document.addEventListener("alfa:lang", function () {
+          try { paintLogoLetter(); } catch (e) {}
+          try {
+            if (typeof loadEverything === "function") {
+              Promise.resolve().then(function () { return loadEverything(); })
+                .then(function () { renderAll(); })
+                .catch(function () { renderAll(); });
+              return;
+            }
+          } catch (e) { /* تجاهل */ }
+          try { renderAll(); } catch (e) {}
+        });
+      }
+      const titleAr = String((state.ui && state.ui.appTitle) || "ت").trim();
+      let letter = titleAr.charAt(0);
+      try {
+        if (window.AlfaI18n && window.AlfaI18n.lang === "en") {
+          const en = window.AlfaI18n.t(titleAr);
+          if (en && en !== titleAr) letter = String(en).trim().charAt(0).toUpperCase();
+        }
+      } catch (e) { /* تجاهل */ }
+      el.textContent = letter;
     }
 
     function renderHeaderAndNav() {
@@ -12792,7 +12835,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       renderPlanUsage(stats);
 
       setStorageText("storageSourceNote", "أرقام حقيقية من قاعدة البيانات (app_storage_stats) — آخر تحديث: " +
-        (storageStatsAt ? storageStatsAt.toLocaleString("ar-EG", { timeZone: "Africa/Cairo" }) : "-"));
+        (storageStatsAt ? formatTimestamp(storageStatsAt.toISOString()) : "-"));
     }
 
     async function renderStorageEstimate(reason) {
@@ -14996,7 +15039,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         const g = function (t) { const p = parts.filter(function (x) { return x.type === t; })[0]; return p ? p.value : ""; };
         const hh = String(g("hour") || "").replace(/^0+/, "") || "12";
         const mm = g("minute") || "00";
-        const mark = String(g("dayPeriod") || "").toUpperCase().indexOf("P") >= 0 ? "م" : "ص";
+        const pm = String(g("dayPeriod") || "").toUpperCase().indexOf("P") >= 0;
+        /* v181 — نفس السطر بالإنجليزي: 17/12 4:03 PM بدل «م» */
+        let en = false;
+        try { en = Boolean(window.AlfaI18n && window.AlfaI18n.lang === "en"); } catch (e) {}
+        const mark = en ? (pm ? "PM" : "AM") : (pm ? "م" : "ص");
         return g("day") + "/" + g("month") + " " + hh + ":" + mm + " " + mark;
       } catch (e) { return ""; }
     }
@@ -20788,10 +20835,8 @@ window.ALFA_I18N_DICT = {
  "مشرف مراجعة": "Review supervisor",
  "مطابقة الأكواد": "Match the codes",
  "معاينة البيانات": "Data preview",
- "معلق خطأ": "Pending error",
  "معلق خطأ (نقل لشاشة الأخطاء)": "Pending error (move to the errors screen)",
  "معلق خطأ (نقل لقائمة الأخطاء)": "Pending error (move to the errors list)",
- "معلق علاقات": "Pending relations",
  "معلق علاقات (تسجيل شروط الإضافة)": "Pending relations (record the addition conditions)",
  "معلق علاقات عامة": "Pending public relations",
  "معلق لوجود خطأ": "Pending because of an error",
@@ -20807,13 +20852,11 @@ window.ALFA_I18N_DICT = {
  "مفيش مراجعات مسجلة في اليوم ده.": "No reviews recorded today.",
  "مفيش نواقص ولا مرفوض.": "No missing and no rejected.",
  "مقبول باستثناء": "Accepted as exception",
- "مقبول كاستثناء": "Accepted as exception",
  "ملاحظات": "Notes",
  "ملاحظات الإنزال": "Dispatch notes",
  "ملاحظات الإنزال (اختياري)": "Dispatch notes (optional)",
  "ملاحظات على الاستلام (اختياري)": "Receipt notes (optional)",
  "ملخص قراءة الفولدر والمطابقة": "Folder read and matching summary",
- "ملغي": "Cancelled",
  "ملغي (مع تسجيل السبب)": "Cancelled (with the reason recorded)",
  "ملف Excel": "Excel file",
  "ملفات التخزين": "Storage files",
@@ -20917,7 +20960,35 @@ window.ALFA_I18N_DICT = {
  "مفيش تقرير محفوظ على الجهاز": "No saved report on this device",
  "الملف المختار مقروش — جرّب تختاره تاني.": "The chosen file could not be read — try choosing it again.",
  "مفيش اتصال بقاعدة البيانات": "No connection to the database",
- "مستثنى": "excluded"
+ "مستثنى": "excluded",
+ "كل الفروع": "all branches",
+ "فرع واحد": "one branch",
+ "سُلم للفرز": "Delivered to sorting",
+ "الخطأ مسجل في شيت الأخطاء": "Error logged in the branch errors sheet",
+ "مفيش حركة": "No activity",
+ "كل إجراء بيتسجل صف واحد: موافقة، رفض (وبسببه)، استلام، خطأ في الشيت، تغيير حالة — بالمراجع والوقت والفرع والكود.": "Every action writes one row: approve, reject (with its reason), receive, sheet error, status change — with reviewer, time, branch and code.",
+ "مفيش أي حركة مسجلة في اليوم ده. جرّب تحدّد يوم تاني أو دوس «تحديث».": "No activity recorded for this day. Pick another day or press Refresh.",
+ "مفيش حركة مسجلة في اليوم ده لسه.": "No activity recorded for this day yet.",
+ "آخر الحركات": "Recent activity",
+ "مرفوض": "Rejected",
+ "أخطاء": "Errors",
+ "استلم": "Received",
+ "آخر حركة": "Last action",
+ "الوقت": "Time",
+ "السبب": "Reason",
+ "مفيش صفوف.": "No rows.",
+ "التحويل غير موجود في الصفحة": "Transfer not found on this page",
+ "مفتوح": "Open",
+ "عرض التسلسل": "Show timeline",
+ "الأكواد دي في تقرير الفرع ومفيش لها استلام في البرنامج. اختَر تضيفها في الأخطاء «آجل بدون تحويل» أو تلغيها.": "These codes are in the branch report with no receipt in the app. Choose to add them to the errors as «credit without transfer» or dismiss them.",
+ "المبلغ": "Amount",
+ "مفيش أكواد ناقصة.": "No missing codes.",
+ "تعديل حالة التحويل": "Edit transfer status",
+ "تعديل حالة التحويل المرتبط بالكود — نفس نافذة شاشة الاستلام": "Edit the status of the transfer linked to this code — the same dialog as the receiving screen",
+ "معلق خطأ": "Pending error",
+ "معلق علاقات": "Pending relations",
+ "مقبول كاستثناء": "Accepted as exception",
+ "ملغي": "Cancelled"
 };
 
 /* v174 — قواعد للنصوص اللي فيها أرقام أو أسماء متغيّرة */
@@ -21221,6 +21292,86 @@ window.ALFA_I18N_RULES = [
  {
   "re": "^مش قادر أقرا المستثنى من الداتابيز: (.*) — ومفيش نسخة على الجهاز\\.$",
   "en": "Could not read the excluded list from the database: $1 — and there is no copy on this device."
+ },
+ {
+  "re": "^صفوف اليوم: (\\d+) · اتكتب في الجلسة دي: (\\d+)$",
+  "en": "Rows today: $1 · written this session: $2"
+ },
+ {
+  "re": "^حالة التحويل: مستلم صحيح$",
+  "en": "Transfer status: Received correctly"
+ },
+ {
+  "re": "^حالة التحويل: معلق خطأ$",
+  "en": "Transfer status: Pending error"
+ },
+ {
+  "re": "^حالة التحويل: معلق علاقات$",
+  "en": "Transfer status: Pending relations"
+ },
+ {
+  "re": "^حالة التحويل: مقبول كاستثناء$",
+  "en": "Transfer status: Accepted as exception"
+ },
+ {
+  "re": "^حالة التحويل: ملغي$",
+  "en": "Transfer status: Cancelled"
+ },
+ {
+  "re": "^عرض الكل \\((\\d+) متوقع\\)$",
+  "en": "Show all ($1 expected)"
+ },
+ {
+  "re": "^استلمه (.*) بتاريخ (.*)$",
+  "en": "Received by $1 on $2"
+ }
+,
+ {
+  "re": "^أرقام حقيقية من قاعدة البيانات \\(app_storage_stats\\) — آخر تحديث: (.*)$",
+  "en": "Real numbers from the database (app_storage_stats) — last updated: $1"
+ },
+ {
+  "re": "^([\\d.,]+) / ([\\d.,]+) ميجابايت$",
+  "en": "$1 / $2 MB"
+ },
+ {
+  "re": "^([\\d.,]+) / ([\\d.,]+) جيجابايت$",
+  "en": "$1 / $2 GB"
+ },
+ {
+  "re": "^المتبقي ([\\d.,]+) ميجابايت$",
+  "en": "$1 MB remaining"
+ },
+ {
+  "re": "^المتبقي ([\\d.,]+) جيجابايت$",
+  "en": "$1 GB remaining"
+ },
+ {
+  "re": "^متوسط التحويل الواحد: (.*) بايت \\(تقديري لحد ما البيانات تكتر\\)$",
+  "en": "Average transfer: $1 bytes (estimated until there is more data)"
+ },
+ {
+  "re": "^المتبقي يكفي حوالي ([\\d,]+) تحويل$",
+  "en": "Remaining space fits about $1 transfers"
+ },
+ {
+  "re": "^([\\d.,]+) بايت$",
+  "en": "$1 bytes"
+ },
+ {
+  "re": "^و (\\d+) جدولًا آخر بحجم أصغر$",
+  "en": "and $1 more tables of smaller size"
+ },
+ {
+  "re": "^تم نسخ العناوين وبيانات (\\d+) خطأ \\(كل الفروع\\) للصق في الميل$",
+  "en": "Copied the headers and $1 error rows (all branches) to paste into an email"
+ },
+ {
+  "re": "^تم نسخ العناوين وبيانات (\\d+) خطأ \\(فرع واحد\\) للصق في الميل$",
+  "en": "Copied the headers and $1 error rows (one branch) to paste into an email"
+ }, {
+  "re": "^تم نسخ العناوين وبيانات (\\d+) خطأ \\((.*)\\) للصق في الميل$",
+  "en": "Copied the headers and $1 error rows ($2) to paste into an email"
  }
 ]
 
