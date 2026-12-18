@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v179-site" />
+    <meta name="alfa-ui-build" content="v180-site" />
   <link rel="stylesheet" href="vendor/fonts.css" />
   <style>
     :root {
@@ -5625,11 +5625,12 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         { key: "cashreview", label: "مراجعة النقدي (Work amount)", perm: "transfer.receive", visible: true },
         { key: "reviewers", label: "متابعة المراجعين", perm: "screen.reviewers", visible: true },
         { key: "errors", label: "أخطاء الفروع", perm: "screen.errors", visible: true },
-        /* v168 — شيلنا بندين زيادة من القايمة: «سجل متابعة الأخطاء» و«سجل الاستثناءات».
-           الاتنين عرض للقراءة بس لنفس السجلات اللي شاشة تانية بتعرضها:
-           حركات الأخطاء موجودة في «أخطاء الفروع»، والاستثناءات موجودة في تبويب
-           «الاستثناءات» جوه «التقارير». الشاشات وكودها والبيانات زي ما هما. */
+        /* v168 — شيلنا بندين من القايمة: «سجل متابعة الأخطاء» و«سجل الاستثناءات».
+           v180 — «سجل الاستثناءات» رجع بطلب أحمد: هو المكان اللي بيتشاف فيه مين
+           قبل الاستثناء وامتى، وزرار قبول الاستثناء بيسجل فيه. «سجل متابعة
+           الأخطاء» لسه بره القايمة (شاشته وكودها زي ما هما). */
         { key: "relations", label: "معلقات العلاقات", perm: "screen.relations", visible: true },
+        { key: "exceptions", label: "سجل الاستثناءات", perm: "report.exceptions", visible: true },
         { key: "dispatch", label: "إنزال التحويلات للفروع", perm: "screen.dispatch", visible: true },
         { key: "reports", label: "التقارير وتاريخ الكود", perm: "screen.reports", visible: true },
         { key: "admin", label: "لوحة الأدمن والواجهة", perm: "screen.admin_panel", visible: true }
@@ -5661,7 +5662,12 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       (rows || []).forEach(function (row) {
         const key = row && row.nav_key ? String(row.nav_key) : "";
         const target = byKey[key];
-        if (!target) { if (key) ignored.push(key); return; }
+        if (!target) {
+          /* v180 — مفتاح شاشة حقيقية مخفي بالسكربت (زي «سجل متابعة الأخطاء») مش صف
+             غلط في القاعدة، فمش بنشتكي منه. التحذير بيفضل للمفاتيح اللي مالهاش شاشة خالص. */
+          if (key && SCREEN_KEYS.indexOf(key) === -1) ignored.push(key);
+          return;
+        }
         target.id = row.id;
         if (row.label_ar) target.label = row.label_ar;
         if (row.required_perm_key) target.perm = normalizeNavPerm(row.required_perm_key, target.key);
