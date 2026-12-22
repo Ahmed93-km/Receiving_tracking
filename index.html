@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v182-site" />
+    <meta name="alfa-ui-build" content="v191-site" />
   <link rel="stylesheet" href="vendor/fonts.css" />
   <style>
     :root {
@@ -953,6 +953,27 @@
       color: var(--muted);
       font-weight: 400;
     }
+    /* v185 — عدّاد «مستلم النهاردة»: استلامات النهاردة لكل الفروع */
+    #screen-receiving .ajel-counts .ajel-today {
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      color: #047857;
+      border-radius: 999px;
+      padding: 1px 9px;
+      font-weight: 800;
+    }
+    body.dark-mode #screen-receiving .ajel-counts .ajel-today {
+      background: #052e26;
+      border-color: #065f46;
+      color: #6ee7b7;
+    }
+    #screen-receiving .ajel-hint .ajel-jump-btn {
+      margin-inline-start: 6px;
+      padding: 2px 10px;
+      font-size: 11px;
+      font-weight: 700;
+      vertical-align: middle;
+    }
     #screen-receiving .ajel-missing-btn {
       padding: 5px 12px;
       font-size: 12px;
@@ -1860,6 +1881,9 @@
       min-height: 0;
     }
     .cash-one-main { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+    /* v189 — شريط لف المستند: عرض بس، الملف المحفوظ ما بيتلمسش */
+    .cash-one-rot { display: flex; gap: 6px; align-items: center; padding: 0 2px; }
+    .cash-one-rot[hidden] { display: none !important; }
     .cash-one-main .cash-preview-files { padding: 0 0 2px; }
     .cash-one-field { display: flex; align-items: baseline; gap: 6px; min-width: 0; justify-content: space-between; }
     .cash-one-lbl { font-size: 11px; color: var(--muted); white-space: nowrap; }
@@ -2046,6 +2070,38 @@
     .lang-en #errTickCount { white-space: nowrap; min-width: max-content; }
     .lang-en .branch-actions-bar { flex-wrap: wrap; row-gap: 6px; }
     .lang-en .cash-bar { flex-wrap: wrap; row-gap: 6px; }
+  </style>
+  <!-- v183 — سجل التحويلات المستلمة يملا عرض الصفحة: مفيش سحب أفقي ولا عمود مقطوع -->
+  <style id="fit-v183">
+    #transfersTable { table-layout: fixed; width: 100%; }
+    #transfersTable th, #transfersTable td {
+      white-space: normal;
+      overflow-wrap: break-word;
+      word-break: normal;
+      vertical-align: top;
+      padding: 7px 8px;
+    }
+    #transfersTable thead th { vertical-align: middle; font-size: 12px; }
+    /* أعمدة الأرقام: الكود والسنة/الشهر ما يتكسروش */
+    #transfersTable td:nth-child(1),
+    #transfersTable td:nth-child(5) { white-space: nowrap; overflow-wrap: normal; }
+    #transfersTable td:nth-child(1) { letter-spacing: -0.2px; }
+    /* عمود الإجراءات: الزراير دايمًا باينة، ولو ضاق بتلتف على سطرين */
+    #transfersTable th:last-child,
+    #transfersTable td:last-child { text-align: center; padding: 6px 5px; }
+    /* أي white-space قديم على خلية الأزرار (inline) ما يمنعش اللف */
+    #transfersTable td.transfer-row-actions,
+    #transfersTable td:last-child { white-space: normal !important; }
+    #transfersTable td:last-child button {
+      padding: 3px 7px !important;
+      font-size: 11px !important;
+      margin: 1px 0;
+      white-space: nowrap;
+    }
+    @media (max-width: 1100px) {
+      #transfersTable th, #transfersTable td { padding: 6px 5px; font-size: 11.5px; }
+      #transfersTable td:last-child button { padding: 2px 5px !important; font-size: 10.5px !important; }
+    }
   </style>
   <style id="kbnav-v179">
     button:focus-visible,
@@ -2338,7 +2394,19 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           <p class="muted" id="scopeNote-receiving" style="margin:0 0 10px;font-size:12px;">السجل ده بيعرض التحويلات اللي استلمتها إنت بس، والأخطاء اليدوية اللي سجلتها — شغل باقي المراجعين موجود في التقارير.</p>
           <p id="receiptProgress" role="status" hidden style="font-size:12px;color:var(--muted);overflow-wrap:anywhere;"></p>
           <div class="table-wrap">
-            <table>
+            <!-- v183 — الجدول بعرض الصفحة: أعمدة بنسب، والنص بيلتف بدل ما يطلع بره -->
+            <table id="transfersTable">
+              <colgroup>
+                <col style="width: 10%;" />
+                <col style="width: 14%;" />
+                <col style="width: 16%;" />
+                <col style="width: 12%;" />
+                <col style="width: 7%;" />
+                <col style="width: 12%;" />
+                <col style="width: 8%;" />
+                <col style="width: 9%;" />
+                <col style="width: 12%;" />
+              </colgroup>
               <thead>
                 <tr>
                   <th>الكود</th>
@@ -2477,6 +2545,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
               </div>
               <div class="cash-one-main">
                 <div class="cash-preview-files" id="cashPreviewFiles"></div>
+                <!-- v189 — لف الصورة يمين/شمال لو المستند جاي مقلوب أو نايم على جنبه -->
+                <div class="cash-one-rot" id="cashPreviewRotBar" hidden>
+                  <button type="button" class="btn-light cash-mini-btn" id="cashPreviewRotRight" title="لف المستند 90 درجة لليمين">لف يمين</button>
+                  <button type="button" class="btn-light cash-mini-btn" id="cashPreviewRotLeft" title="لف المستند 90 درجة للشمال">لف شمال</button>
+                </div>
                 <div class="cash-preview-body cash-one-doc" id="cashPreviewBody">
                   <span class="cash-mini">لسه مفيش مطابقة.</span>
                 </div>
@@ -2652,10 +2725,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
               <thead>
                 <tr>
                   <th>المراجع</th>
-                  <th style="width: 84px;">موافق</th>
-                  <th style="width: 84px;">مرفوض</th>
-                  <th style="width: 84px;">أخطاء</th>
-                  <th style="width: 84px;">استلم</th>
+                  <th style="width: 74px;">موافق</th>
+                  <th style="width: 74px;">مرفوض</th>
+                  <th style="width: 92px;">استلم نقدي</th>
+                  <th style="width: 92px;">استلم آجل</th>
+                  <th style="width: 92px;">أخطاء نقدي</th>
+                  <th style="width: 92px;">أخطاء آجل</th>
+                  <th style="width: 92px;">غير محدد</th>
                   <th style="width: 170px;">آخر حركة</th>
                 </tr>
               </thead>
@@ -3745,7 +3821,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
      - الكود أرقام بس، وممنوع يبدأ بصفر.
      - أول 1 إلى 3 أرقام = كود الفرع، اللي بعدهم 4 أرقام = الفترة YYMM،
        والباقي = التسلسل (لازم يكون فيه تسلسل).
-     - الفترة لازم تكون من الفترات المسموحة: الشهر الحالي والشهر السابق
+     - الفترة لازم تكون من الفترات المسموحة: الشهر الحالي و11 شهر قبله
        بتوقيت القاهرة (receiptBarcodePeriods)، وبنضيف عليها فترة التقرير
        نفسه عشان تقرير قديم يفضل يتقري.
      - الفرع بيتطابق مع قايمة فروع البرنامج؛ ولو الكود سليم بنيويًا والفرع
@@ -3818,7 +3894,11 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     return String(s == null ? '' : s).replace(/[^0-9]/g, '');
   }
 
-  /* الفترة الحالية والسابقة بتوقيت القاهرة، بصيغة YYMM */
+  /* v184 — الفترات المقبولة: الشهر الحالي و11 شهر قبله بتوقيت القاهرة، بصيغة YYMM.
+     قبل كده كانوا شهرين بس (الحالي والسابق)، فكود من 3 أو 4 شهور كان
+     بيترفض وهو سليم. الرقم في مكان واحد عشان يتغيّر من هنا. */
+  var PERIOD_MONTHS = 12;
+
   function cairoPeriods(now) {
     var d = now || new Date();
     var parts;
@@ -3838,11 +3918,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       y = d.getFullYear();
       m = d.getMonth() + 1;
     }
-    var cur = String(y % 100).padStart(2, '0') + String(m).padStart(2, '0');
-    var pm = m - 1, py = y;
-    if (pm === 0) { pm = 12; py = y - 1; }
-    var prev = String(py % 100).padStart(2, '0') + String(pm).padStart(2, '0');
-    return [cur, prev];
+    var list = [];
+    for (var back = 0; back < PERIOD_MONTHS; back++) {
+      var mm = m - back, yy = y;
+      while (mm <= 0) { mm += 12; yy -= 1; }
+      list.push(String(yy % 100).padStart(2, '0') + String(mm).padStart(2, '0'));
+    }
+    return list;
   }
 
   /* 'YYYY-MM-DD' → 'YYMM' */
@@ -7135,10 +7217,18 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return null;
     }
 
+    /* v184 — الكود بيتقري لو عدّى عليه لحد سنة كاملة: الشهر الحالي و11 شهر قبله
+       بتوقيت القاهرة. قبل كده كانوا شهرين بس، فكود من 3 أو 4 شهور كان بيترفض
+       بـ«تعذر قراءة الكود» وهو سليم. الرقم في مكان واحد عشان يتغيّر من هنا. */
+    const BARCODE_PERIOD_MONTHS = 12;
+
     function receiptBarcodePeriods(now = new Date()) {
       const cairoNow = new Date(now.toLocaleString("en-US", { timeZone: "Africa/Cairo" }));
-      const previousMonth = new Date(cairoNow.getFullYear(), cairoNow.getMonth() - 1, 1);
-      return new Map([cairoNow, previousMonth].map(d => {
+      const months = [];
+      for (let back = 0; back < BARCODE_PERIOD_MONTHS; back++) {
+        months.push(new Date(cairoNow.getFullYear(), cairoNow.getMonth() - back, 1));
+      }
+      return new Map(months.map(d => {
         const year = d.getFullYear(), month = String(d.getMonth() + 1).padStart(2, "0");
         return [String(year).slice(-2) + month, year];
       }));
@@ -7185,7 +7275,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       }
 
       if (!candidates.length) {
-        return empty(`تعذر قراءة الكود. يجب أن يبدأ بكود فرع مسجل، ثم الفترة ${periods.join(" أو ")}، ثم الرقم التسلسلي`);
+        /* v184 — الفترات بقت 12، فقايمة «أو أو» ما بقتش تتقري: بنقول الشرط بس */
+        return empty(`تعذر قراءة الكود. يجب أن يبدأ بكود فرع مسجل، ثم سنة وشهر الكود خلال آخر ${BARCODE_PERIOD_MONTHS} شهر، ثم الرقم التسلسلي`);
       }
       if (candidates.length > 1) {
         return empty("تم العثور على أكثر من قراءة محتملة للكود. راجع أكواد الفروع");
@@ -7617,6 +7708,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         }
       });
     }
+    
     /* ============================================================
        v56 — شرح سبب التعليق على شاشة الاستلام، وتأكيد استلام المعلق
        كتحويل صحيح. التعليق بيتقفل (سجل العلاقات / سجل الخطأ) والرحلة
@@ -8232,6 +8324,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           transfer.id = id;
           state.transfers.unshift(transfer);
           showReceiptExisting(null);
+          const closeIssues = [];
           if (status === "delivered_to_sorting") {
             try { await closeOpenRelationsForTransfer(transfer.id, code, "أُغلق مع استلام التحويل من شاشة الاستلام"); }
             catch (error) {
@@ -8239,8 +8332,25 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
               showWriteIssue("receiving", "التحويل اتحفظ مستلم صحيح، لكن ملف العلاقات المفتوح ما اتقفلش. اقفله من شيت العلاقات. " + pgErrorText(error));
               return;
             }
+            /* v187 — الاستثناء والخطأ بيتقفلوا مع الاستلام، ولو واحد منهم ما اتقفلش
+               بنقوله بعد الحفظ ومش بنمنع الاستلام ولا بنضيّع حدث الاستلام.
+               القاعدة هي اللي بتحكم على الصلاحية، فبنحاول بس لو المستخدم معاه
+               نفس الصلاحية اللي الشاشات التانية بتطلبها للقفل. */
+            if (isActiveAdmin() || hasPerm("archive.add")) {
+              try { await closeOpenExceptionsForTransfer(transfer.id, code, "أُغلق مع استلام التحويل كتحويل صحيح"); }
+              catch (error) {
+                closeIssues.push("سطر الاستثناء المفتوح ما اتقفلش — اقفله من شاشة الاستثناءات. " + pgErrorText(error));
+              }
+            }
+            if (isActiveAdmin() || hasPerm("transfer.resolve_pending")) {
+              try { await closeOpenErrorsForTransfer(transfer.id, code, "أُغلق مع استلام التحويل مستلم صحيح"); }
+              catch (error) {
+                closeIssues.push("سجل الخطأ المفتوح ما اتقفلش — اقفله من شيت الأخطاء. " + pgErrorText(error));
+              }
+            }
           }
           saveConfirmedReceiptDetails(status, transfer, transferRow, extra, user, method);
+          if (closeIssues.length) showWriteIssue("receiving", "التحويل اتحفظ مستلم صحيح. " + closeIssues.join(" "));
           const notesField = document.getElementById("receiptNotes");
           if (notesField && notesField.value.trim() === receiptNotes) notesField.value = "";
           /* v145 — السطر الجديد يظهر في السجل فورًا: لو فيه بحث مخبّيه، بيتشال */
@@ -10536,6 +10646,54 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         }
         closed.push(row.id);
       }
+      return closed;
+    }
+
+    /* v187 — استلام الكود «مستلم صحيح» بيقفل سجل الخطأ اللي معناه «الكود ملوش تحويل».
+       النوعين دول بس: «نقدي بدون مستند» و«آجل بدون تحويل» — دول اللي الاستلام
+       بيرد عليهم. أي نوع تاني (نقص مستندات، اسم مريض، جهة تعاقد، باركود، موافقة)
+       الاستلام مش بيصلحه، فبيفضل مفتوح زي ما هو.
+       نفس نمط العلاقات والاستثناءات: مفيش صلاحية زيادة على الاستلام، والقفل لو
+       فشل بنقوله ومش بنمنع الاستلام.
+       الكتابة بنفس أعمدة زرار «تم الحل» في شيت الأخطاء (is_resolved / resolved_at)،
+       لأن التريجر في القاعدة هو اللي بيحكم على الصلاحية ويوم التسجيل. */
+    async function closeOpenErrorsForTransfer(transferId, code, reasonText) {
+      const res = await sb.from("transfer_errors")
+        .select("id,acc_n,transfer_id,mistake,is_resolved,is_archived,created_at")
+        .eq("acc_n", code).order("created_at", { ascending: false }).limit(10);
+      if (res.error) throw res.error;
+      const closable = [CASH_MISSING_MISTAKE, CASH_AJEL_MISTAKE];
+      const open = (res.data || []).filter(function (r) {
+        if (r.is_resolved || r.is_archived) return false;
+        return closable.indexOf(String(r.mistake || "").trim()) !== -1;
+      });
+      if (!open.length) return [];
+      const user = getCurrentUser();
+      const now = nowIso();
+      const closed = [];
+      for (const row of open) {
+        await dbUpdate("transfer_errors", row.id, {
+          is_resolved: true,
+          resolved_at: now,
+          updated_by: user.id || null,
+          updated_at: now
+        });
+        const local = state.errors.find(function (e) { return sameId(e.id, row.id); });
+        if (local) {
+          local.resolved = true;
+          local.resolvedAt = now;
+          local.deliveredStatus = "تم الحل";
+        }
+        /* العنوان في العمود اللي جنبه بيقول إنه اتقفل مع الاستلام، فالتفاصيل
+           بتقول نوع الخطأ بس — عشان صف تاريخ الكود يفضل مقروء. */
+        const detail = "نوع الخطأ: " + String(row.mistake || "-");
+        addLifecycleEvent(code, "ERROR_RESOLVED", "قفل الخطأ مع استلام التحويل", detail,
+          (local && local.branch) || "");
+        closed.push(row.id);
+      }
+      addAuditLog("الأخطاء", "قفل سجل خطأ مع استلام التحويل", code, (state.errors.find(function (e) {
+        return sameId(e.id, closed[0]);
+      }) || {}).branch || "");
       return closed;
     }
 
@@ -17615,6 +17773,49 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       return { report: rep, rows: rows, received: received, missing: missing };
     }
 
+    /* ============================================================
+       v185 — عدّاد «مستلم النهاردة» + تنبيه إن آخر كود من فرع تاني
+       العدّاد التلاتة (متوقع/مستلم/ناقص) بيفضلوا على تقرير الفرع الواقف
+       عليه، وده مقصود: كود فرع تاني مش جزء من ناقص الفرع ده.
+       اللي اتضاف: عدّاد استلامات النهاردة لكل الفروع (بيتحرك مع أي استلام)،
+       وسطر بيقول إن آخر كود استلمته من فرع تاني، مع زرار ينقلك عليه.
+       ============================================================ */
+
+    /* استلامات النهاردة (يوم القاهرة) للمستخدم الحالي، مهما كان الفرع */
+    function cashTodayReceipts() {
+      const me = (typeof getCurrentUser === "function" ? getCurrentUser() : null) || {};
+      const day = cashTodayKey();
+      return (state.transfers || []).filter(function (t) {
+        if (!t || t.archived) return false;
+        if (!t.createdAt) return false;
+        if (toCairoDateStr(t.createdAt) !== day) return false;
+        if (me.id && String(t.receivedBy || "") !== String(me.id)) return false;
+        return true;
+      });
+    }
+
+    function cashLastReceiptToday() {
+      const list = cashTodayReceipts();
+      let best = null;
+      list.forEach(function (t) {
+        if (!best || String(t.createdAt || "") > String(best.createdAt || "")) best = t;
+      });
+      return best;
+    }
+
+    window.cashAjelJumpToCodeBranch = function (code) {
+      const target = String(code || "");
+      if (!target) return;
+      /* v185 — الزرار ده نظرة على فرع الكود، مش سيب للفرع الحالي،
+         فمش بنطلع تحذير «أكواد آجل لسه ما استلمتش» على التنقل ده. */
+      cashState.ajelJump = true;
+      try {
+        cashSetAjelBranch(target);
+      } finally {
+        cashState.ajelJump = false;
+      }
+    };
+
     /* v145 — آخر فرع اختاره بيده بيتحفظ على الجهاز، فشاشة الاستلام تفتح عليه
        في المرة الجاية بدل ما يعيد اختياره مع كل كود. */
     const RECEIPT_BRANCH_KEY = "alfa_receipt_branch";
@@ -17640,7 +17841,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     function cashSetAjelBranch(code) {
       const next = String(code || "");
       const prev = String(cashState.ajelBranch || "");
-      if (prev && prev !== next) {
+      if (prev && prev !== next && !cashState.ajelJump) {
         const pending = cashAjelPending(prev);
         cashState.ajelWarning = pending.length ? { branch: prev, rows: pending } : null;
       }
@@ -17771,18 +17972,39 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const branchCode = String(cashState.ajelBranch || "");
       const stats = branchCode ? cashAjelStats(branchCode) : null;
 
+      /* v185 — استلامات النهاردة لكل الفروع + آخر كود استلمته */
+      const todayCount = cashTodayReceipts().length;
+      const lastReceipt = cashLastReceiptToday();
+      const lastBranch = lastReceipt ? String(lastReceipt.branchCode || "") : "";
+      const lastCode = lastReceipt ? String(lastReceipt.barcode || "") : "";
+      const otherBranch = Boolean(branchCode && lastBranch && lastBranch !== branchCode);
+
       /* سطر الأرقام بس — مفيش أي قايمة على الشاشة */
+      const todaySpan = '<span class="ajel-today">مستلم النهاردة ' + todayCount + "</span>";
       if (!branchCode) {
-        counts.textContent = "";
-        if (hint) hint.textContent = "اختَر الفرع اللي بتستلم منه.";
+        counts.innerHTML = todaySpan;
       } else if (!stats.report) {
-        counts.textContent = "";
-        if (hint) hint.textContent = "مفيش تقرير مرفوع للفرع ده — ارفعه من شاشة «مراجعة النقدي».";
+        counts.innerHTML = todaySpan;
       } else {
         counts.innerHTML = '<span>أجل متوقع ' + stats.rows.length + "</span>" +
           '<span class="ajel-sep">·</span><span>مستلم ' + stats.received.length + "</span>" +
-          '<span class="ajel-sep">·</span><span class="' + (stats.missing.length ? "cash-miss" : "") + '">ناقص ' + stats.missing.length + "</span>";
-        if (hint) hint.textContent = "";
+          '<span class="ajel-sep">·</span><span class="' + (stats.missing.length ? "cash-miss" : "") + '">ناقص ' + stats.missing.length + "</span>" +
+          '<span class="ajel-sep">·</span>' + todaySpan;
+      }
+
+      /* رسالة تحت الأرقام: اختيار فرع، أو مفيش تقرير، أو آخر كود من فرع تاني */
+      let hintHtml = "";
+      if (!branchCode) hintHtml = "اختَر الفرع اللي بتستلم منه.";
+      else if (!stats.report) hintHtml = "مفيش تقرير مرفوع للفرع ده — ارفعه من شاشة «مراجعة النقدي».";
+      if (otherBranch) {
+        const msg = "آخر كود استلمته " + escapeHtml(lastCode) + " من فرع " + escapeHtml(formatBranch3(lastBranch)) +
+          " — مش في تقرير الفرع اللي واقف عليه (" + escapeHtml(formatBranch3(branchCode)) + ").";
+        hintHtml = (hintHtml ? hintHtml + " " : "") + msg +
+          ' <button type="button" class="btn-light ajel-jump-btn" data-onclick="cashAjelJumpToCodeBranch(\'' + escapeHtml(lastBranch) + '\')">اقف على فرع الكود</button>';
+      }
+      if (hint) {
+        if (hintHtml) hint.innerHTML = hintHtml;
+        else hint.textContent = "";
       }
 
       if (missBtn) {
@@ -19017,6 +19239,30 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     let reviewActivityWritten = 0;
     let reviewActivityLast = { key: "", at: 0 };
 
+    /* v186 — نوع الحالة: نقدي ولا آجل. بيتسجّل وقت الحركة نفسها، مش بيتخمّن
+       بعد كده. لو مش معروف ساعتها بيفضل فاضي وبيظهر «غير محدد» في الشاشة. */
+    function reviewerActivityType(action, digits, extra) {
+      const explicit = String((extra && extra.paymentType) || "");
+      if (explicit === "cash" || explicit === "ajel") return explicit;
+      /* موافقة/رفض بتيجي من شاشة النقدي نفسها، فالنوع معروف من غير أي بحث */
+      if (action === "approved" || action === "rejected") return "cash";
+      try {
+        const info = (typeof cashLookupInReports === "function") ? cashLookupInReports(digits) : null;
+        if (info) return info.ajel ? "ajel" : "cash";
+      } catch (e) { /* البحث ما يمنعش تسجيل الحركة */ }
+      return "";
+    }
+
+    /* v186 — عمود payment_type على reviewer_activity. لو العمود لسه ما اتعملش
+       في القاعدة، الحركة بتتسجل من غيره والنوع يبقى «غير محدد» — الضياع
+       أسوأ من عمود ناقص، والسكربت بيضيفه مرة واحدة. */
+    let reviewActivityTypeColumn = null;
+
+    function reviewActivityMissingType(error) {
+      const msg = String((error && (error.message || error.details || error.hint)) || error || "");
+      return /payment_type/i.test(msg);
+    }
+
     function reviewerActivityRow(action, code, extra) {
       const me = (typeof getCurrentUser === "function" ? getCurrentUser() : null) || {};
       const digits = cashDigits(code) || String(code || "");
@@ -19033,6 +19279,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         action_label: REVIEW_ACTION_LABELS[action] || String(action || ""),
         code: digits,
         branch_code: branch,
+        payment_type: reviewerActivityType(action, digits, extra) || null,
         reason: String((extra && extra.reason) || ""),
         note: String((extra && extra.note) || "")
       };
@@ -19047,8 +19294,15 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         const key = [row.reviewer_id, row.action, row.code, row.reason].join("|");
         const now = Date.now();
         if (key === reviewActivityLast.key && now - reviewActivityLast.at < 4000) return false;
-        const res = await sb.from(REVIEW_ACTIVITY_TABLE).insert(row);
+        if (reviewActivityTypeColumn === false) delete row.payment_type;
+        let res = await sb.from(REVIEW_ACTIVITY_TABLE).insert(row);
+        if (res && res.error && reviewActivityMissingType(res.error)) {
+          reviewActivityTypeColumn = false;
+          delete row.payment_type;
+          res = await sb.from(REVIEW_ACTIVITY_TABLE).insert(row);
+        }
         if (res && res.error) { console.warn("activity log failed", res.error); return false; }
+        if (reviewActivityTypeColumn === null) reviewActivityTypeColumn = true;
         reviewActivityLast = { key: key, at: now };
         reviewActivityWritten += 1;
         if (activeScreen === "reviewers") renderReviewersScreen(true);
@@ -19076,9 +19330,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       let rows = null;
       let error = "";
       try {
-        const res = await sb.from(REVIEW_ACTIVITY_TABLE)
-          .select("reviewer_id,reviewer_name,day,at,action,action_label,code,branch_code,reason,note")
-          .eq("day", day);
+        const baseCols = "reviewer_id,reviewer_name,day,at,action,action_label,code,branch_code,reason,note";
+        const cols = reviewActivityTypeColumn === false ? baseCols : baseCols.replace("branch_code,", "branch_code,payment_type,");
+        let res = await sb.from(REVIEW_ACTIVITY_TABLE).select(cols).eq("day", day);
+        if (res && res.error && reviewActivityMissingType(res.error)) {
+          reviewActivityTypeColumn = false;
+          res = await sb.from(REVIEW_ACTIVITY_TABLE).select(baseCols).eq("day", day);
+        }
         if (res && res.error) throw res.error;
         rows = (res && res.data) || [];
       } catch (e) {
@@ -19118,18 +19376,30 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       }) : all;
 
       /* تجميع لكل مراجع */
+      /* v186 — نقدي وآجل منفصلين للاستلام والأخطاء. موافق/مرفوض من شاشة
+         النقدي بس، فبيفضلوا زي ما هم. الصفوف القديمة اللي اتكتبت قبل
+         التسجيل ده بتبان «غير محدد» — مش بنخمّن نوعها. */
       const byReviewer = {};
       rows.forEach(function (r) {
         const id = String(r.reviewer_id || r.reviewer_name || "-");
         const rec = byReviewer[id] || (byReviewer[id] = {
-          name: String(r.reviewer_name || "مستخدم"), approved: 0, rejected: 0, errors: 0, received: 0,
+          name: String(r.reviewer_name || "مستخدم"), approved: 0, rejected: 0,
+          recvCash: 0, recvAjel: 0, errCash: 0, errAjel: 0, unknown: 0,
           total: 0, last: "", branches: {}
         });
         rec.total += 1;
+        const kind = String(r.payment_type || "");
         if (r.action === "approved") rec.approved += 1;
         else if (r.action === "rejected") rec.rejected += 1;
-        else if (r.action === "error") rec.errors += 1;
-        else if (r.action === "received") rec.received += 1;
+        else if (r.action === "error") {
+          if (kind === "ajel") rec.errAjel += 1;
+          else if (kind === "cash") rec.errCash += 1;
+          else rec.unknown += 1;
+        } else if (r.action === "received") {
+          if (kind === "ajel") rec.recvAjel += 1;
+          else if (kind === "cash") rec.recvCash += 1;
+          else rec.unknown += 1;
+        }
         if (r.branch_code) rec.branches[String(r.branch_code)] = true;
         if (!rec.last || String(r.at || "") > rec.last) rec.last = String(r.at || "");
       });
@@ -19138,14 +19408,15 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
       body.innerHTML = list.length
         ? list.map(function (r) {
+          const cell = function (n) { return '<td style="text-align:center;">' + n + "</td>"; };
           return "<tr><td><strong>" + escapeHtml(r.name) + "</strong></td>" +
-            '<td style="text-align:center;">' + r.approved + "</td>" +
-            '<td style="text-align:center;">' + r.rejected + "</td>" +
-            '<td style="text-align:center;">' + r.errors + "</td>" +
-            '<td style="text-align:center;">' + r.received + "</td>" +
+            cell(r.approved) + cell(r.rejected) +
+            cell(r.recvCash) + cell(r.recvAjel) +
+            cell(r.errCash) + cell(r.errAjel) +
+            cell(r.unknown) +
             "<td>" + escapeHtml(formatTimestamp(r.last) || "-") + "</td></tr>";
         }).join("")
-        : '<tr><td colspan="6" class="cash-note" style="text-align:center;">مفيش حركة مسجلة في اليوم ده لسه.</td></tr>';
+        : '<tr><td colspan="9" class="cash-note" style="text-align:center;">مفيش حركة مسجلة في اليوم ده لسه.</td></tr>';
 
       if (recentBody) {
         recentBody.innerHTML = rows.length
@@ -19204,7 +19475,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
        الملف بيتقرا من نفس فولدر المستندات (مفيش رفع ولا نت).
        القايمة الكاملة والجدول القديم مخفيين ورا زرار.
        ============================================================ */
-    let cashPreviewState = { digits: "", fileIdx: 0, zoom: 1, url: "", key: "", full: false, rejectOpen: false, pdfToken: 0, choice: "ok" };
+    /* v189 — rot: زاوية كل ملف (اسم|مسار → درجات)، rotKey: الملف المعروض دلوقتي */
+    let cashPreviewState = { digits: "", fileIdx: 0, zoom: 1, url: "", key: "", full: false, rejectOpen: false, pdfToken: 0, choice: "ok", rot: null, rotKey: "" };
 
     function cashPreviewList() {
       return cashReviewList();
@@ -19395,35 +19667,105 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
     async function cashOneRejectSave() {
       const input = document.getElementById("cashOneReason");
       const reason = String((input ? input.value : "") || "").trim();
-      const cur = cashPreviewCurrent();
       if (input) input.blur();
       /* v171 — Enter بيسجل الرفض حتى لو الخانة فاضية */
-      if (!cur) { cashOneDecide("rejected", reason); return; }
-      const code = cashDigits(cur.code);
+      /* v191 — الرفض بيتسجل في نتيجة المراجعة بس. مفيش أي سطر بيتكتب في
+         شيت أخطاء الفروع هنا: الإضافة بتحصل لما هو يعلّم على السطور
+         ويضغط «أضف إلى أخطاء الفروع» بنفسه. (v172 كان بيضيف على طول،
+         وv190 كان بيرجع على شاشة الاستلام بعدها.)
+         المستند اللي بعده والفوكس على «موافق» بيتظبطوا جوه cashOneDecide. */
       cashOneDecide("rejected", reason);
-      /* v172 — الرفض بيتكتب في شيت أخطاء الفروع على طول (مش مستني زرار
-         الإضافة)، وبعدها بيرجع على شاشة الاستلام للتحويل اللي بعده */
-      const prevSelected = cashState.selected || {};
-      try {
-        cashState.selected = {};
-        cashState.selected[code] = true;
-        await cashPushToErrors();
-      } catch (e) {
-        console.warn("push on reject failed", e);
-      }
-      cashState.selected = prevSelected;
-      const wrote = Boolean(cashState.pushed && cashState.pushed[code]);
-      if (!wrote) {
-        /* الكتابة ما حصلتش (فشلت أو مفيش صلاحية): بنفضل مكاننا والرسالة
-           بتتقال من مسار الإضافة نفسه */
-        renderAll();
-        return;
-      }
-      activeScreen = "receiving";
-      renderAll();
-      try { focusBarcodeField(true); } catch (e) {}
-      showToast("اتسجل الخطأ — " + code);
     }
+
+    /* ============================================================
+       v189 — لف صورة المستند يمين/شمال في «مراجعة النقدي».
+       المستندات الممسوحة بتيجي مقلوبة أو نايمة على جنب، فالمراجع مش
+       قادر يقراها. اللف عرض بس: الملف نفسه ما بيتفتحش للكتابة ولا
+       بيتغير ولا بيتحفظ منه نسخة. الزاوية بتتحفظ لكل ملف على حدة،
+       فبترجع زي ما هي لما نفس المستند يظهر تاني وبعد الـRefresh.
+       التخزين في localStorage مش في IndexedDB: قاعدة الجهاز فيها
+       التقارير والقرارات والفولدرات، ومش عايزين نرفع نسختها عشان
+       زاوية صورة.
+       ============================================================ */
+    const CASH_ROT_STORE_KEY = "alfa_cash_doc_rotation";
+    const CASH_ROT_MAX = 400;
+
+    function cashRotMap() {
+      if (cashPreviewState.rot) return cashPreviewState.rot;
+      let map = {};
+      try {
+        const raw = localStorage.getItem(CASH_ROT_STORE_KEY);
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) map = parsed;
+      } catch (e) { map = {}; }
+      cashPreviewState.rot = map;
+      return map;
+    }
+
+    function cashRotSave() {
+      try {
+        const map = cashRotMap();
+        const keys = Object.keys(map);
+        /* سقف بسيط: أقدم الملفات بتتشال الأول عشان التخزين ما يكبرش بلا حدود */
+        if (keys.length > CASH_ROT_MAX) {
+          keys.slice(0, keys.length - CASH_ROT_MAX).forEach(function (k) { delete map[k]; });
+        }
+        localStorage.setItem(CASH_ROT_STORE_KEY, JSON.stringify(map));
+      } catch (e) { /* التخزين مقفول: اللف شغال للجلسة الحالية بس */ }
+    }
+
+    function cashRotKeyOf(entry) {
+      if (!entry) return "";
+      return String(entry.name || "") + "|" + String(entry.path || "");
+    }
+
+    function cashRotDeg() {
+      const map = cashRotMap();
+      const deg = Number(map[cashPreviewState.rotKey] || 0);
+      return isFinite(deg) ? (((deg % 360) + 360) % 360) : 0;
+    }
+
+    /* اللف بيتطبق على صورة المستند أو صورة أول صفحة من الـPDF.
+       عارض الـPDF المدمج (iframe) وعارض المتصفح مش بيتلفوا،
+       فالشريط بيختفي وقتها بدل ما يبقى زرار ما بيعملش حاجة. */
+    function cashRotApply() {
+      const img = document.getElementById("cashPreviewImg");
+      const bar = document.getElementById("cashPreviewRotBar");
+      if (bar) bar.hidden = !img;
+      if (!img) return;
+      const deg = cashRotDeg();
+      img.style.transformOrigin = "center center";
+      img.style.transform = deg ? ("rotate(" + deg + "deg)") : "";
+      /* المكبّر بيمسك مقاسه بنفسه، والتمرير بيوصّل لباقي الصورة */
+      if (cashPreviewState.zoom > 1) return;
+      if (deg % 180 === 0) {
+        img.style.maxWidth = "100%";
+        img.style.maxHeight = "100%";
+      } else {
+        /* 90/270: العرض والطول بيتبدلوا بعد اللف، فالمقاس بيتحسب بالمقلوب
+           عشان الصورة تفضل جوه المستند من غير ما تتقطع */
+        const box = document.getElementById("cashPreviewBody");
+        const w = Math.max(80, ((box && box.clientWidth) || 600) - 24);
+        const hh = Math.max(80, ((box && box.clientHeight) || 400) - 24);
+        img.style.maxWidth = hh + "px";
+        img.style.maxHeight = w + "px";
+      }
+      img.style.width = "auto";
+      img.style.height = "auto";
+    }
+
+    window.cashRotateDoc = function (step) {
+      const key = cashPreviewState.rotKey;
+      if (!key) return;
+      const map = cashRotMap();
+      const deg = (((Number(map[key] || 0) + Number(step || 0)) % 360) + 360) % 360;
+      if (deg) map[key] = deg;
+      else delete map[key];
+      cashRotSave();
+      cashRotApply();
+      /* الكيريت بيرجع لـ«موافق» زي ما كان: لوحة المفاتيح ما بتتغيّرش */
+      try { cashOneFocusApprove(); } catch (e) { /* الشاشة مش مفتوحة */ }
+    };
 
     function cashPreviewZoomApply() {
       const img = document.getElementById("cashPreviewImg");
@@ -19455,6 +19797,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           ? base
           : ("تكبير " + Math.round(cashPreviewState.zoom * 100) + "% · Esc يرجّع الحجم · " + (cashPreviewState.full ? "F تصغير" : "F تكبير"));
       }
+      /* v189 — الزوم بيعيد حساب مقاس الصورة، فالزاوية بتتطبق تاني */
+      cashRotApply();
     }
 
     function cashPreviewZoom(next) {
@@ -19669,6 +20013,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       const barH = bar ? Math.round(bar.getBoundingClientRect().height) : 0;
       const h = Math.max(420, Math.round(window.innerHeight - barH - 10));
       panel.style.height = h + "px";
+      cashRotApply();
     }
 
     /* v121 — يوم التقرير بصيغة DD/MM/YYYY زي شيت البرنامج */
@@ -19824,7 +20169,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         cashPreviewState.key = "";
         if (codeEl) codeEl.textContent = "—";
         cashPreviewPaintFiles(null);
+        cashPreviewState.rotKey = "";
         body.innerHTML = '<span class="cash-mini">مفيش أكواد ليها مستند لسه.</span>';
+        cashRotApply();
         return;
       }
       const digits = cashDigits(item.code);
@@ -19841,6 +20188,8 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (fileEl) fileEl.textContent = entry ? ("الملف: " + cashFileLabel(entry.name)) : "";
       cashPreviewPaintFiles(item);
       const key = digits + "|" + cashPreviewState.fileIdx + "|" + (entry ? entry.name : "");
+      /* v189 — زاوية اللف بتاعة الملف المعروض، مش الكود */
+      cashPreviewState.rotKey = cashRotKeyOf(entry);
       if (!force && key === cashPreviewState.key && cashPreviewState.url) {
         cashPreviewZoomApply();
         cashOneFitViewport();
@@ -19850,6 +20199,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       cashPreviewState.key = key;
       if (!entry) {
         body.innerHTML = '<span class="cash-mini">مفيش ملف مرتبط بالكود ده.</span>';
+        cashRotApply();
         const tb0 = document.getElementById("cashPreviewNewTab");
         if (tb0) tb0.hidden = true;
         return;
@@ -19960,6 +20310,17 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       if (fullBtn && !fullBtn.dataset.bound) {
         fullBtn.dataset.bound = "1";
         fullBtn.addEventListener("click", function () { cashPreviewSetFull(!cashPreviewState.full); });
+      }
+      /* v189 — لف المستند يمين/شمال 90 درجة */
+      const rotRight = document.getElementById("cashPreviewRotRight");
+      if (rotRight && !rotRight.dataset.bound) {
+        rotRight.dataset.bound = "1";
+        rotRight.addEventListener("click", function () { window.cashRotateDoc(90); });
+      }
+      const rotLeft = document.getElementById("cashPreviewRotLeft");
+      if (rotLeft && !rotLeft.dataset.bound) {
+        rotLeft.dataset.bound = "1";
+        rotLeft.addEventListener("click", function () { window.cashRotateDoc(-90); });
       }
       const okBtn = document.getElementById("cashPreviewApprove");
       if (okBtn && !okBtn.dataset.bound) {
@@ -20993,6 +21354,12 @@ window.ALFA_I18N_DICT = {
  "مرفوض": "Rejected",
  "أخطاء": "Errors",
  "استلم": "Received",
+ "استلم نقدي": "Received cash",
+ "استلم آجل": "Received credit",
+ "أخطاء نقدي": "Cash errors",
+ "أخطاء آجل": "Credit errors",
+ "غير محدد": "Not specified",
+ "اقف على فرع الكود": "Jump to the code's branch",
  "آخر حركة": "Last action",
  "الوقت": "Time",
  "السبب": "Reason",
