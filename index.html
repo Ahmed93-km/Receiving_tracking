@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f4c81" />
   <link rel="icon" href="data:," />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v205-site" />
+    <meta name="alfa-ui-build" content="v211-site" />
   <link rel="stylesheet" href="vendor/fonts.css" />
     <link rel="stylesheet" href="app.css" />
   
@@ -899,10 +899,13 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         <div class="card">
           <div class="card-title">سجل إنزال التحويلات للفروع</div>
               <button type="button" class="btn-light" data-archive-view="dispatch" aria-expanded="false">سجل أرشيف الإنزال</button>
+              <button type="button" class="btn-light" id="btnDispatchDelivered" aria-expanded="false">سجل التسليم للفرع</button>
+              <button type="button" class="btn-primary" id="btnDeliverDispatches">تم تسليم التحويلات للفرع</button>
           <div class="table-wrap">
             <table>
               <thead>
                 <tr>
+                  <th class="disp-tick" id="dispTickHead"><input type="checkbox" id="dispSelectAll" checked title="تحديد الكل" /></th>
                   <th>الكود</th>
                   <th>اسم المريض</th>
                   <th>اسم الشركة</th>
@@ -917,6 +920,7 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
               <tbody id="dispatchTableBody"></tbody>
             </table>
           </div>
+          <div id="dispatchDeliveredPanel" hidden></div>
           <div id="operationalArchive-dispatch" hidden></div>
         </div>
       </section>

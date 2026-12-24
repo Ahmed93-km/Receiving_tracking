@@ -1760,6 +1760,7 @@
         { key: "screen.errors", label: "فتح شاشة أخطاء الفروع" },
         { key: "screen.relations", label: "فتح شاشة العلاقات" },
         { key: "screen.dispatch", label: "فتح شاشة الإنزال" },
+        { key: "screen.dispatch_delivery", label: "فتح سجل تسليم الإنزال للفرع" },
         { key: "screen.reports", label: "فتح التقارير" },
         { key: "screen.reviewers", label: "فتح شاشة متابعة المراجعين" },
         { key: "screen.admin_panel", label: "فتح لوحة الأدمن" }
@@ -1799,7 +1800,8 @@
       ]},
       { group: "الإنزال", perms: [
         { key: "dispatch.create", label: "إنزال تحويل للفرع" },
-        { key: "dispatch.change_branch", label: "تغيير الفرع المستهدف" }
+        { key: "dispatch.change_branch", label: "تغيير الفرع المستهدف" },
+        { key: "dispatch.deliver", label: "تسليم التحويلات للفرع وطباعة الكشف" }
       ]},
       { group: "الإدارة", perms: [
         { key: "admin.users", label: "إدارة المستخدمين" },
@@ -1941,7 +1943,7 @@
         "transfer.receive", "transfer.edit_same_day", "transfer.cancel",
         "errors.add", "errors.copy", "errors.export_sheet", "errors.export_branch",
         "relations.receive_to_sorting",
-        "dispatch.create", "dispatch.change_branch",
+        "dispatch.create", "dispatch.change_branch", "screen.dispatch_delivery", "dispatch.deliver",
         "reports.export",
         "records.archive", "archive.restore", "admin.audit"
       ],
@@ -3178,6 +3180,10 @@
           dispatchedByName: nameOf(r.dispatched_by) || "-",
           createdAt: r.dispatched_at || "",
           dispatchedAtText: formatTimestamp(r.dispatched_at),
+          deliveredAt: r.delivered_at || "",
+          deliveredAtText: formatTimestamp(r.delivered_at),
+          deliveredBy: r.delivered_by || "",
+          deliveredByName: nameOf(r.delivered_by) || "-",
           archived: Boolean(r.is_archived),
           hasRestoreMetadata: Object.prototype.hasOwnProperty.call(r,"unarchive_reason")
             && Object.prototype.hasOwnProperty.call(r,"unarchived_at")
@@ -3612,7 +3618,7 @@
     const LIFECYCLE_EVENT_TYPES = [
       "RECEIVED_VALID", "RECEIVED_PENDING_ERROR", "RECEIVED_PENDING_RELATIONS", "RECEIVED_EXCEPTION",
       "STATUS_CHANGED", "DELIVERED_TO_SORTING", "ERROR_LOGGED", "ERROR_UPDATED", "ERROR_RESOLVED",
-      "DISPATCHED_TO_BRANCH", "DISPATCH_UPDATED", "ARCHIVED", "UNARCHIVED", "CANCELLED",
+      "DISPATCHED_TO_BRANCH", "DISPATCH_UPDATED", "DISPATCH_DELIVERED", "ARCHIVED", "UNARCHIVED", "CANCELLED",
       "DELETED_FROM_ARCHIVE", "CODE_CHANGED"
     ];
 
@@ -7309,13 +7315,265 @@
       }).join("") : '<tr><td colspan="5" style="text-align:center;color:var(--muted);">مفيش ملفات علاقات مستلمة في نطاقك.</td></tr>';
     }
 
+    let dispatchDeliveredShown = false;
+
+    /* ============================================================
+       v206 — «تم تسليم التحويلات للفرع»
+       الإنزال بيسجل إن الكود نزل للفرع؛ التسليم بيسجل إن الورق اتسلّم
+       بالفعل. العلامة بتتحفظ على سطر الإنزال نفسه (delivered_at /
+       delivered_by) مش على حالة التحويل، عشان حالة التحويل ليها معنى
+       تاني في الاستلام والتقارير. السطر ما بيتشالش: بيختفي من قايمة
+       الإنزال المعلّقة وبيفضل في سجل التسليم وفي تاريخ الكود.
+       ============================================================ */
+
+    /* ============================================================
+       v208 — التسليم للفرع للمشرف والمدير بس
+       مفتاحين: screen.dispatch_delivery (السجل والزرار يبانوا)
+                dispatch.deliver (التسليم والطباعة)
+       والقاعدة نفسها بتمنع الكتابة في delivered_at/delivered_by من غير
+       dispatch.deliver (تريجر trg_enforce_dispatch_delivery)، فالمراجع
+       ما يقدرش يسلّم حتى لو نادى الـ API على طول.
+       ============================================================ */
+    function canSeeDispatchDelivery() { return hasPerm("screen.dispatch_delivery"); }
+    function canDeliverToBranch() { return hasPerm("dispatch.deliver"); }
+
+    function applyDispatchDeliveryVisibility() {
+      const canScreen = canSeeDispatchDelivery();
+      ["btnDeliverDispatches", "btnDispatchDelivered"].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.hidden = !canScreen;
+        el.style.display = canScreen ? "" : "none";
+      });
+      const head = document.getElementById("dispTickHead");
+      if (head) {
+        head.hidden = !canScreen;
+        head.style.display = canScreen ? "" : "none";
+      }
+      if (!canScreen) {
+        const panel = document.getElementById("dispatchDeliveredPanel");
+        if (panel) panel.hidden = true;
+        dispatchDeliveredShown = false;
+      }
+    }
+
+    function dispatchDeliveredRow(d) {
+      return Boolean(d && d.deliveredAt);
+    }
+
+    window.toggleDispatchDeliveredPanel = function () {
+      if (!canSeeDispatchDelivery()) { showToast("سجل التسليم للمشرف والمدير فقط"); return; }
+      dispatchDeliveredShown = !dispatchDeliveredShown;
+      renderDispatchDeliveredPanel();
+    };
+
+    function renderDispatchDeliveredPanel() {
+      const btn = document.getElementById("btnDispatchDelivered");
+      const panel = document.getElementById("dispatchDeliveredPanel");
+      if (!panel) return;
+      if (!canSeeDispatchDelivery()) { panel.hidden = true; dispatchDeliveredShown = false; return; }
+      if (btn) btn.setAttribute("aria-expanded", String(dispatchDeliveredShown));
+      panel.hidden = !dispatchDeliveredShown;
+      if (!dispatchDeliveredShown) return;
+      const rows = scopeRows(state.dispatches, "dispatchedBy")
+        .filter(dispatchDeliveredRow)
+        .sort(function (a, b) { return String(b.deliveredAt || "").localeCompare(String(a.deliveredAt || "")); });
+      panel.innerHTML = '<div class="card-title" style="margin-top:14px;">التحويلات اللي اتسلّمت للفرع (' + rows.length + ')</div>' +
+        (rows.length ? '<div style="margin-bottom:8px;"><button type="button" class="btn-light" data-onclick="printDeliveredDispatches()">طباعة تقرير التسليم</button></div>' : '') +
+        '<div class="table-wrap"><table><thead><tr><th>الكود</th><th>الفرع</th><th>سلّمها</th><th>وقت التسليم</th></tr></thead><tbody>' +
+        (rows.length ? rows.map(function (d) {
+          return '<tr><td><strong>' + escapeHtml(d.barcode) + '</strong></td>' +
+            '<td>' + escapeHtml(d.targetBranchName || "-") + '</td>' +
+            '<td>' + escapeHtml(d.deliveredByName || "-") + '</td>' +
+            '<td>' + escapeHtml(d.deliveredAtText || "-") + '</td></tr>';
+        }).join("") : '<tr><td colspan="4" style="text-align:center;color:var(--muted);">مفيش تحويلات اتسلّمت لسه.</td></tr>') +
+        '</tbody></table></div>';
+    }
+
+
+    /* ============================================================
+       v207 — كشف تسليم للفرع (طباعة)
+       الورق بيتبني من نفس السطور اللي الزرار بيعتمد عليها بالظبط،
+       فمستحيل الورق يقول حاجة والحالة تقول حاجة تانية.
+       الطباعة بنفس مسار كشف أخطاء الفروع: نافذة طباعة + fonts.css.
+       والطباعة نفسها بتتسجل في سجل النشاط.
+       ============================================================ */
+    function handoverRowOf(d) {
+      return {
+        statusText: dispatchRowStatusText(d),
+        barcode: d.barcode || "",
+        patientName: d.patientName || "",
+        company: d.contractName || "",
+        targetBranchName: d.targetBranchName || "",
+        dispatchedByName: d.dispatchedByName || ""
+      };
+    }
+
+    function dispatchRowStatusText(d) {
+      const linked = (state.transfers || []).find(function (x) {
+        return (d.transferId && sameId(x.id, d.transferId)) || (d.barcode && x.barcode === d.barcode);
+      });
+      if (!linked) return "-";
+      return (STATUS_LABELS[linked.status] || {}).text || linked.status || "-";
+    }
+
+    function printDispatchHandover(rows, meta) {
+      const list = (rows || []).filter(Boolean);
+      if (!list.length) { showToast("مفيش تحويلات في الكشف"); return false; }
+      if (!requirePerm("dispatch.deliver", "طباعة كشف التسليم للمشرف والمدير فقط")) return false;
+      const at = (meta && meta.at) || nowIso();
+      const by = (meta && meta.by) || "-";
+      const headers = ["الكود", "اسم المريض", "الشركة", "فرع الإنزال", "المسؤول اللي صرّف"];
+      const trs = list.map(function (r) {
+        return "<tr>" + [
+          r.barcode, r.patientName, r.company, r.targetBranchName, r.dispatchedByName
+        ].map(function (c) { return "<td>" + escapeHtml(c || "-") + "</td>"; }).join("") + "</tr>";
+      }).join("");
+
+      const printWindow = window.open("", "_blank", "width=980,height=720");
+      if (!printWindow) {
+        showToast("يرجى السماح بالنوافذ المنبثقة (Pop-ups) للطباعة");
+        return false;
+      }
+      printWindow.document.open();
+      printWindow.document.write(`
+        <!DOCTYPE html>
+        <html lang="ar" dir="rtl">
+        <head>
+          <meta charset="UTF-8" />
+          <title>تقرير تسليم التحويلات للأمن</title>
+          <link rel="stylesheet" href="vendor/fonts.css" />
+          <style>
+            * { box-sizing: border-box; font-family: 'Cairo', sans-serif; }
+            body { margin: 16px; color: #0f172a; background: #fff; direction: rtl; }
+            .header { border-bottom: 2px solid #0f4c81; padding-bottom: 6px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; }
+            .header h1 { font-size: 16px; color: #0f4c81; margin: 0 0 2px; }
+            .meta { font-size: 10.5px; color: #334155; font-weight: 700; line-height: 1.45; }
+            @page { size: A4; margin: 10mm; }
+            table { width: 100%; border-collapse: collapse; font-size: 10.5px; table-layout: fixed; }
+            th, td { border: 1px solid #cbd5e1; padding: 3px 6px; text-align: right; word-break: break-word; }
+            tr { break-inside: avoid; page-break-inside: avoid; }
+            col.c-code { width: 18%; } col.c-name { width: 26%; } col.c-company { width: 20%; }
+            col.c-branch { width: 18%; } col.c-who { width: 18%; }
+            th { background: #f1f5f9; font-weight: 800; color: #0f172a; }
+            tbody tr:nth-child(even) td { background: #f8fafc; }
+            tfoot td { border: none; padding: 8px 0 0; background: #fff; }
+            .sign-box { border: 1.5px solid #0f4c81; border-radius: 6px; padding: 6px 10px 8px; break-inside: avoid; page-break-inside: avoid; }
+            .sign-box .lbl { font-size: 12px; font-weight: 800; color: #0f4c81; margin: 0; }
+            .sign-box .sign-space { height: 9mm; }
+            .sign-box .field { font-size: 11px; font-weight: 700; color: #334155; margin: 0; text-align: right; }
+            .sign-box .field span { color: #94a3b8; font-weight: 400; letter-spacing: 1px; }
+            @media print { body { margin: 0; } }
+            .print-actions { margin-bottom: 14px; }
+            .print-btn { background: #0f4c81; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; font-weight: 700; cursor: pointer; }
+            @media print { .print-actions { display: none; } body { margin: 10px; } }
+          </style>
+        </head>
+        <body>
+          <div class="print-actions"><button class="print-btn" data-onclick="window.print()">طباعة / حفظ PDF</button></div>
+          <div class="header">
+            <div>
+              <h1>تقرير تسليم التحويلات للأمن</h1>
+              <div class="meta">${escapeHtml(state.ui.appTitle || "")}</div>
+            </div>
+            <div class="meta">
+              <div>عدد التحويلات: ${list.length}</div>
+              <div>التاريخ: ${escapeHtml(formatTimestamp(at))}</div>
+              <div>سلّمها: ${escapeHtml(by)}</div>
+            </div>
+          </div>
+          <table>
+            <colgroup><col class="c-code" /><col class="c-name" /><col class="c-company" /><col class="c-branch" /><col class="c-who" /></colgroup>
+            <thead><tr>${headers.map(function (h) { return "<th>" + h + "</th>"; }).join("")}</tr></thead>
+            <tfoot>
+              <tr><td colspan="5">
+                <div class="sign-box">
+                  <p class="lbl">توقيع المستلم</p>
+                  <div class="sign-space"></div>
+                  <p class="field">التاريخ: <span>....................................</span></p>
+                </div>
+              </td></tr>
+            </tfoot>
+            <tbody>${trs}</tbody>
+          </table>
+        </body>
+        </html>
+      `);
+      printWindow.document.close();
+      setTimeout(function () {
+        try {
+          printWindow.focus();
+          printWindow.print();
+        } catch (e) {}
+      }, 250);
+
+      addAuditLog("الإنزال", "طباعة تقرير تسليم التحويلات للأمن", "-", "عدد: " + list.length);
+      saveState();
+      return true;
+    }
+
+    window.printDispatchHandover = printDispatchHandover;
+    window.printDeliveredDispatches = function () {
+      const rows = scopeRows(state.dispatches, "dispatchedBy")
+        .filter(dispatchDeliveredRow)
+        .sort(function (a, b) { return String(b.deliveredAt || "").localeCompare(String(a.deliveredAt || "")); })
+        .map(handoverRowOf);
+      printDispatchHandover(rows, { at: nowIso(), by: (getCurrentUser() || {}).fullName || "-" });
+    };
+
+    window.deliverSelectedDispatches = async function () {
+      if (!requirePerm("dispatch.deliver", "تسليم التحويلات للفرع للمشرف والمدير فقط")) return;
+      const user = getCurrentUser();
+      if (!user) return;
+      const ids = [...document.querySelectorAll("#dispatchTableBody input.disp-tick:checked")].map(function (el) { return el.dataset.id; });
+      if (!ids.length) { showToast("اختَر التحويلات اللي اتسلّمت للفرع الأول"); return; }
+      const handed = [];
+      const now = nowIso();
+      let ok = 0;
+      const failed = [];
+      for (let i = 0; i < ids.length; i++) {
+        const d = state.dispatches.find(function (x) { return sameId(x.id, ids[i]); });
+        if (!d || dispatchDeliveredRow(d)) continue;
+        try {
+          await dbUpdate("branch_dispatches", d.id, {
+            delivered_at: now,
+            delivered_by: user.id || null,
+            updated_by: user.id || null,
+            updated_at: now
+          });
+          d.deliveredAt = now;
+          d.deliveredAtText = formatTimestamp(now);
+          d.deliveredBy = user.id || "";
+          d.deliveredByName = user.fullName || "-";
+          ok += 1;
+          handed.push(handoverRowOf(d));
+          try {
+            addLifecycleEvent(d.barcode, "DISPATCH_DELIVERED", "تم تسليم التحويل للفرع",
+              "الفرع: " + (d.targetBranchName || "-"), d.targetBranchName || "");
+            addAuditLog("الإنزال", "تم تسليم التحويل للفرع", d.barcode, d.targetBranchName || "");
+          } catch (historyError) { console.warn("[app] تعذر تسجيل حركة التسليم", historyError); }
+        } catch (e) {
+          failed.push(d.barcode + ": " + pgErrorText(e));
+        }
+      }
+      saveState();
+      renderAll();
+      renderDispatchDeliveredPanel();
+      if (handed.length) printDispatchHandover(handed, { at: now, by: user.fullName || "-" });
+      if (ok && !failed.length) showToast("تم تسليم " + ok + " تحويل للفرع — والكشف اتفتح للطباعة");
+      else if (ok) showToast("اتسلّم " + ok + " — وفشل " + failed.length + ": " + failed.slice(0, 2).join(" | "));
+      else showToast("مفيش حاجة اتسلّمت: " + failed.slice(0, 2).join(" | "));
+    };
+
     function renderDispatchTable() {
-      const rows = scopeRows(state.dispatches, "dispatchedBy").filter((d) => !d.archived);
+      const rows = scopeRows(state.dispatches, "dispatchedBy").filter((d) => !d.archived && !dispatchDeliveredRow(d));
       const branchSelectHtml = (currentCode, id) =>
         `<select data-onchange="updateDispatchBranch('${escapeHtml(id)}', this.value)" style="padding: 4px 6px; font-size: 11px;">` +
         BRANCHES.map((b) => `<option value="${b.code}" ${Number(b.code) === Number(currentCode) ? "selected" : ""}>${formatBranch3(b.code)} - ${escapeHtml(b.name)}</option>`).join("") +
         `</select>`;
 
+      try { renderDispatchDeliveredPanel(); } catch (e) {}
+      try { applyDispatchDeliveryVisibility(); } catch (e) {}
       document.getElementById("dispatchTableBody").innerHTML =
         rows
           .map((d) => {
@@ -7323,6 +7581,7 @@
             const editable = sameDayEditable && canChangeDispatchBranch();
             return `
               <tr>
+                ${canSeeDispatchDelivery() ? '<td class="disp-tick"><input type="checkbox" class="disp-tick" checked data-id="' + escapeHtml(d.id) + '" title="اختَر السطر" /></td>' : ''}
                 <td><strong>${escapeHtml(d.barcode)}</strong></td>
                 <td>${escapeHtml(d.patientName || "-")}</td>
                 <td>${escapeHtml(d.contractName || "-")}</td>
@@ -7335,7 +7594,7 @@
               </tr>
             `;
           })
-          .join("") || `<tr><td colspan="9" style="text-align:center; color: var(--muted);">لا توجد حركات إنزال مسجلة</td></tr>`;
+          .join("") || `<tr><td colspan="${canSeeDispatchDelivery() ? 10 : 9}" style="text-align:center; color: var(--muted);">مفيش تحويلات مستنية تسليم</td></tr>`;
     }
 
     window.updateDispatchBranch = function (dispatchId, newBranchCode) {
@@ -10197,6 +10456,14 @@
           renderOperationalArchives();
         }
       }));
+      const dispAll = document.getElementById("dispSelectAll");
+      if (dispAll) dispAll.addEventListener("change", function () {
+        document.querySelectorAll("#dispatchTableBody input.disp-tick").forEach(function (el) { el.checked = dispAll.checked; });
+      });
+      const btnDeliver = document.getElementById("btnDeliverDispatches");
+      if (btnDeliver) btnDeliver.addEventListener("click", function () { window.deliverSelectedDispatches(); });
+      const btnDelivered = document.getElementById("btnDispatchDelivered");
+      if (btnDelivered) btnDelivered.addEventListener("click", function () { window.toggleDispatchDeliveredPanel(); });
       document.getElementById("searchTransfersInput").addEventListener("input", renderTransfersTable);
       const timelineBtn = document.getElementById("btnCodeTimeline");
       /* mousedown بيتمنع عشان الفوكس يفضل في خانة الكود ومسار السكانر ميتأثرش */

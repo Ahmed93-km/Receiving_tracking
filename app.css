@@ -2411,3 +2411,7 @@ body.dark-mode .bre-scope .bre-rep-head { color: #60a5fa; }
 }
 /* ===== v202 — سطر الشريحة فوق جدول التقرير ===== */
 .v202-scope-note { margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; background: #fff8e6; border: 1px solid #f0d9a8; color: #6b5426; font-size: 12.5px; line-height: 1.7; }
+
+/* ===== v206 — خانة التحديد في سجل الإنزال ===== */
+.disp-tick { width: 34px; text-align: center; }
+.disp-tick input { cursor: pointer; }
