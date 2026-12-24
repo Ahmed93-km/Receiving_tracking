@@ -1,0 +1,1623 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f4c81" />
+  <link rel="icon" href="data:," />
+  <title>نظام استلام ومتابعة التحويلات</title>
+    <meta name="alfa-ui-build" content="v215-site" />
+  <link rel="stylesheet" href="vendor/fonts.css" />
+    <link rel="stylesheet" href="app.css" />
+  
+  <!-- v175 — ملاءمة الشاشة: التطبيق يملا شاشة اللابتوب من غير سكرول أفقي -->
+  
+  <!-- v179-site — كل الزراير تتنقل بالأسهم، واللي عليه التركيز ينفّذ بـEnter -->
+  <!-- v181 — تفاصيل اتجاه/طول النص في الإنجليزي: اللابل والعنوان المختصر ميتقطعوش -->
+  
+  <!-- v183 — سجل التحويلات المستلمة يملا عرض الصفحة: مفيش سحب أفقي ولا عمود مقطوع -->
+  
+  
+  <script src="vendor/xlsx.full.min.js"></script>
+  <script src="vendor/supabase.js"></script>
+
+</head>
+<body class="booting">
+
+  <!-- ===== v24: شاشة الإقلاع (الإعدادات الناقصة / تسجيل الدخول / التحميل / الأخطاء) ===== -->
+  <div id="bootOverlay" class="boot-overlay">
+    <div class="boot-card">
+      <div class="boot-brand">
+        <div class="boot-logo">ت</div>
+        <div>
+          <div class="boot-title">نظام استلام ومتابعة التحويلات</div>
+          <div class="boot-sub">إدارة المراجعة والفرز</div>
+        </div>
+      </div>
+
+      <!-- 1) الإعدادات ناقصة -->
+      <div id="bootConfig" class="boot-panel">
+        <h2>الإعدادات ناقصة</h2>
+        <p>البرنامج مابيقراش عنوان ولا مفتاح من جوه نفسه — بيقراهم من ملف <code>config.js</code> اللي جنب الصفحة. الملف ناقص، أو القيمتين جواه فاضية.</p>
+        <div class="boot-code">window.ALFA_CONFIG = {
+  apiUrl: "https://&lt;PROJECT_URL&gt;",
+  apiKey: "&lt;PUBLISHABLE_KEY&gt;"
+};</div>
+        <p class="boot-note">افتح <code>config.js</code> وحط القيمتين، وبعدها أعد تحميل الصفحة. القيمتين في لوحة Supabase: Project Settings ← API (Project URL و anon / publishable key).</p>
+      </div>
+
+      <!-- 2) تسجيل الدخول -->
+      <form id="bootLogin" class="boot-panel">
+        <h2>تسجيل الدخول</h2>
+        <div class="boot-field">
+          <label for="loginUsername">اسم المستخدم أو البريد الإلكتروني</label>
+          <input id="loginUsername" type="text" autocomplete="username" placeholder="اسم المستخدم أو البريد الإلكتروني" />
+        </div>
+        <div class="boot-field">
+          <label for="loginPassword">كلمة المرور</label>
+          <input id="loginPassword" type="password" autocomplete="current-password" placeholder="كلمة المرور" />
+        </div>
+        <button type="submit" id="btnLogin" class="btn-primary boot-submit">دخول</button>
+        <div id="loginError" class="boot-error"></div>
+      </form>
+
+      <!-- 3) تحميل -->
+      <div id="bootLoading" class="boot-panel">
+        <h2>جارٍ تحميل البيانات...</h2>
+        <div class="boot-spinner"></div>
+        <p id="bootLoadNote" class="boot-load-note"></p>
+      </div>
+
+      <!-- 4) لا يوجد ملف مستخدم -->
+      <div id="bootNoProfile" class="boot-panel">
+        <h2>لا يوجد ملف مستخدم</h2>
+        <p id="bootNoProfileText">لا يوجد ملف مستخدم مرتبط بهذا الحساب في جدول <code>profiles</code>. تواصل مع مدير النظام لإنشاء الملف ثم أعد المحاولة.</p>
+        <button type="button" class="btn-light" data-onclick="window.__bootSignOut()">تسجيل الخروج</button>
+      </div>
+
+      <!-- 5) خطأ -->
+      <div id="bootFatal" class="boot-panel">
+        <h2>تعذر تحميل البيانات</h2>
+        <div id="bootFatalText" class="boot-error show"></div>
+        <div class="action-bar" style="margin-top:12px;">
+          <button type="button" class="btn-primary" data-onclick="location.reload()">إعادة المحاولة</button>
+          <button type="button" class="btn-light" data-onclick="window.__bootSignOut()">تسجيل الخروج</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- شريط أخطاء قاعدة البيانات -->
+  <div id="dbErrorBanner" class="db-error-banner">
+    <div>
+      <strong>خطأ في قاعدة البيانات</strong>
+      <div id="dbErrorDetail"></div>
+    </div>
+    <button type="button" class="btn-light" style="padding:4px 10px;font-size:12px;" data-onclick="document.getElementById('dbErrorBanner').classList.remove('show')">إخفاء</button>
+  </div>
+
+  <div id="banner" class="banner"></div>
+
+  <header class="topbar">
+    <div class="brand-box">
+      <div class="brand-logo" id="appLogo">ت</div>
+      <div>
+        <div id="appTitle" style="font-weight: 800; font-size: 16px;">نظام استلام ومتابعة التحويلات</div>
+        <div id="companyName" style="font-size: 11px; opacity: 0.85;">إدارة المراجعة والفرز</div>
+      </div>
+    </div>
+
+    <div class="user-controls">
+      <button type="button" id="themeToggleBtn" class="btn-outline">الوضع الليلي</button>
+      <button type="button" id="btnChangePassword" class="btn-outline" style="padding: 6px 10px; font-size: 12px;">تغيير كلمة المرور</button>
+      <!-- v173 — رقم النسخة اللي شغالة باين فوق دايمًا -->
+      <span class="pill" id="appBuildTag" title="نسخة البرنامج المحمّلة على الجهاز"></span>
+      <!-- v174 — تبديل اللغة -->
+      <div class="lang-switch" id="langSwitch" role="group" aria-label="اللغة / Language">
+        <button type="button" class="lang-btn" data-lang="ar">عربي</button>
+        <button type="button" class="lang-btn" data-lang="en">English</button>
+      </div>
+      <span class="pill" id="currentUserPill">مدير النظام | مدير النظام (Admin)</span>
+      <button type="button" id="signOutBtn" class="btn-light" style="padding: 6px 10px; font-size: 12px;">تسجيل الخروج</button>
+    </div>
+  </header>
+
+  <div id="appLayout" class="layout">
+    <aside class="sidebar" id="sidebarNav"></aside>
+
+    <main class="content">
+      <!-- 1. شاشة الاستلام وتفكيك الكود -->
+      <section id="screen-receiving" class="screen">
+        <!-- v108 — شريط الآجل: اختيار الفرع بقى بحث بالكود أو بالاسم، والاختيار من القايمة بس -->
+        <div class="card" id="cashAjelCard">
+          <div class="ajel-strip">
+            <label class="ajel-lbl" for="ajelBranchSearch">الفرع اللي بتستلم منه</label>
+            <div class="ajel-combo" id="ajelBranchCombo">
+              <input type="text" id="ajelBranchSearch" class="ajel-combo-input" role="combobox"
+                     aria-expanded="false" aria-controls="ajelBranchList" aria-autocomplete="list"
+                     aria-describedby="ajelBranchMsg" autocomplete="off" spellcheck="false"
+                     placeholder="اكتب كود الفرع أو اسمه..." />
+              <ul class="ajel-combo-list" id="ajelBranchList" role="listbox" aria-label="الفروع" hidden></ul>
+              <p class="ajel-combo-msg" id="ajelBranchMsg" role="status" aria-live="polite" hidden></p>
+            </div>
+            <!-- القايمة الأصلية بتفضل في الصفحة ومخفية: كل الكود القديم بيقرا قيمتها زي ما هو -->
+            <select id="ajelBranchSel" class="ajel-combo-native" tabindex="-1" aria-hidden="true"></select>
+            <span class="ajel-counts" id="ajelCounts"></span>
+            <button type="button" class="btn-warning ajel-missing-btn" id="ajelMissingBtn" data-onclick="cashAjelOpenModal(false)" hidden></button>
+            <span class="ajel-hint" id="ajelHint"></span>
+          </div>
+          <div id="ajelBody"></div>
+        </div>
+
+        <!-- v107 — شاشة الاستلام: الكود ثم الملاحظة ثم تاريخ الكود ثم القرار في نفس العمود -->
+        <div class="card" id="receiptScanCard">
+          <div class="card-title">
+            <span>استلام التحويل</span>
+            <span class="pill" style="background: var(--bg); color: var(--text);">لا ينزل الكود للسجل إلا بعد اختيار الحالة وتأكيدها</span>
+          </div>
+
+          <div class="receipt-split">
+            <div class="receipt-split-entry">
+              <div class="field receipt-scan-field">
+                <label for="barcodeInput">كود التحويل / الباركود (مثال: 197261200125)</label>
+                <input type="text" id="barcodeInput" class="receipt-scan-input" aria-describedby="barcodeInputIssue" placeholder="امسح الباركود أو اكتب الكود..." autocomplete="off" />
+                <small id="barcodeInputIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
+              </div>
+
+              <!-- طريقة الإدخال اتشالت من الشاشة، والقيمة بتتبعت «باركود» دايمًا -->
+              <input type="hidden" id="entryMethodSelect" value="barcode" />
+
+              <p id="receiptExistingNotice" class="receipt-existing" role="status" aria-live="polite" hidden></p>
+
+              <div id="receiptHoldBox" class="receipt-hold" role="status" aria-live="polite" hidden>
+                <div class="receipt-hold-title" id="receiptHoldTitle"></div>
+                <ul class="receipt-hold-lines" id="receiptHoldLines"></ul>
+                <button type="button" id="btnReceiveOnBehalf" class="btn-accent">تأكيد الاستلام كتحويل صحيح</button>
+              </div>
+
+              <!-- v107 — خانة الملاحظات تحت الكود على طول، وجنبها تاريخ الكود -->
+              <div class="receipt-note-row">
+                <div class="field receipt-note-field">
+                  <label for="receiptNotes">ملاحظات على الاستلام (اختياري)</label>
+                  <input type="text" id="receiptNotes" maxlength="200" placeholder="أي ملاحظة تخص الكود ده — هتظهر في سجل التحويلات وفي تاريخ الكود..." />
+                </div>
+                <button type="button" id="btnCodeTimeline" class="btn-light receipt-timeline-btn">تاريخ الكود</button>
+                <button type="button" id="btnPrintSlip" class="btn-light receipt-timeline-btn">طباعة ورقة الكود</button>
+              </div>
+
+              <!-- v107 — مربعات القرار في آخر العمود، في المكان الفاضي -->
+              <div class="action-bar receipt-action-bar">
+                <button type="button" id="btnValidSorting" class="btn-accent receipt-decision-main">تحويل صحيح (تسليم للفرز)</button>
+                <button type="button" id="btnMarkError" class="btn-danger">معلق خطأ (نقل لشاشة الأخطاء)</button>
+                <button type="button" id="btnMarkRelations" class="btn-warning">معلق علاقات</button>
+                <button type="button" id="btnAcceptException" class="btn-primary">قبول كاستثناء</button>
+              </div>
+            </div>
+
+            <div class="receipt-split-info">
+              <div id="codeReportHint" class="code-report-hint code-report-hint-panel" hidden></div>
+              <p class="receipt-info-empty" id="codeReportEmpty">بيانات الكود من تقرير اليوم هتظهر هنا أول ما تكتب الكود أو تمسحه.</p>
+            </div>
+          </div>
+
+        </div>
+
+        <div class="card receipt-details-strip-card" id="receiptDetailsCard">
+          <div class="parsed-box receipt-detail-grid">
+            <span class="receipt-strip-title">بيانات التحويل</span>
+            <div class="receipt-detail">
+              <span class="receipt-detail-label">الفرع</span>
+              <span class="receipt-detail-value" id="parsedBranch">-</span>
+            </div>
+            <div class="receipt-detail">
+              <span class="receipt-detail-label">السنة</span>
+              <span class="receipt-detail-value" id="parsedYear">--</span>
+            </div>
+            <div class="receipt-detail">
+              <span class="receipt-detail-label">الشهر</span>
+              <span class="receipt-detail-value" id="parsedMonth">--</span>
+            </div>
+            <div class="receipt-detail">
+              <span class="receipt-detail-label">التسلسل</span>
+              <span class="receipt-detail-value" id="parsedSeq">-</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- v107 — لوحات العلاقات/الاستثناء/الإضافة التانية: مكانها زي الأول تحت القرارات، ومش بتزق الأزرار -->
+        <div class="card receipt-panels-card" id="receiptActionsCard">
+
+          <!-- لوحة تسجيل شروط معلق علاقات -->
+          <div id="panelRelations" class="sub-panel">
+            <div class="card-title">تسجيل شروط / بيانات معلق علاقات</div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="relRepSelect">اسم مسؤول العلاقات العامة</label>
+                <input type="text" id="relRepSelect" list="relationsRepsDatalist" autocomplete="off" placeholder="اكتب اسم مسؤول العلاقات أو اختر من الاقتراحات" aria-describedby="relRepSelectHint relRepSelectIssue" />
+                <small id="relRepSelectHint" class="lookup-typed-hint" aria-live="polite" hidden></small>
+                <small id="relRepSelectIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
+              </div>
+              <div class="field">
+                <label for="relNotesInput">شروط / ملاحظات الإضافة</label>
+                <input type="text" id="relNotesInput" placeholder="سبب التعليق أو شروط المتابعة..." />
+              </div>
+            </div>
+            <div class="action-bar">
+              <button type="button" id="btnSaveRelations" class="btn-warning">تأكيد وإضافة للسجل (معلق علاقات)</button>
+              <button type="button" id="btnCancelRelationsPanel" class="btn-light">إلغاء</button>
+            </div>
+          </div>
+
+          <!-- لوحة تسجيل شروط قبول كاستثناء -->
+          <div id="panelException" class="sub-panel">
+            <div class="card-title">تسجيل شروط / بيانات قبول التحويل كاستثناء</div>
+            <div class="grid-3">
+              <div class="field">
+                <label for="excGrantedBy">من أعطى الاستثناء</label>
+                <input type="text" id="excGrantedBy" aria-describedby="excGrantedByIssue" list="authoritiesList" placeholder="اسم مانح الاستثناء..." /><small id="excGrantedByIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
+              </div>
+              <div class="field">
+                <label for="excInternalResp">المسؤول عن الاستثناء داخل الشركة (اختياري)</label>
+                <input type="text" id="excInternalResp" aria-describedby="excInternalRespIssue" list="authoritiesList" placeholder="اسم المسؤول داخل الشركة..." /><small id="excInternalRespIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
+              </div>
+              <div class="field">
+                <label for="excNotes">شروط / ملاحظات الاستثناء</label>
+                <input type="text" id="excNotes" aria-describedby="excNotesIssue" placeholder="شروط الموافقة الاستثنائية..." /><small id="excNotesIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
+              </div>
+            </div>
+            <datalist id="authoritiesList"></datalist>
+            <div class="action-bar">
+              <button type="button" id="btnSaveException" class="btn-primary">تأكيد وإضافة للسجل (مقبول كاستثناء)</button>
+              <button type="button" id="btnCancelExceptionPanel" class="btn-light">إلغاء</button>
+            </div>
+          </div>
+
+          <!-- v84 — الكود ظهر قبل كده: إضافة تانية بشرط سبب مكتوب -->
+          <div id="panelReAdd" class="sub-panel">
+            <div class="card-title">الكود ده استلمته قبل كده — تأكيد الاستلام تاني</div>
+            <p id="reAddSummary" class="re-add-summary"></p>
+            <div class="field">
+              <label for="reAddReason">سبب الاستلام التاني (إجباري — مفيش حفظ من غيره)</label>
+              <input type="text" id="reAddReason" maxlength="200" aria-describedby="reAddReasonIssue" placeholder="مثال: الكود رجع من الفرع / وصلت مستندات إضافية" />
+              <small id="reAddReasonIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
+            </div>
+            <div class="action-bar">
+              <button type="button" id="btnConfirmReAdd" class="btn-primary" title="تأكيد الاستلام تاني بالسبب المكتوب">تأكيد الاستلام تاني</button>
+              <button type="button" id="btnCancelReAdd" class="btn-light" title="إلغاء — مفيش أي حفظ">إلغاء — مفيش حفظ</button>
+            </div>
+          </div>
+        </div>
+
+
+
+        <div class="card">
+          <div class="card-title">
+            <span>سجل التحويلات المستلمة (كل الحالات)</span>
+            <span class="scope-switch">بتشوف: <select id="scopeSel-receiving" data-scope-key="receiving" data-onchange="setScopeChoice('receiving', this.value)"><option value="own">سجلي</option><option value="all">كل السجلات</option></select></span>
+            <input type="text" id="searchTransfersInput" placeholder="بحث برقم الكود أو الفرع..." style="max-width: 260px;" />
+              <button type="button" class="btn-light" data-archive-view="transfer" aria-expanded="false">سجل أرشيف التحويلات</button>
+          </div>
+          <p class="muted" id="scopeNote-receiving" style="margin:0 0 10px;font-size:12px;">السجل ده بيعرض التحويلات اللي استلمتها إنت بس، والأخطاء اليدوية اللي سجلتها — شغل باقي المراجعين موجود في التقارير.</p>
+          <p id="receiptProgress" role="status" hidden style="font-size:12px;color:var(--muted);overflow-wrap:anywhere;"></p>
+          <div class="table-wrap">
+            <!-- v183 — الجدول بعرض الصفحة: أعمدة بنسب، والنص بيلتف بدل ما يطلع بره -->
+            <table id="transfersTable">
+              <colgroup>
+                <col style="width: 10%;" />
+                <col style="width: 14%;" />
+                <col style="width: 16%;" />
+                <col style="width: 12%;" />
+                <col style="width: 7%;" />
+                <col style="width: 12%;" />
+                <col style="width: 8%;" />
+                <col style="width: 9%;" />
+                <col style="width: 12%;" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th>الكود</th>
+                  <th>اسم المريض</th>
+                  <th>الشركة</th>
+                  <th>الفرع</th>
+                  <th>السنة / الشهر</th>
+                  <th>الحالة</th>
+                  <th>المراجع</th>
+                  <th>التاريخ والوقت</th>
+                  <th>إجراءات</th>
+                </tr>
+              </thead>
+              <tbody id="transfersTableBody"></tbody>
+            </table>
+          </div>
+          <div id="operationalArchive-transfer" hidden></div>
+        </div>
+      </section>
+
+      <!-- 2. صفحة الأخطاء وشيت الـ 6 خانات -->
+      <!-- v102 — مراجعة النقدي (Work amount) -->
+      <section id="screen-cashreview" class="screen" style="display: none;">
+        <div id="storageFullBannerCash" class="storage-full-banner" hidden></div>
+        <div class="card" id="cashReportCard">
+          <div class="card-title">
+            <span>١. تقرير Work amount (النقدي والآجل)</span>
+            <span class="pill" id="cashReportPill">مفيش تقرير</span>
+          </div>
+          <!-- v169 — الشرح الثابت اتشال من الصفحة: بتتكلم بس لما يحصل حاجة -->
+          <!-- v113 — اختيار أكتر من تقرير مرة واحدة -->
+          <input type="file" id="cashReportFile" accept=".xls,.xlsx" multiple style="display: none;" />
+          <div class="cash-bar">
+            <button type="button" class="btn-primary" id="cashPickReportBtn">اختَر ملف التقرير</button>
+            <span class="cash-note" id="cashReportName"></span>
+            <select id="cashReportSel" style="max-width: 340px;" title="التقارير المرفوعة في الصفحة دي"></select>
+            <!-- v111 — التقارير محفوظة على الجهاز، والزرار بيمسحها -->
+            <button type="button" class="btn-light" id="cashClearSavedBtn" hidden>امسح التقارير المحفوظة (0)</button>
+          </div>
+          <!-- v113 — نتيجة قراءة مجموعة ملفات: المقروء والفاشل بأسمائه -->
+          <div id="cashReportsNote" hidden></div>
+          <!-- v175 — آخر تقرير محفوظ على الجهاز: بيفتح بزرار واحد وما بيتمسحش لوحده -->
+          <div class="cash-remembered" id="cashReportRemembered" hidden>
+            <span class="cash-note" id="cashReportRememberedText"></span>
+            <button type="button" class="btn-primary cash-mini-btn" id="cashReportRememberedOpen">افتح التقرير المحفوظ</button>
+            <button type="button" class="btn-light cash-mini-btn" id="cashReportRememberedClear">امسح التقرير المحفوظ</button>
+          </div>
+          <div id="cashReportInfo"></div>
+        </div>
+
+        <div class="card" id="cashFolderCard">
+          <div class="card-title">
+            <span>٢. فولدر المستندات على الجهاز</span>
+            <span class="pill" id="cashFolderPill">مفيش فولدر</span>
+          </div>
+          <!-- v169 — الشرح الثابت اتشال -->
+          <!-- v168 — الفولدر اللي اخترته بيتفضل محفوظ على الجهاز، وبيتفتح بزرار واحد -->
+          <div class="cash-remembered" id="cashRemembered" hidden>
+            <span class="cash-note" id="cashRememberedText"></span>
+            <button type="button" class="btn-primary cash-mini-btn" id="cashRememberedOpen">افتح الفولدر المحفوظ</button>
+            <button type="button" class="btn-light cash-mini-btn" id="cashRememberedForget">امسح المحفوظ</button>
+          </div>
+          <div class="cash-bar">
+            <button type="button" class="btn-primary" id="cashPickFolderBtn">اختَر فولدر المستندات</button>
+            <label class="cash-note" for="cashBranchFolderSel">فولدر الفرع</label>
+            <select id="cashBranchFolderSel"></select>
+            <label class="cash-note" for="cashDayFolderSel">اليوم</label>
+            <select id="cashDayFolderSel"></select>
+            <!-- v134 — الفرع اللي المراجعة بتمشي عليه، وأحمد يغيّره بنفسه -->
+            <label class="cash-note" for="cashBranchPick">الفرع</label>
+            <select id="cashBranchPick" style="max-width: 240px;" title="اختَر الفرع اللي هتراجع عليه — المطابقة والعدادات وشيت الأخطاء كلهم عليه"></select>
+            <button type="button" class="btn-light cash-mini-btn" id="cashBranchAuto" hidden title="رجّع الفرع اللي البرنامج استنتجه من الفولدر">تلقائي</button>
+            <button type="button" class="btn-accent" id="cashRunMatchBtn">مطابقة الأكواد</button>
+            <!-- v169 — التفاصيل كلها ورا الزرار ده، مش على الصفحة -->
+            <button type="button" class="btn-light cash-mini-btn" id="cashWhyBtn" title="ملخص قراءة الفولدر والمطابقة">ليه؟</button>
+          </div>
+          <!-- v169 — سطر واحد بس، وبيظهر لما يحصل حاجة -->
+          <div id="cashStatusLine" class="cash-status-line" hidden></div>
+          <div class="field" style="margin-top: 10px;">
+            <label for="cashExcluded">شركات مستثناة (اختياري) — كود الشركة أو اسمها في كل سطر</label>
+            <!-- v139-تجريبي — الاستثناء على الشركة: كودها (500111) أو اسمها (قائمه 2025) -->
+            <textarea id="cashExcluded" rows="2" placeholder="زي 500111 أو «قائمه 2025»"></textarea>
+            <div class="cash-excluded-actions">
+              <button type="button" class="btn-primary cash-mini-btn" id="cashExcludedSave">حفظ المستثنى</button>
+              <span class="cash-mini" id="cashExcludedNote"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" id="cashResultsCard">
+          <div class="card-title">
+            <span>٣. النتيجة</span>
+            <span class="cash-counts" id="cashCounters"></span>
+            <span class="pill" id="cashBuildPill" title="نسخة الشاشة"></span>
+          </div>
+          <!-- v133 — بانر واضح: خلصت المراجعة / نتيجة الإضافة لشيت أخطاء الفروع -->
+          <div id="cashDoneBanner" class="cash-done-banner" hidden></div>
+          <div id="cashInvalidNote" class="cash-note"></div>
+          <div id="cashAjelNote" class="cash-note"></div>
+
+          <!-- v120 — مراجعة واحدة واحدة: المستند في النص، أربع خانات فوقه، والقرار يوديك للي بعده -->
+          <div class="cash-one cash-preview-panel" id="cashPreviewPanel">
+            <div class="cash-one-bar">
+              <div class="cash-one-code" id="cashPreviewCode">—</div>
+              <div class="cash-one-progress">
+                <span class="pill" id="cashOneProgress">0 من 0</span>
+                <span class="cash-mini" id="cashOneLeft"></span>
+                <span class="cash-mini" id="cashPreviewFile" dir="ltr"></span>
+                <button type="button" class="btn-light cash-mini-btn" id="cashPreviewFullBtn" title="تكبير (F)">تكبير</button>
+                <button type="button" class="btn-light cash-mini-btn" id="cashPreviewNewTab" title="افتح الـPDF كامل في تاب" hidden>فتح في تاب</button>
+              </div>
+            </div>
+            <div class="cash-one-done" id="cashOneDone" hidden></div>
+            <!-- v121 — المستند شمال كبير، والبيانات كلها في بانل على اليمين -->
+            <div class="cash-one-grid">
+              <div class="cash-one-side">
+                <div class="cash-one-field is-stack"><span class="cash-one-lbl">الفرع واليوم</span><span class="cash-one-val" id="cashOneBranchDay">-</span></div>
+                <div class="cash-one-field"><span class="cash-one-lbl">الاسم</span><span class="cash-one-val" id="cashOneName">-</span></div>
+                <div class="cash-one-field"><span class="cash-one-lbl">الشركة</span><span class="cash-one-val" id="cashOneCompany">-</span></div>
+                <div class="cash-one-field"><span class="cash-one-lbl">المبلغ والتأمين</span><span class="cash-one-val"><span id="cashOneAmount">-</span><span class="cash-one-sep">·</span><span id="cashOneInsurance">-</span></span></div>
+                <!-- v179-site — «العائد» (إجمالي فرع اليوم من التقرير) اتشال من بانل المراجع.
+                     المبلغ والتأمين فاضلين زي v176. -->
+                <div class="cash-one-field"><span class="cash-one-lbl">عدد المحولين</span><span class="cash-one-val" id="cashOneTransfers">-</span></div>
+                <div class="cash-one-field"><span class="cash-one-lbl">الملفات</span><span class="cash-one-val" id="cashOneFiles">-</span></div>
+                <div class="cash-one-field"><span class="cash-one-lbl">عدد المراجعين</span><span class="cash-one-val" id="cashOneReviewers">-</span></div>
+                <div class="cash-one-btns">
+                  <button type="button" class="btn-accent cash-one-btn is-default" id="cashPreviewApprove">موافق</button>
+                  <button type="button" class="btn-danger cash-one-btn" id="cashPreviewReject">رفض</button>
+                </div>
+                <div class="cash-one-nav">
+                  <button type="button" class="btn-light" id="cashOnePrev">السابق</button>
+                  <button type="button" class="btn-light" id="cashOneNext">التالي</button>
+                </div>
+                <span class="cash-one-decided" id="cashOneDecided" hidden></span>
+                <span class="cash-mini" id="cashPreviewHint">← → تنقّل بين الزراير · Enter تنفيذ · F تكبير</span>
+              </div>
+              <div class="cash-one-main">
+                <div class="cash-preview-files" id="cashPreviewFiles"></div>
+                <!-- v189 — لف الصورة يمين/شمال لو المستند جاي مقلوب أو نايم على جنبه -->
+                <div class="cash-one-rot" id="cashPreviewRotBar" hidden>
+                  <button type="button" class="btn-light cash-mini-btn" id="cashPreviewRotRight" title="لف المستند 90 درجة لليمين">لف يمين</button>
+                  <button type="button" class="btn-light cash-mini-btn" id="cashPreviewRotLeft" title="لف المستند 90 درجة للشمال">لف شمال</button>
+                </div>
+                <div class="cash-preview-body cash-one-doc" id="cashPreviewBody">
+                  <span class="cash-mini">لسه مفيش مطابقة.</span>
+                </div>
+              </div>
+            </div>
+            <!-- v171 — خانة سبب الخطأ: الكود والاسم فوقها، Enter يسجل وEsc يلغي -->
+            <div class="cash-one-reject" id="cashOneRejectBox" hidden>
+              <div class="cash-one-reject-head" id="cashOneRejectHead" dir="rtl"></div>
+              <input type="text" id="cashOneReason" list="cashOneReasons" autocomplete="off" placeholder="اكتب سبب الخطأ (اختياري)" />
+              <button type="button" class="btn-danger cash-mini-btn" id="cashOneRejectConfirm">تأكيد الرفض</button>
+              <button type="button" class="btn-light cash-mini-btn" id="cashOneRejectCancel">إلغاء</button>
+            </div>
+            <datalist id="cashOneReasons"></datalist>
+          </div>
+
+          <div class="cash-bar">
+            <!-- v109 — «ابدأ المراجعة» اتشال: القرار بقى من عمود «إجراء» في جدول الأكواد اللي ليها مستند -->
+            <button type="button" class="btn-primary" id="cashPushBtn">أضف إلى أخطاء الفروع</button>
+            <button type="button" class="btn-light" id="cashCopyMissingBtn" data-onclick="cashCopyMissing()">نسخ الناقص</button>
+            <span class="cash-note">اللي عليه علامة ✓ بس هو اللي بيروح شيت أخطاء الفروع: الناقص بيتسجل من غير أي كلام في الملاحظات، والمرفوض بالسبب اللي كتبته.</span>
+            <!-- v136 — عدّاد المستثنى ظاهر جنب الجدول نفسه -->
+            <span class="cash-mini" id="cashSheetExcludedNote"></span>
+          </div>
+          <div id="cashPushNote" class="cash-note"></div>
+          <!-- v166 — لوحة «ليه؟»: أقرب الملفات لكل كود ناقص -->
+          <div id="cashDiagPanel" class="card" hidden style="background:var(--surface-2);margin:10px 0;"></div>
+          <!-- v158 — نتيجة الإضافة لشيت أخطاء الفروع: كل سطر باسمه وحالته، بتفضل لحد ما تتقفل -->
+          <div id="cashPushResultCard" class="card" style="display:none;background:var(--surface-2);margin:10px 0;">
+            <div class="card-title" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <span>نتيجة الإضافة لشيت أخطاء الفروع — سطر سطر</span>
+              <span style="display:flex;gap:8px;">
+                <button type="button" class="btn-light" style="padding:6px 12px;font-size:12px;" data-onclick="copyPushResults()">نسخ النتيجة</button>
+                <button type="button" class="btn-light" style="padding:6px 12px;font-size:12px;" data-onclick="closePushResults()">إغلاق</button>
+              </span>
+            </div>
+            <p id="cashPushResultNote" style="margin:0 0 10px;font-size:12px;color:var(--muted);"></p>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th style="width:16%;">Acc.N</th><th style="width:20%;">الاسم</th><th style="width:18%;">الفرع</th><th style="width:20%;">نوع الخطأ</th><th style="width:26%;">النتيجة</th></tr></thead>
+                <tbody id="cashPushResultBody"></tbody>
+              </table>
+            </div>
+            <p style="margin:8px 0 0;font-size:12px;color:var(--muted);">اللوحة دي بتفضل على الشاشة لحد ما تقفلها. أي سطر مش في الشيت سببُه مكتوب جنبه.</p>
+          </div>
+          <div class="table-wrap">
+            <table id="cashIssuesTable">
+              <thead>
+                <tr>
+                  <th class="cash-tick"><input type="checkbox" id="cashSelectAll" checked title="تحديد الكل / إلغاء الكل" aria-label="تحديد كل السطور" /></th>
+                  <th style="width: 13%;">كود الفرع</th>
+                  <th style="width: 20%;">Acc.N</th>
+                  <th style="width: 17%;">الاسم</th>
+                  <th style="width: 17%;">الشركة</th>
+                  <th style="width: 26%;">ملاحظات</th>
+                </tr>
+              </thead>
+              <tbody id="cashIssuesBody"></tbody>
+            </table>
+          </div>
+
+          <div class="card-title" style="margin-top: 16px;">
+            <span>الأكواد اللي ليها مستند</span>
+            <span class="pill" id="cashPresentPill">0</span>
+            <button type="button" class="btn-light cash-mini-btn" id="cashPresentToggle">عرض كل الأكواد</button>
+          </div>
+          <!-- v120 — القايمة الكاملة مخفية ورا زرار «عرض كل الأكواد» -->
+          <div class="cash-present-layout" id="cashPresentWrap" hidden>
+            <div class="cash-present-main">
+              <div class="table-wrap">
+                <table id="cashPresentTable">
+                  <thead>
+                    <tr>
+                      <th>الكود</th>
+                      <th>الاسم</th>
+                      <th>الشركة</th>
+                      <th>قرارك</th>
+                      <th style="width: 150px;">إجراء</th>
+                    </tr>
+                  </thead>
+                  <tbody id="cashPresentBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- v109 — الكارت ده مخفي عن الشاشة بطلب أحمد. الكود زي ما هو، وممكن يرجعلنا بأمر واحد -->
+        <div class="card cash-legacy-card" id="cashReviewCard" hidden>
+          <div class="card-title">
+            <span>٤. المراجعة</span>
+            <span class="pill" id="cashReviewPill">0 / 0</span>
+          </div>
+          <div id="cashReviewPanel"></div>
+        </div>
+
+        <!-- v109 — الكارت ده مخفي عن الشاشة بطلب أحمد. الكود زي ما هو، وممكن يرجعلنا بأمر واحد -->
+        <div class="card cash-legacy-card" id="cashReceiptCard" hidden>
+          <div class="card-title">
+            <span>٥. مطابقة أكواد التقرير مع سجل الاستلام في البرنامج</span>
+            <span class="cash-counts" id="cashReceiptCounters"></span>
+          </div>
+          <div class="table-wrap">
+            <table id="cashReceiptTable">
+              <thead>
+                <tr>
+                  <th>الكود</th>
+                  <th>الاسم</th>
+                  <th>الحالة في البرنامج</th>
+                  <th>المستلم</th>
+                  <th>وقت الاستلام</th>
+                </tr>
+              </thead>
+              <tbody id="cashReceiptBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- v109 — الكارت ده مخفي عن الشاشة بطلب أحمد. الكود زي ما هو، وممكن يرجعلنا بأمر واحد -->
+        <div class="card cash-legacy-card" id="cashPlanCard" hidden>
+          <div class="card-title">
+            <span>٦. معاينة ما سيُكتب</span>
+            <span class="cash-counts" id="cashPlanCounters"></span>
+          </div>
+          <div class="cash-warn-box">
+            النسخة دي بتعرض بس. مفيش أي كتابة في قاعدة البيانات من الشاشة دي، ومفيش تغيير في حالة أي كود.
+            القرارات اللي بتاخدها في المراجعة موجودة في الصفحة دي بس، وبتضيع لو عملت تحديث.
+          </div>
+          <div class="cash-bar" style="margin-top: 10px;">
+            <button type="button" class="btn-light" id="cashRefreshPlanBtn">تحديث المعاينة</button>
+            <button type="button" class="btn-outline" id="cashCopyPlanBtn">نسخ المعاينة كنص</button>
+            <label class="cash-note" for="cashMissingAsErrors" style="display:flex;align-items:center;gap:6px;">
+              <input type="checkbox" id="cashMissingAsErrors" checked />
+              اعتبار النواقص «نقدي بدون مستند» سطور في شيت الأخطاء
+            </label>
+          </div>
+          <div id="cashPlanBody"></div>
+        </div>
+      </section>
+      <!-- v116 — متابعة المراجعين: عدّادات لكل مراجع في اليوم.
+           الشاشة للمدير/المشرف بس بمفتاح الصلاحية screen.reviewers:
+           من غير الصلاحية بتظهر رسالة ومفيش أي قراءة للبيانات. -->
+      <section id="screen-reviewers" class="screen" style="display: none;">
+        <div class="card" id="reviewersDenied" hidden>
+          <div class="card-title">
+            <span>متابعة المراجعين</span>
+            <span class="pill" id="reviewersDeniedPill">مش متاح</span>
+          </div>
+          <p class="cash-note" style="margin:8px 0 0;">
+            الشاشة دي للمدير والمشرف بس. حسابك مالوش صلاحية
+            «فتح شاشة متابعة المراجعين» (screen.reviewers)، فمفيش أي بيانات اتحمّلت هنا.
+            لو محتاجها، اطلب من مدير النظام يفعّلها من لوحة الأدمن ← الأدوار والصلاحيات.
+          </p>
+        </div>
+        <div class="card" id="reviewersAllowed">
+          <div class="card-title">
+            <span>متابعة المراجعين</span>
+            <span class="pill" id="reviewersPill">—</span>
+          </div>
+          <div class="cash-bar">
+            <label class="cash-note" for="reviewersDate">اليوم</label>
+            <input type="date" id="reviewersDate" style="max-width: 190px;" />
+            <button type="button" class="btn-light" id="reviewersRefreshBtn">تحديث</button>
+            <input type="search" id="reviewersSearch" placeholder="ابحث باسم المراجع..." autocomplete="off" style="max-width: 240px;" />
+            <span class="cash-note" id="reviewersNote"></span>
+          </div>
+          <p class="cash-note" style="margin-top:6px;">
+            كل إجراء بيتسجل صف واحد: موافقة، رفض (وبسببه)، استلام، خطأ في الشيت، تغيير حالة —
+            بالمراجع والوقت والفرع والكود.
+          </p>
+          <div id="reviewersEmpty" class="cash-note" hidden></div>
+          <div class="table-wrap">
+            <table id="reviewersTable">
+              <thead>
+                <tr>
+                  <th>المراجع</th>
+                  <th style="width: 74px;">موافق</th>
+                  <th style="width: 74px;">مرفوض</th>
+                  <th style="width: 92px;">استلم نقدي</th>
+                  <th style="width: 92px;">استلم آجل</th>
+                  <th style="width: 92px;">أخطاء نقدي</th>
+                  <th style="width: 92px;">أخطاء آجل</th>
+                  <th style="width: 92px;">غير محدد</th>
+                  <th style="width: 170px;">آخر حركة</th>
+                </tr>
+              </thead>
+              <tbody id="reviewersBody"></tbody>
+            </table>
+          </div>
+          <div class="card-title" style="margin:14px 0 6px;font-size:14px;">آخر الحركات</div>
+          <div class="table-wrap">
+            <table id="reviewersRecentTable">
+              <thead>
+                <tr>
+                  <th style="width: 165px;">الوقت</th>
+                  <th style="width: 150px;">المراجع</th>
+                  <th style="width: 130px;">الكود</th>
+                  <th style="width: 120px;">الحركة</th>
+                  <th style="width: 80px;">الفرع</th>
+                  <th>السبب</th>
+                </tr>
+              </thead>
+              <tbody id="reviewersRecentBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+      <section id="screen-errors" class="screen" style="display: none;">
+        <div id="storageFullBannerErrors" class="storage-full-banner" hidden></div>
+        <div class="card">
+          <div class="card-title">
+            <span>تسجيل خطأ جديد (يدوي أو مرتبط بتحويل)</span>
+            <button type="button" id="btnExport6ColSheet" class="btn-accent">تصدير شيت أخطاء الفروع</button>
+          </div>
+
+          <div class="grid-3">
+            <div class="field">
+              <label for="errAccN">Acc.N (رقم الحساب / الكود)</label>
+              <input type="text" id="errAccN" placeholder="مثال: 70-26-12-00125 أو 81261220887" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="errBranchSelect">كود الفرع واسم الفرع</label>
+              <select id="errBranchSelect"></select>
+            </div>
+            <div class="field">
+              <label for="errPatientName">Patient Name (اسم المريض) <span style="font-weight:400;color:var(--muted);font-size:11px;">— اختياري</span></label>
+              <input type="text" id="errPatientName" placeholder="اسم المريض" />
+            </div>
+            <div class="field">
+              <label for="errContract">Contract (جهة التعاقد / الشركة)</label>
+              <input type="text" id="errContract" list="contractsDatalist" placeholder="اسم الشركة أو جهة التعاقد" />
+            </div>
+            <div class="field">
+              <label for="errMistakeSelect">mistake (نوع الخطأ)</label>
+              <input type="text" id="errMistakeSelect" list="mistakesDatalist" placeholder="اكتب نوع الخطأ أو اختر من الاقتراحات" />
+              <small id="errMistakeHint" class="receipt-field-issue" aria-live="polite" hidden></small>
+            </div>
+            <div class="field" style="grid-column: span 3;">
+              <label for="errNotes">notes (المطلوب / ملاحظات)</label>
+              <input type="text" id="errNotes" placeholder="المطلوب استيفاؤه من الفرع..." />
+            </div>
+          </div>
+          <datalist id="contractsDatalist"></datalist>
+          <datalist id="mistakesDatalist"></datalist>
+          <datalist id="relationsRepsDatalist"></datalist>
+          <datalist id="editMistakesDatalist"></datalist>
+          <button type="button" id="btnAddErrorRow" class="btn-danger">إضافة للسجل وشيت الأخطاء</button>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>شيت أخطاء الفروع</span>
+            <div class="branch-actions-bar">
+              <span class="scope-switch">بتشوف: <select id="scopeSel-errors" data-scope-key="errors" data-onchange="setScopeChoice('errors', this.value)"><option value="own">سجلي</option><option value="all">كل السجلات</option></select></span>
+              <input type="text" id="searchErrorsInput" placeholder="بحث بالكود أو اسم المريض أو الفرع..." style="max-width: 240px;" autocomplete="off" data-oninput="renderErrorsTable()" />
+              <select id="filterErrorBranch" style="max-width: 240px;"></select>
+              <button type="button" class="btn-light" data-archive-view="error" aria-expanded="false">سجل أرشيف الأخطاء المحلولة والمؤرشفة</button>
+              <button type="button" id="btnPrintBranchErrors" class="btn-info" style="padding:7px 12px;font-size:12px;">طباعة</button>
+              <button type="button" id="btnCopyErrorsForMail" class="btn-primary" style="padding:7px 12px;font-size:12px;">نسخ الجدول</button>
+              <span class="tick-count" id="errTickCount"></span>
+            </div>
+          </div>
+          <p class="muted" id="scopeNote-errors" style="margin:0 0 10px;font-size:12px;">الشيت ده بيعرض أخطاءك إنت بس — شغل باقي المراجعين موجود في التقارير.</p>
+          <div class="table-wrap">
+            <table id="errorsSheetTable">
+              <thead>
+                <tr>
+                  <th class="err-tick"><input type="checkbox" id="errSelectAll" checked title="تحديد الكل — بيحدد أو يشيل تحديد كل التحويلات الظاهرة" aria-label="تحديد كل التحويلات الظاهرة" /></th>
+                  <th>كود الفرع</th><th>الكود الكامل ACC</th><th>اسم المريض</th><th>الشركة</th><th>الخطأ</th><th>المطلوب</th><th>الحالة</th><th>إجراءات</th>
+                </tr>
+              </thead>
+              <tbody id="errorsTableBody"></tbody>
+            </table>
+          </div>
+          <div id="operationalArchive-error" hidden></div>
+        </div>
+      </section>
+
+      <!-- 3. صفحة العلاقات العامة -->
+      <!-- v38: سجل متابعة الأخطاء (قراءة فقط) -->
+      <section id="screen-errorlog" class="screen" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span>سجل متابعة الأخطاء</span>
+            <span style="display: flex; align-items: center; gap: 8px;">
+              <span class="scope-switch">بتشوف: <select id="scopeSel-errorlog" data-scope-key="errorlog" data-onchange="setScopeChoice('errorlog', this.value)"><option value="own">سجلي</option><option value="all">كل السجلات</option></select></span>
+              <span class="pill" id="errorLogCount">0</span>
+              <span id="errorLogHint" style="font-size: 12px; font-weight: 600; color: var(--muted);"></span>
+            </span>
+          </div>
+          <p style="margin: 0 0 10px; font-size: 12px; color: var(--muted); line-height: 1.7;">
+            كل حركة على أي خطأ: مين سجّله وامتى، وكل تعديل اتعمل عليه، وامتى اتحل ومين حلّه. الأحدث فوق، والصفحة للقراءة فقط.
+            الحركات متجمعة من أحداث دورة الحياة اللي البرنامج بيكتبها وقت التسجيل والتعديل والحل، والناقص منها في السجلات القديمة
+            بيتقرا من بيانات سجل الخطأ نفسه ومكتوب جنبه «من بيانات السجل».
+            <span id="scopeNote-errorlog">السجل بيعرض حركات أخطائك إنت بس — شغل باقي المراجعين موجود في التقارير.</span>
+          </p>
+          <div class="field" style="max-width:360px;">
+            <label for="searchErrorLogInput">بحث بالكود أو جزء منه، أو اسم المريض أو الفرع</label>
+            <input id="searchErrorLogInput" type="text" placeholder="مثال: 2452612001 أو 245 أو اسم المريض" autocomplete="off" data-oninput="renderErrorLogTable()" />
+          </div>
+          <div style="overflow-x:auto;">
+            <table id="errorLogTable">
+              <thead>
+                <tr>
+                  <th>التاريخ والوقت</th>
+                  <th>الكود</th>
+                  <th>اسم المريض</th>
+                  <th>الفرع</th>
+                  <th>الحركة</th>
+                  <th>المسؤول</th>
+                  <th>التفاصيل</th>
+                </tr>
+              </thead>
+              <tbody id="errorLogTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section id="screen-relations" class="screen" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span>متابعة التحويلات المعلقة (علاقات عامة)</span>
+            <span class="scope-switch">بتشوف: <select id="scopeSel-relations" data-scope-key="relations" data-onchange="setScopeChoice('relations', this.value)"><option value="own">سجلي</option><option value="all">كل السجلات</option></select></span>
+            <input type="text" id="searchRelationsInput" placeholder="بحث بالكود أو اسم المريض أو الفرع..." style="max-width: 300px;" autocomplete="off" />
+            <span id="relationsMatchCount" style="font-size: 12px; font-weight: 600; color: var(--muted);"></span>
+            <button type="button" id="btnRelationsReceived" class="btn-light" style="padding:6px 12px;font-size:12px;" aria-expanded="false">إظهار المستلَم (0)</button>
+          </div>
+          <p class="muted" id="scopeNote-relations" style="margin:0 0 10px;font-size:12px;">الشيت ده بيعرض ملفاتك إنت بس (اللي فتحتها أو استلمتها) — شغل باقي المراجعين موجود في التقارير.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>الكود</th>
+                  <th>الفرع</th>
+                  <th>الاسم</th>
+                  <th>الشركة</th>
+                  <th>مسؤول العلاقات</th>
+                  <th>شروط / ملاحظات</th>
+                  <th>حالة المتابعة</th>
+                  <th>وقت الفتح</th>
+                  <th>إجراء</th>
+                </tr>
+              </thead>
+              <tbody id="relationsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div id="relationsReceivedPanel" class="card" style="margin-top:12px;display:none;">
+          <div class="card-title" style="font-size:14px;"><span>ملفات علاقات اتسلّمت للفرز</span></div>
+          <p class="muted" style="margin:0 0 10px;font-size:12px;">الملفات دي اتقفلت باستلام التحويل. بتتأرشف مع الكود كله، مش لوحدها.</p>
+          <div class="table-wrap"><table>
+            <thead><tr><th>الكود</th><th>الفرع</th><th>مسؤول العلاقات</th><th>حالة الملف</th><th>وقت الفتح</th></tr></thead>
+            <tbody id="relationsReceivedBody"></tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <!-- 4. صفحة إنزال التحويلات للفروع -->
+      <section id="screen-exceptions" class="screen" style="display: none;">
+        <div class="card">
+          <div class="card-title">
+            <span>سجل الاستثناءات</span>
+            <span class="pill" id="exceptionsCount">0</span>
+            <span class="scope-switch">بتشوف: <select id="scopeSel-exceptions" data-scope-key="exceptions" data-onchange="setScopeChoice('exceptions', this.value)"><option value="own">سجلي</option><option value="all">كل السجلات</option></select></span>
+            <button type="button" id="btnExceptionsCompleted" class="btn-light" style="margin-inline-start:auto;padding:6px 12px;font-size:12px;" aria-expanded="false">إظهار المكتمل (0)</button>
+          </div>
+          <p class="muted" id="scopeNote-exceptions" style="margin:0 0 10px;font-size:12px;">السجل ده بيعرض استثناءاتك إنت بس — شغل باقي المراجعين موجود في التقارير.</p>
+          <div class="field" style="max-width:360px;">
+            <label for="exceptionsSearchInput">بحث</label>
+            <input id="exceptionsSearchInput" type="text" placeholder="كود، فرع، مانح الاستثناء أو ملاحظات" data-oninput="renderExceptionsTable()" />
+          </div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>التاريخ</th>
+                  <th>الكود</th>
+                  <th>الفرع</th>
+                  <th>الاسم</th>
+                  <th>الشركة</th>
+                  <th>مانح الاستثناء</th>
+                  <th>المسؤول داخل الشركة</th>
+                  <th>الشروط / الملاحظات</th>
+                  <th>المراجع</th>
+                  <th>حالة التحويل</th>
+                  <th>إجراء</th>
+                </tr>
+              </thead>
+              <tbody id="exceptionsTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div id="exceptionsCompletedPanel" class="card" style="margin-top:12px;display:none;">
+          <div class="card-title" style="font-size:14px;"><span>استثناءات مكتملة — تحويلها اتسجل مستلم صحيح</span></div>
+          <p class="muted" style="margin:0 0 10px;font-size:12px;">دي سطورها لسه مع الكود. بتتأرشف مع الكود كله لما تأرشفه، مش لوحدها.</p>
+          <div class="table-wrap"><table>
+            <thead><tr><th>التاريخ</th><th>الكود</th><th>الفرع</th><th>مانح الاستثناء</th><th>حالة التحويل</th><th>الملاحظات</th><th>إجراء</th></tr></thead>
+            <tbody id="exceptionsCompletedBody"></tbody>
+          </table></div>
+        </div>
+      </section>
+
+      <section id="screen-dispatch" class="screen" style="display: none;">
+        <div class="card">
+          <div class="card-title">إنزال التحويلات إلى الفروع</div>
+          <div class="grid-3">
+            <div class="field">
+              <label for="dispatchBarcodeInput">كود التحويل المراد إنزاله (اسكان أو كتابة)</label>
+              <input type="text" id="dispatchBarcodeInput" placeholder="امسح الباركود أو اكتب الكود هنا..." autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="dispatchBranchCodeQuick">الفرع الأصلي المستخرج من الكود</label>
+              <input type="text" id="dispatchBranchCodeQuick" placeholder="يظهر تلقائيًا بعد مسح الكود" readonly />
+            </div>
+            <div class="field">
+              <label for="dispatchTargetBranch">الفرع المستهدف للإنزال (نفس الفرع الأصلي افتراضيًا)</label>
+              <select id="dispatchTargetBranch"></select>
+            </div>
+            <div class="field">
+              <label for="dispatchPatientName">اسم المريض (Patient Name)</label>
+              <input type="text" id="dispatchPatientName" placeholder="اسم المريض..." />
+            </div>
+            <div class="field">
+              <label for="dispatchContractName">اسم الشركة (Contract)</label>
+              <input type="text" id="dispatchContractName" list="contractsDatalist" placeholder="اسم الشركة / جهة التعاقد..." />
+            </div>
+            <div class="field">
+              <label for="dispatchNotesInput">ملاحظات الإنزال</label>
+              <input type="text" id="dispatchNotesInput" placeholder="اختياري..." />
+            </div>
+          </div>
+          <datalist id="branchQuickDatalist"></datalist>
+
+          <div class="dispatch-preview-box">
+            <div id="dispatchScannedRow" style="display:none;"><strong>فرع الكود عند المسح:</strong> <span id="dispatchScannedBranch">-</span></div>
+            <div><strong>فرع الإنزال المحدد:</strong> <span id="dispatchSelectedBranch">-</span></div>
+          </div>
+
+          <p id="dispatchWriteIssue" class="receipt-field-issue" role="status" hidden></p>
+          <button type="button" id="btnExecuteDispatch" class="btn-primary" aria-describedby="dispatchWriteIssue">تأكيد إنزال الكود للفرع</button>
+        </div>
+
+        <div class="card">
+          <div class="card-title">سجل إنزال التحويلات للفروع</div>
+              <button type="button" class="btn-light" data-archive-view="dispatch" aria-expanded="false">سجل أرشيف الإنزال</button>
+              <button type="button" class="btn-light" id="btnDispatchDelivered" aria-expanded="false">سجل التسليم للفرع</button>
+              <button type="button" class="btn-primary" id="btnDeliverDispatches">تم تسليم التحويلات للفرع</button>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th class="disp-tick" id="dispTickHead"><input type="checkbox" id="dispSelectAll" checked title="تحديد الكل" /></th>
+                  <th>الكود</th>
+                  <th>اسم المريض</th>
+                  <th>اسم الشركة</th>
+                  <th>الفرع الأصلي للكود</th>
+                  <th>فرع الإنزال الحالي</th>
+                  <th>تعديل اسم الفرع صاحب الكود</th>
+                  <th>المراجع</th>
+                  <th>التوقيت</th>
+                  <th>أرشفة</th>
+                </tr>
+              </thead>
+              <tbody id="dispatchTableBody"></tbody>
+            </table>
+          </div>
+          <div id="dispatchDeliveredPanel" hidden></div>
+          <div id="operationalArchive-dispatch" hidden></div>
+        </div>
+      </section>
+
+      <!-- 5. التقارير وتاريخ حياة الكود -->
+      <section id="screen-reports" class="screen" style="display: none;">
+        <div class="card report-life-card">
+          <div class="report-life-row">
+            <label for="lifecycleSearchInput" class="report-life-title">تاريخ حياة الكود</label>
+            <input type="text" id="lifecycleSearchInput" placeholder="مثال: 70-26-12-00125" aria-describedby="reportLifeHint" />
+            <button type="button" id="btnShowLifecycle" class="btn-primary">عرض التاريخ</button>
+            <small id="reportLifeHint">اكتب الكود لعرض حركاته.</small>
+          </div>
+          <div id="lifecycleResultBox"></div>
+        </div>
+
+        <div class="card report-main-card">
+          <div class="report-heading"><h2>التقارير</h2><span id="reportPeriodSummary">الفترة: كل الفترات</span></div>
+          <div class="report-controls">
+            <div class="report-date-group">
+              <span class="report-field-label">فترة التسجيل</span>
+              <div class="report-date-fields">
+                <div class="report-quick-range" aria-label="اختصارات فترة التسجيل">
+                  <button type="button" class="btn-light" data-period="today">اليوم</button>
+                  <button type="button" class="btn-light" data-period="week">آخر 7 أيام</button>
+                  <button type="button" class="btn-light" data-period="month">هذا الشهر</button>
+                  <button type="button" class="btn-light" data-period="all">الكل</button>
+                </div>
+                <label><span>من</span><input type="date" id="reportDateFrom" /></label>
+                <label><span>إلى</span><input type="date" id="reportDateTo" /></label>
+              </div>
+            </div>
+            <div class="report-field">
+              <label for="reportCodeMonth">شهر الكود</label>
+              <select id="reportCodeMonth" title="شهر وسنة الكود، وليس تاريخ التسجيل"><option value="">كل شهور الكود</option></select>
+            </div>
+            <div class="report-field" id="reportStatusField">
+              <label for="reportStatusFilter">الحالة</label>
+              <select id="reportStatusFilter"><option value="">كل الحالات</option></select>
+            </div>
+            <div class="report-field report-search-field">
+              <label for="reportSearchInput">البحث</label>
+              <input type="text" id="reportSearchInput" placeholder="كود، فرع، مريض أو مسؤول" autocomplete="off" />
+            </div>
+            <label class="report-archived"><input type="checkbox" id="reportShowArchived" /><span>اعرض المؤرشف</span></label>
+          </div>
+          <div class="report-summary">
+            <span id="reportScopeLabel">-</span>
+            <div class="report-summary-actions">
+              <span id="reportMatchCount" aria-live="polite"></span>
+              <details class="report-export">
+                <summary>تصدير الحالي</summary>
+                <div class="report-export-options">
+                  <button type="button" id="btnExportCurrentCsv" class="btn-light">CSV</button>
+                  <button type="button" id="btnExportCurrentExcel" class="btn-light">Excel (.xls)</button>
+                  <button type="button" id="btnExportCurrentPdf" class="btn-light">PDF / طباعة</button>
+                </div>
+              </details>
+              <details class="report-export">
+                <summary>تصدير الكل</summary>
+                <div class="report-export-options">
+                  <button type="button" id="btnExportAllCsv" class="btn-light">CSV</button>
+                  <button type="button" id="btnExportAllExcel" class="btn-light">Excel (.xls)</button>
+                  <button type="button" id="btnExportAllPdf" class="btn-light">PDF / طباعة</button>
+                </div>
+              </details>
+            </div>
+          </div>
+          <div class="tabs report-tabs" aria-label="أنواع التقارير">
+            <button type="button" class="tab-btn active" data-report="r_barcode">حالة كل باركود</button>
+            <button type="button" class="tab-btn" data-report="r_errors">أخطاء الفروع</button>
+            <button type="button" class="tab-btn" data-report="r_relations">تحويلات العلاقات</button>
+            <button type="button" class="tab-btn" data-report="r_exceptions">الاستثناءات</button>
+            <button type="button" class="tab-btn" data-report="r_workvolume">حجم عمل الفروع</button>
+          </div>
+          <div id="reportOutputBox"></div>
+        </div>
+      </section>
+
+      <!-- 6. لوحة الأدمن -->
+      <section id="screen-admin" class="screen" style="display: none;">
+        <div id="admNoAccess" class="card" style="display:none; text-align:center; color:var(--muted); font-weight:700;">لا توجد لديك صلاحية لأي قسم من أقسام لوحة الأدمن</div>
+        <div class="tabs">
+          <button type="button" class="tab-btn active" data-admintab="adm_ui">التحكم في الواجهة والإعدادات</button>
+          <button type="button" class="tab-btn" data-admintab="adm_users">المستخدمون والصلاحيات</button>
+          <button type="button" class="tab-btn" data-admintab="adm_monitor">مراقبة نشاط المستخدمين</button>
+          <button type="button" class="tab-btn" data-admintab="adm_archive">الأرشيف</button>
+          <button type="button" class="tab-btn" data-admintab="adm_storage">المساحة والنسخ الاحتياطي</button>
+        </div>
+
+        <div id="adm_ui" class="card adm-panel">
+          <div class="card-title">التحكم الكامل في الواجهة والشكل والقوائم</div>
+          <div class="grid-3">
+            <div class="field">
+              <label for="cfgAppTitle">اسم النظام</label>
+              <input type="text" id="cfgAppTitle" />
+            </div>
+            <div class="field">
+              <label for="cfgCompanyName">اسم الشركة / الإدارة</label>
+              <input type="text" id="cfgCompanyName" />
+            </div>
+            <div class="field">
+              <label for="cfgPrimaryColor">اللون الأساسي</label>
+              <input type="color" id="cfgPrimaryColor" />
+            </div>
+            <div class="field">
+              <label for="cfgBannerActive">إظهار شريط التنبيه العام</label>
+              <select id="cfgBannerActive">
+                <option value="false">مخفي</option>
+                <option value="true">ظاهر</option>
+              </select>
+            </div>
+            <div class="field" style="grid-column: span 2;">
+              <label for="cfgBannerText">نص شريط التنبيه العام</label>
+              <input type="text" id="cfgBannerText" placeholder="رسالة تظهر أعلى الشاشة..." />
+            </div>
+          </div>
+
+          <button type="button" id="btnSaveUiConfig" class="btn-primary">حفظ إعدادات الواجهة</button>
+
+          <hr style="margin: 18px 0; border: none; border-top: 1px solid var(--border);" />
+          <div class="card-title">إظهار / إخفاء وإعادة تسمية صفحات القائمة</div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ترتيب</th>
+                  <th>المفتاح</th>
+                  <th>اسم الصفحة في القائمة</th>
+                  <th>الحالة</th>
+                  <th>حفظ</th>
+                </tr>
+              </thead>
+              <tbody id="navConfigTableBody"></tbody>
+            </table>
+          </div>
+
+          <hr style="margin: 18px 0; border: none; border-top: 1px solid var(--border);" />
+          <div class="card-title">إضافة عنصر للقوائم المرجعية</div>
+          <div class="grid-3">
+            <div class="field">
+              <label for="lookupTypeSelect">نوع القائمة</label>
+              <select id="lookupTypeSelect">
+                <option value="branch">فرع</option>
+                <option value="mistake">نوع خطأ (mistake)</option>
+                <option value="relations_rep">مسؤول علاقات عامة</option>
+                <option value="contract">جهة تعاقد (Contract)</option>
+                <option value="authority">مسؤول / مانح استثناء</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="lookupValueInput">القيمة الجديدة</label>
+              <input type="text" id="lookupValueInput" placeholder="اكتب الاسم أو نوع الخطأ..." />
+            </div>
+            <div class="field" id="branchCodeField" style="display:none;">
+              <label for="lookupBranchCodeInput">كود الفرع</label>
+              <input type="text" id="lookupBranchCodeInput" inputmode="numeric" maxlength="3" placeholder="من رقم إلى 3 أرقام" />
+            </div>
+            <div class="field" style="justify-content: flex-end;">
+              <button type="button" id="btnAddLookupItem" class="btn-accent">إضافة للقائمة</button>
+            </div>
+          </div>
+          <div class="card" style="margin-top:14px;background:var(--surface-2);">
+            <div class="card-title">إضافة جماعية من Excel</div>
+            <div class="grid-3">
+              <div class="field"><label for="lookupImportType">نوع البيانات</label><select id="lookupImportType"><option value="branch">الفروع</option><option value="mistake">أنواع الأخطاء</option><option value="relations_rep">مسؤولو العلاقات العامة</option><option value="contract">الشركات / جهات التعاقد</option><option value="authority">مانحو الاستثناء</option></select></div>
+              <div class="field"><label for="lookupExcelFile">ملف Excel</label><input id="lookupExcelFile" type="file" accept=".xlsx,.xls" /></div>
+              <div class="field" style="justify-content:flex-end;"><button type="button" id="btnImportLookupExcel" class="btn-primary">رفع وقراءة الملف</button></div>
+            </div>
+            <div class="action-bar">
+              <a class="btn-light lookup-template-link" data-template-type="branch" href="./templates/template_branches.xlsx" download style="display:none;">تحميل النموذج المناسب</a>
+              <a class="btn-light lookup-template-link" data-template-type="mistake" href="./templates/template_mistakes.xlsx" download style="display:none;">تحميل النموذج المناسب</a>
+              <a class="btn-light lookup-template-link" data-template-type="relations_rep" href="./templates/template_relations_reps.xlsx" download style="display:none;">تحميل النموذج المناسب</a>
+              <a class="btn-light lookup-template-link" data-template-type="contract" href="./templates/template_contracts.xlsx" download style="display:none;">تحميل النموذج المناسب</a>
+              <a class="btn-light lookup-template-link" data-template-type="authority" href="./templates/template_exception_authorities.xlsx" download style="display:none;">تحميل النموذج المناسب</a>
+            </div>
+            <div style="font-size:12px;color:var(--muted);">استخدم النموذج الخاص بكل قائمة دون تغيير أسماء الأعمدة. يعرض النظام الصفوف المرفوضة ولا يضيف القيم المكررة.</div>
+          </div>
+
+          <div id="importResultCard" class="card" style="margin-top:14px;background:var(--surface-2);display:none;">
+            <div class="card-title" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <span>نتيجة الاستيراد — صف صف</span>
+              <span style="display:flex;gap:8px;">
+                <button type="button" id="btnCopyImportResult" class="btn-light" style="padding:6px 12px;font-size:12px;" data-onclick="copyImportResults()">نسخ النتيجة</button>
+                <button type="button" id="btnCloseImportResult" class="btn-light" style="padding:6px 12px;font-size:12px;" data-onclick="closeImportResults()">إغلاق</button>
+              </span>
+            </div>
+            <p id="importResultNote" style="margin:0 0 10px;font-size:12px;color:var(--muted);"></p>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>صف الشيت</th><th>الكود</th><th>القيمة</th><th>النتيجة</th></tr></thead>
+                <tbody id="importResultBody"></tbody>
+              </table>
+            </div>
+            <p style="margin:8px 0 0;font-size:12px;color:var(--muted);">اللوحة دي بتفضل على الشاشة لحد ما تقفلها. لو صف مرفوض، السبب مكتوب جنبه.</p>
+          </div>
+
+          <div class="card" style="margin-top:14px;background:var(--surface-2);">
+            <div class="card-title">تعطيل أو تفعيل عنصر في القوائم المرجعية</div>
+            <div class="grid-3">
+              <div class="field">
+                <label for="lookupManageType">نوع القائمة</label>
+                <select id="lookupManageType" data-onchange="renderLookupAdmin()">
+                  <option value="branch">الفروع</option>
+                  <option value="mistake">أنواع الأخطاء</option>
+                  <option value="relations_rep">مسؤولو العلاقات العامة</option>
+                  <option value="contract">الشركات / جهات التعاقد</option>
+                  <option value="authority">مانحو الاستثناء</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="lookupShowDisabled">العناصر المعطّلة</label>
+                <label style="display:flex;align-items:center;gap:8px;font-size:13px;">
+                  <input type="checkbox" id="lookupShowDisabled" data-onchange="renderLookupAdmin()" />
+                  إظهار المعطّلة عشان ترجعها
+                </label>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>القيمة</th><th>الكود</th><th>الحالة</th><th>إجراء</th></tr>
+                </thead>
+                <tbody id="lookupAdminBody"></tbody>
+              </table>
+            </div>
+            <div style="font-size:12px;color:var(--muted);">التعطيل مش بيمسح العنصر: بيختفي من الاختيارات في كل الشاشات، والسجلات القديمة اللي عليه بتفضل باسمه. تقدر ترجّعه في أي وقت من «إظهار المعطّلة».</div>
+          </div>
+        </div>
+
+        <div id="adm_users" class="card adm-panel" style="display: none;">
+          <div class="card-title">إدارة المستخدمين وتعديل كافة الصلاحيات لكل مستخدم</div>
+          <div class="grid-3">
+            <div class="field">
+              <label for="newUserFullName">اسم الموظف</label>
+              <input type="text" id="newUserFullName" placeholder="مثال: أحمد محمود" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="newUserUsername">اسم المستخدم (للدخول)</label>
+              <input type="text" id="newUserUsername" placeholder="مثال: ahmed" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="newUserEmail">الإيميل</label>
+              <input type="email" id="newUserEmail" placeholder="name@example.com أو اكتب اسم المستخدم فقط" autocomplete="off" />
+            </div>
+            <div class="field">
+              <label for="newUserPassword">كلمة المرور</label>
+              <input type="password" id="newUserPassword" placeholder="8 أحرف على الأقل" autocomplete="new-password" />
+            </div>
+            <div class="field">
+              <label for="newUserRole">الدور الوظيفي</label>
+              <select id="newUserRole">
+                <option value="reviewer">مراجع استقبال</option>
+                <option value="relations">مسؤول علاقات عامة</option>
+                <option value="supervisor">مشرف مراجعة</option>
+                <option value="admin">مدير النظام (Admin)</option>
+              </select>
+            </div>
+            <div class="field" style="justify-content: flex-end;">
+              <button type="button" id="btnCreateUser" class="btn-primary">إضافة المستخدم</button>
+            </div>
+          </div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">
+            المستخدم بيتعمل بحساب دخول حقيقي على Supabase (auth + profiles) من خلال دالة الإضافة المنشورة.
+            لو كتبت اسم المستخدم فقط بدون @، الإيميل بيتحول تلقائيًا إلى username@transfers.local، والدخول يتم باسم المستخدم.
+          </div>
+          <div id="newUserMessage" class="form-msg"></div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>الاسم</th>
+                  <th>الدور</th>
+                  <th>الحالة</th>
+                  <th>عدد الصلاحيات</th>
+                  <th>تعديل الصلاحيات</th>
+                  <th>كلمة المرور</th>
+                  <th>تفعيل / تعطيل</th>
+                </tr>
+              </thead>
+              <tbody id="usersTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="adm_monitor" class="card adm-panel" style="display: none;">
+          <div class="card-title">مراقبة حركات المستخدمين المسجلة في سجل النشاط</div>
+          <p class="muted" style="margin:0 0 12px;font-size:12px;">الشاشة دي بتعرض كل حركة اتعملت في البرنامج، سطر لكل حركة: مين عملها، امتى، الكود لو فيه كود، والحركة نفسها. استلام، استلام تاني، تعليق علاقات، استلام معلق العلاقات، تعليق خطأ، حل خطأ، إنزال، أرشفة وإخراج من الأرشيف، تعديل سجل، تغيير حالة، إضافة سطر خطأ، حفظ المستثنى، مطابقة فولدر، رفع تقرير، حفظ إعدادات، إدارة وكلمات مرور ونسخ احتياطي. <span id="scopeNote-audit">الشاشة بتعرض حركاتك إنت بس — شغل باقي المستخدمين موجود في التقارير.</span></p>
+          <div class="grid-3">
+            <div class="field">
+              <label for="scopeSel-audit">نطاق القائمة</label>
+              <span class="scope-switch">بتشوف: <select id="scopeSel-audit" data-scope-key="audit" data-onchange="setScopeChoice('audit', this.value)"><option value="own">سجلي</option><option value="all">كل السجلات</option></select></span>
+            </div>
+            <div class="field" id="monitorUserFilterField" style="display:none;">
+              <label for="monitorUserFilter">تصفية حسب المستخدم</label>
+              <select id="monitorUserFilter"></select>
+            </div>
+            <div class="field">
+              <label for="monitorCodeFilter">بحث برقم الكود</label>
+              <input type="text" id="monitorCodeFilter" placeholder="اختياري..." />
+            </div>
+            <div class="field" style="justify-content: flex-end;">
+              <button type="button" id="btnRefreshMonitor" class="btn-primary">تحديث سجل المراقبة</button>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>التوقيت</th>
+                  <th>المستخدم</th>
+                  <th>الدور</th>
+                  <th>الشاشة</th>
+                  <th>الحركة</th>
+                  <th>الكود</th>
+                  <th>الفرع</th>
+                </tr>
+              </thead>
+              <tbody id="monitorTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="adm_archive" class="card adm-panel" style="display: none;">
+          <div class="card-title">الأرشيف</div>
+          <p class="muted" style="margin:0 0 12px;font-size:12px;">الأرشفة بقت للكود كله: الكود بيتأرشف مع كل سجلاته (أخطاء، علاقات، استثناءات، إنزال) وبيفضل بره كل السجلات المفتوحة لحد ما يترجّع. فتح التبويب يحتاج صلاحية إخراج من الأرشيف أو حذف من الأرشيف، والمراجع يقدر يتعامل مع سجلاته فقط.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>النوع</th>
+                  <th>الكود / المرجع</th>
+                  <th>سبب الأرشفة</th>
+                  <th>أرشف بواسطة</th>
+                  <th>وقت الأرشفة</th>
+                  <th>الإجراءات</th>
+                </tr>
+              </thead>
+              <tbody id="archiveTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div id="adm_storage" class="card adm-panel" style="display:none;">
+          <div class="card-title">
+            <span>متابعة مساحة التخزين والنسخ الاحتياطي</span>
+            <button type="button" id="btnRefreshStorage" class="btn-light" style="padding:6px 12px;font-size:12px;">تحديث الأرقام</button>
+          </div>
+          <div id="storageSourceNote" style="font-size:12px;color:var(--muted);margin-bottom:12px;">-</div>
+          <div id="planUsageCard" class="card" style="background:var(--surface-2);margin-bottom:14px;display:none;">
+            <div class="card-title">استخدام الخطة</div>
+            <div class="plan-row" id="planRow_db">
+              <div class="plan-row-head"><strong>حجم قاعدة البيانات</strong><span id="planUsed_db">-</span></div>
+              <div class="plan-bar"><div class="plan-bar-fill" id="planBar_db"></div></div>
+              <div class="plan-row-foot"><span id="planRemaining_db">-</span><span id="planPct_db">0%</span></div>
+            </div>
+            <div class="plan-row" id="planRow_files">
+              <div class="plan-row-head"><strong>ملفات التخزين</strong><span id="planUsed_files">-</span></div>
+              <div class="plan-bar"><div class="plan-bar-fill" id="planBar_files"></div></div>
+              <div class="plan-row-foot"><span id="planRemaining_files">-</span><span id="planPct_files">0%</span></div>
+            </div>
+            <div class="plan-row" id="planRow_mau">
+              <div class="plan-row-head"><strong>المستخدمون النشطون شهرياً</strong><span id="planUsed_mau">-</span></div>
+              <div class="plan-bar"><div class="plan-bar-fill" id="planBar_mau"></div></div>
+              <div class="plan-row-foot"><span id="planRemaining_mau">-</span><span id="planPct_mau">0%</span></div>
+            </div>
+            <div class="plan-capacity">
+              <div id="planAvgLine">-</div>
+              <div id="planCapacityLine">-</div>
+              <div id="planCountLine">-</div>
+            </div>
+            <div class="plan-note">الباندويث وسجلات الخدمة بيتقاسوا في لوحة Supabase نفسها ومش متاحين من داخل قاعدة البيانات.</div>
+          </div>
+          <div class="grid-4" id="storageRealRow" style="margin-bottom:14px;display:none;">
+            <div class="parsed-box"><strong>حجم قاعدة البيانات</strong><span id="storageDbText">-</span></div>
+            <div class="parsed-box"><strong>حجم ملفات التخزين</strong><span id="storageFilesText">-</span></div>
+            <div class="parsed-box"><strong>عدد الجداول</strong><span id="storageTablesCountText">-</span></div>
+            <div class="parsed-box"><strong>إجمالي الصفوف التقديري</strong><span id="storageRecordsText">0</span></div>
+          </div>
+          <div id="storageEstimateRow" style="display:none;">
+            <div class="grid-4" style="margin-bottom:14px;">
+              <div class="parsed-box"><strong>المستخدم في الجلسة (تقديري)</strong><span id="storageUsedText">0 KB</span></div>
+              <div class="parsed-box"><strong>المتبقي التقديري</strong><span id="storageRemainingText">-</span></div>
+              <div class="parsed-box"><strong>نسبة الاستخدام</strong><span id="storagePercentText">0%</span></div>
+              <div class="parsed-box"><strong>إجمالي السجلات المحمّلة</strong><span id="storageRecordsEstimateText">0</span></div>
+            </div>
+            <div style="height:16px;background:var(--surface-2);border-radius:999px;overflow:hidden;margin-bottom:18px;"><div id="storageProgressBar" style="height:100%;width:0%;background:#16a34a;"></div></div>
+          </div>
+          <div id="storageTablesCard" class="card" style="background:var(--surface-2);margin-bottom:14px;display:none;">
+            <div class="card-title">أكبر الجداول في قاعدة البيانات</div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>الجدول</th><th>الحجم الكلي</th><th>حجم البيانات</th><th>عدد الصفوف التقديري</th></tr>
+                </thead>
+                <tbody id="storageTablesBody"></tbody>
+              </table>
+            </div>
+            <div style="font-size:11px;color:var(--muted);margin-top:8px;">الحجم الكلي يشمل البيانات والفهارس، والأرقام مقروءة من إحصاءات قاعدة البيانات نفسها.</div>
+          </div>
+
+          <div class="card" style="background:var(--surface-2);margin-bottom:14px;">
+            <div class="card-title">نسخة احتياطية كاملة</div>
+            <div class="action-bar">
+              <button type="button" id="btnDownloadFullBackup" class="btn-primary">تحميل نسخة احتياطية كاملة JSON</button>
+              <label class="btn btn-info" style="cursor:pointer;">اختيار نسخة للاسترداد<input type="file" id="restoreBackupFile" accept=".json" style="display:none;" /></label>
+              <button type="button" id="btnRestoreFullBackup" class="btn-accent">استرداد النسخة المختارة</button>
+            </div>
+            <div id="backupFileInfo" style="font-size:12px;color:var(--muted);">لم يتم اختيار ملف استرداد.</div>
+          </div>
+
+          <div class="card" style="background:var(--surface-2);">
+            <div class="card-title">تنظيف البيانات يدويًا</div>
+            <div class="grid-3">
+              <div class="field"><label for="cleanupFrom">من تاريخ</label><input id="cleanupFrom" type="date" /></div>
+              <div class="field"><label for="cleanupTo">إلى تاريخ</label><input id="cleanupTo" type="date" /></div>
+              <div class="field"><label for="cleanupStatus">الحالة</label><select id="cleanupStatus"><option value="">كل الحالات</option><option value="delivered_to_sorting">مستلم صحيح</option><option value="accepted_exception">مقبول باستثناء</option><option value="pending_error">معلق لوجود خطأ</option><option value="pending_relations">معلق علاقات عامة</option><option value="cancelled">ملغي</option></select></div>
+            </div>
+            <div class="action-bar">
+              <button type="button" id="btnPreviewCleanup" class="btn-info">معاينة البيانات</button>
+              <button type="button" id="btnExportCleanup" class="btn-primary">تحميل كشف الأكواد ودورة حياتها</button>
+              <button type="button" id="btnDeleteCleanup" class="btn-danger">حذف البيانات المحددة</button>
+            </div>
+            <div id="cleanupPreview" style="font-size:13px;color:var(--muted);margin-top:10px;">حدد الفترة والحالة، ثم نفّذ المعاينة. لا يمكن الحذف قبل تحميل الكشف.</div>
+            <p id="cleanupBackupNote" style="font-size:12px;margin-top:6px;color:var(--warning);" role="status"></p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- نافذة كلمة المرور -->
+  <div id="passwordModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:520px;">
+      <div class="card-title">
+        <span id="passwordModalTitle">تغيير كلمة المرور</span>
+        <span class="pill" style="background: var(--bg); color: var(--text);" id="passwordModalWho">-</span>
+      </div>
+      <div class="field">
+        <label for="passwordNew">كلمة المرور الجديدة</label>
+        <input type="password" id="passwordNew" placeholder="8 أحرف على الأقل" autocomplete="new-password" />
+      </div>
+      <div class="field">
+        <label for="passwordConfirm">تأكيد كلمة المرور</label>
+        <input type="password" id="passwordConfirm" placeholder="اكتبها مرة أخرى" autocomplete="new-password" />
+      </div>
+      <div id="passwordMessage" class="form-msg"></div>
+      <div class="action-bar" style="margin-top:14px;">
+        <button type="button" class="btn-primary" id="btnSavePassword">حفظ كلمة المرور</button>
+        <button type="button" class="btn-light" id="btnCancelPassword">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- v34: نافذة تعديل الخطأ (نوع الخطأ والمطلوب/الملاحظات) -->
+  <div id="errorEditModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:560px;">
+      <div class="card-title">
+        <span>تعديل الخطأ</span>
+        <span class="pill" style="background: var(--bg); color: var(--text);" id="errorEditWho">-</span>
+      </div>
+      <div class="field">
+        <label for="editErrorMistake">نوع الخطأ (mistake)</label>
+        <input type="text" id="editErrorMistake" list="editMistakesDatalist" placeholder="اكتب نوع الخطأ أو اختر من الاقتراحات" />
+      </div>
+      <div class="field">
+        <label for="editErrorNotes">المطلوب / ملاحظات (notes)</label>
+        <input type="text" id="editErrorNotes" placeholder="المطلوب استيفاؤه من الفرع..." autocomplete="off" />
+      </div>
+      <div id="errorEditMessage" class="form-msg"></div>
+      <div class="action-bar" style="margin-top:14px;">
+        <button type="button" class="btn-primary" id="btnSaveErrorEdit">حفظ التعديل</button>
+        <button type="button" class="btn-light" id="btnCancelErrorEdit">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- v35: تأكيد تم الحل — موافق / إلغاء، من غير كتابة -->
+  <!-- v40: تاريخ الكود من شاشة الاستلام (قراءة بس، من دالة code_timeline) -->
+  <div id="codeTimelineModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:860px;">
+      <div class="card-title">
+        <span>تاريخ الكود</span>
+        <span class="pill" style="background: var(--bg); color: var(--text);" id="codeTimelineWho">-</span>
+      </div>
+      <div id="codeTimelineBody" style="max-height:60vh; overflow:auto;"></div>
+      <div class="action-bar" style="margin-top:14px;">
+        <button type="button" class="btn-light" id="btnCloseCodeTimeline">إغلاق</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="receiveOnBehalfModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:520px;">
+      <div class="card-title">
+        <span>تأكيد الاستلام كتحويل صحيح</span>
+        <span class="pill" style="background: var(--bg); color: var(--text);" id="receiveOnBehalfWho">-</span>
+      </div>
+      <div id="receiveOnBehalfBody" style="font-size:12px; line-height:2;"></div>
+      <p id="receiveOnBehalfIssue" class="receipt-field-issue" role="status" hidden></p>
+      <div class="action-bar" style="margin-top:14px;">
+        <button type="button" class="btn-accent" id="btnConfirmReceiveOnBehalf">تأكيد الاستلام كتحويل صحيح</button>
+        <button type="button" class="btn-light" id="btnCancelReceiveOnBehalf">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="resolveConfirmModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:460px;" role="dialog" aria-modal="true" aria-labelledby="resolveConfirmTitle">
+      <div class="card-title">
+        <span id="resolveConfirmTitle">تأكيد تم الحل</span>
+        <span class="pill" style="background: var(--bg); color: var(--text);" id="resolveConfirmWho">-</span>
+      </div>
+      <p id="resolveConfirmText" style="margin:0;font-size:13px;line-height:22px;color:var(--muted);">
+        الكود ده هيتحول إلى مستلم صحيح، وسجل الخطأ هيتقفل ومش هينفع يتعدل بعد كده.
+      </p>
+      <div class="action-bar" style="margin-top:14px;">
+        <button type="button" class="btn-primary" id="btnConfirmResolve">موافق</button>
+        <button type="button" class="btn-light" id="btnCancelResolve">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- v97 — تم تحويل الحالة: إنزال الكود للفرع وقفل سجل الخطأ في خطوة واحدة -->
+  <div id="dispatchConfirmModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:560px;" role="dialog" aria-modal="true">
+      <div class="card-title"><span>تأكيد الإنزال — الكود ده استلمته قبل كده</span></div>
+      <div id="dispatchConfirmBody" style="font-size:13px;line-height:24px;"></div>
+      <div class="field" style="margin-top:10px;">
+        <label for="dispatchConfirmReason">سبب / ملاحظة الإنزال (اختياري)</label>
+        <input type="text" id="dispatchConfirmReason" maxlength="200" placeholder="اختياري..." />
+      </div>
+      <div class="action-bar" style="margin-top:14px;">
+        <button type="button" class="btn-primary" id="btnConfirmDispatchModal" data-onclick="confirmDispatchModal()">تأكيد الإنزال</button>
+        <button type="button" class="btn-light" id="btnCancelDispatchModal" data-onclick="cancelDispatchModal()">إلغاء — مفيش حفظ</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="transferCaseModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:520px;" role="dialog" aria-modal="true" aria-labelledby="transferCaseTitle">
+      <div class="card-title">
+        <span id="transferCaseTitle">تم تحويل الحالة وإنزالها للفرع</span>
+        <span class="pill" style="background: var(--bg); color: var(--text);" id="transferCaseWho">-</span>
+      </div>
+      <p id="transferCaseText" style="margin:0 0 10px;font-size:13px;line-height:22px;color:var(--muted);">
+        الكود هيتنزل للفرع المختار ويتسجل في «سجل إنزال التحويلات للفروع»، وسجل الخطأ هيتقفل كـ«تم تحويل الحالة».
+      </p>
+      <div class="field">
+        <label for="transferCaseBranch">الفرع اللي هيتنزل له</label>
+        <select id="transferCaseBranch"></select>
+      </div>
+      <div class="field" style="margin-top:10px;">
+        <label for="transferCaseNotes">ملاحظات الإنزال (اختياري)</label>
+        <input type="text" id="transferCaseNotes" placeholder="اختياري..." />
+      </div>
+      <p id="transferCaseIssue" class="receipt-field-issue" role="status" hidden style="margin-top:10px;"></p>
+      <div class="action-bar" style="margin-top:14px;">
+        <button type="button" class="btn-primary" id="btnConfirmTransferCase">موافق</button>
+        <button type="button" class="btn-light" id="btnCancelTransferCase">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة صلاحيات المستخدم -->
+  <div id="permsModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width:820px;">
+      <div class="card-title">
+        <span>صلاحيات المستخدم</span>
+        <span class="pill" style="background: var(--bg); color: var(--text);" id="permsModalUser">-</span>
+      </div>
+      <div id="permsModalBody" style="max-height:62vh; overflow:auto; padding-left:4px;"></div>
+      <div class="action-bar" style="margin-top:14px;">
+        <button type="button" class="btn-primary" id="btnSavePermsModal">حفظ الصلاحيات</button>
+        <button type="button" class="btn-light" id="btnCancelPermsModal">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة تعديل الحالة وتسجيل الشروط -->
+  <div id="statusEditModal" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="card-title">
+        <span>تعديل حالة التحويل وتسجيل الشروط</span>
+        <span class="pill" style="background: var(--bg); color: var(--text);" id="modalBarcodeLabel">-</span>
+      </div>
+
+      <div class="field">
+        <label for="modalNewStatus">الحالة الجديدة</label>
+        <select id="modalNewStatus" aria-describedby="modalNewStatusIssue">
+          <option value="delivered_to_sorting">تحويل صحيح (تسليم للفرز)</option>
+          <option value="pending_error">معلق خطأ (نقل لقائمة الأخطاء)</option>
+          <option value="pending_relations">معلق علاقات (تسجيل شروط الإضافة)</option>
+          <option value="accepted_exception">قبول كاستثناء (تسجيل شروط الاستثناء)</option>
+          <option value="cancelled">ملغي (مع تسجيل السبب)</option>
+        </select><small id="modalNewStatusIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
+        <p id="modalManualNote" hidden style="margin:8px 0 0; font-size:12px; line-height:20px; color:var(--warning, #b45309);">
+          السطر ده مسجل كخطأ بالايد ومفيش تحويل مربوط بيه. لما تعتمد الحالة، هيتعمل استلام للكود بالحالة اللي اخترتها باسمك،
+          وسطر الخطأ هيتزامن معاه (بيتقفل لو الحالة «تحويل صحيح»، وبيفضل مفتوح في الحالات التانية زي أي سطر خطأ مربوط بتحويل).
+        </p>
+      </div>
+
+      <div id="modalRelationsFields" class="sub-panel">
+        <div class="field">
+          <label for="modalRelRep">مسؤول العلاقات العامة</label>
+          <input type="text" id="modalRelRep" list="relationsRepsDatalist" autocomplete="off" aria-describedby="modalRelRepHint modalRelRepIssue" /><small id="modalRelRepHint" class="lookup-typed-hint" aria-live="polite" hidden></small><small id="modalRelRepIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
+        </div>
+        <div class="field">
+          <label for="modalRelNotes">شروط / ملاحظات معلق العلاقات</label>
+          <input type="text" id="modalRelNotes" placeholder="اكتب شروط أو تفاصيل المتابعة..." />
+        </div>
+      </div>
+
+      <div id="modalExceptionFields" class="sub-panel">
+        <div class="field">
+          <label for="modalExcGrantedBy">من أعطى الاستثناء</label>
+          <input type="text" id="modalExcGrantedBy" aria-describedby="modalExcGrantedByIssue" list="authoritiesList" placeholder="اسم مانح الاستثناء..." /><small id="modalExcGrantedByIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
+        </div>
+        <div class="field">
+          <label for="modalExcInternalResp">المسؤول عن الاستثناء داخل الشركة (اختياري)</label>
+          <input type="text" id="modalExcInternalResp" aria-describedby="modalExcInternalRespIssue" list="authoritiesList" placeholder="اسم المسؤول داخل الشركة..." /><small id="modalExcInternalRespIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
+        </div>
+        <div class="field">
+          <label for="modalExcNotes">شروط / ملاحظات الاستثناء</label>
+          <input type="text" id="modalExcNotes" aria-describedby="modalExcNotesIssue" placeholder="اكتب شروط الاستثناء..." /><small id="modalExcNotesIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
+        </div>
+      </div>
+
+      <div id="modalCancelFields" class="sub-panel">
+        <div class="field"><label for="modalCancelReason">سبب الإلغاء</label>
+          <input type="text" id="modalCancelReason" aria-describedby="modalCancelReasonIssue" />
+          <small id="modalCancelReasonIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
+        </div>
+      </div>
+      <div class="action-bar" style="justify-content: flex-end; margin-top: 14px;">
+        <button type="button" id="btnConfirmStatusModal" class="btn-primary">اعتماد الحالة</button>
+        <button type="button" id="btnCloseStatusModal" class="btn-light">إلغاء</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- v102b — نافذة أكواد الآجل الناقصة -->
+  <div id="ajelModal" class="modal-backdrop">
+    <div class="modal-box" style="max-width: 780px;">
+      <div class="card-title" style="margin-bottom: 8px;">
+        <span>أكواد آجل — <span id="ajelModalBranch"></span></span>
+        <button type="button" class="btn-light" style="padding: 4px 12px; font-size: 12px;" data-onclick="cashAjelCloseModal()">إغلاق</button>
+      </div>
+      <p class="ajel-hint" id="ajelModalNote" style="margin-bottom: 8px;"></p>
+      <div id="ajelModalBody"></div>
+      <div class="ajel-modal-actions">
+        <button type="button" class="btn-danger" data-onclick="cashAjelAddToErrors()">أضِفها في الأخطاء — آجل بدون تحويل</button>
+        <button type="button" class="btn-light" data-onclick="cashAjelDismiss()">إلغاء</button>
+        <button type="button" class="btn-outline" id="ajelModalShowAll" data-onclick="cashAjelToggleAll()"></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <!-- ===== v102: محرّك قراءة تقرير Work amount ومطابقة الأكواد (نفس ملفات الإضافة v1.9، من غير تعديل) ===== -->
+</body>
+</html>
+
+  
+
+  
+
+  
+
+  
+
+  
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  <!-- v179-site — تنقّل الأسهم بين كل الزراير (نفس ملف التجربة، مضموم هنا لأن الموقع ملف واحد) -->
+  
+
+
+  <!-- app code: vendor libs first, then the program -->
+  <script src="config.js"></script>
+  <script src="vendor/jsbarcode.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
