@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f4c81" />
   <link rel="icon" href="data:," />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v214-site" />
+    <meta name="alfa-ui-build" content="v215-site" />
   <link rel="stylesheet" href="vendor/fonts.css" />
     <link rel="stylesheet" href="app.css" />
   
@@ -38,10 +38,12 @@
       <!-- 1) الإعدادات ناقصة -->
       <div id="bootConfig" class="boot-panel">
         <h2>الإعدادات ناقصة</h2>
-        <p>قيمتا الاتصال بمشروع Supabase فارغة أو غير صحيحة. افتح الملف وضع القيمتين داخل كتلة <code>CONFIG</code> في أعلى السكربت:</p>
-        <div class="boot-code">const SUPABASE_URL = "&lt;PROJECT_URL&gt;";
-const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
-        <p class="boot-note">تجد القيمتين في لوحة Supabase: Project Settings ← API (Project URL و anon / publishable key). بعد الحفظ أعد تحميل الصفحة.</p>
+        <p>البرنامج مابيقراش عنوان ولا مفتاح من جوه نفسه — بيقراهم من ملف <code>config.js</code> اللي جنب الصفحة. الملف ناقص، أو القيمتين جواه فاضية.</p>
+        <div class="boot-code">window.ALFA_CONFIG = {
+  apiUrl: "https://&lt;PROJECT_URL&gt;",
+  apiKey: "&lt;PUBLISHABLE_KEY&gt;"
+};</div>
+        <p class="boot-note">افتح <code>config.js</code> وحط القيمتين، وبعدها أعد تحميل الصفحة. القيمتين في لوحة Supabase: Project Settings ← API (Project URL و anon / publishable key).</p>
       </div>
 
       <!-- 2) تسجيل الدخول -->

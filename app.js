@@ -1697,16 +1697,16 @@
 /* ===== app.js part 5 (from inline <script> #6) ===== */
 /* نسخة مولّدة من v139 — ماتعدّلش هنا، عدّل في المصدر */
     /* ============================================================
-       CONFIG — إعدادات الاتصال بمشروع Supabase
-       ضع هنا Project URL و anon / publishable key من:
-       Supabase Dashboard ← Project Settings ← API
+       CONFIG — إعدادات الاتصال (v215)
+
+       مفيش عنوان ولا مفتاح مكتوب جوه البرنامج. الاتصال بيتقرا من
+       config.js اللي جنب index.html بس (window.ALFA_CONFIG)، وهو
+       الملف الوحيد اللي بيتغيّر عند النقل لسيرفر الشركة الداخلي.
+       لو الملف ناقص أو القيمتين فاضية، البرنامج بيقف برسالة واضحة
+       ومايحاولش يتصل بأي مشروع تاني.
        ============================================================ */
-    /* v202 — العنوان والمفتاح بقوا في config.js جانب index.html، عشان النقل
-       لسيرفر الشركة الداخلي يبقى تعديل ملف واحد مش بناء جديد. القيم دي احتياطية
-       لو الملف مش موجود. */
-    const SUPABASE_URL = (window.ALFA_CONFIG && window.ALFA_CONFIG.apiUrl) || "https://pnltywdxmeypxtcmeram.supabase.co";
-    const SUPABASE_KEY = (window.ALFA_CONFIG && window.ALFA_CONFIG.apiKey) || "sb_publishable_qRNcLnTE7aKwhM_RurgcUw_TuPqdiVP";
-    /* ============================================================ */
+    const SUPABASE_URL = (window.ALFA_CONFIG && window.ALFA_CONFIG.apiUrl) || "";
+    const SUPABASE_KEY = (window.ALFA_CONFIG && window.ALFA_CONFIG.apiKey) || "";
 
     const CONFIG_PLACEHOLDERS = ["PASTE_PROJECT_URL", "PASTE_PUBLISHABLE_KEY"];
 
