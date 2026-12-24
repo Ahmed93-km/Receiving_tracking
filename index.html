@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0f4c81" />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v191-site" />
+    <meta name="alfa-ui-build" content="v193-site" />
   <link rel="stylesheet" href="vendor/fonts.css" />
   <style>
     :root {
@@ -7374,6 +7374,9 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       sidebar.querySelectorAll(".nav-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
           activeScreen = btn.dataset.nav;
+          /* v192 — كل مرة تدخل «متابعة المراجعين» بنقرا سجل الحركة من جديد،
+             مش بنرسم قايمة الجلسة القديمة (كان الملخص بيفضل ثابت) */
+          if (activeScreen === "reviewers") { reviewersCache.day = ""; reviewersCache.rows = null; }
           renderAll();
           if (activeScreen === "receiving") focusBarcodeField(true);
         });
@@ -10104,39 +10107,6 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
       }, 30);
     };
 
-    /* v146 — بعد «تم التحويل» بنوّدي على شاشة الإنزال والكود جاهز فيها،
-       عشان مايدوّرش عليه تاني. لو الإنزال مش متاح لحسابه، بيفضل مكانه. */
-    function handOffToDispatchScreen(code, targetCode) {
-      if (!hasPerm("screen.dispatch")) return false;
-      const barcode = document.getElementById("dispatchBarcodeInput");
-      const target = document.getElementById("dispatchTargetBranch");
-      if (!barcode || !document.getElementById("screen-dispatch")) return false;
-      activeScreen = "dispatch";
-      renderAll();
-      barcode.value = String(code || "");
-      try { handleDispatchCodeDetection(); } catch (e) { /* التعبئة التلقائية مش شرط */ }
-      const want = String(targetCode || "");
-      if (target && want) {
-        const has = Array.prototype.some.call(target.options, function (o) { return String(o.value) === want; });
-        if (has) target.value = want;
-      }
-      const selectedEl = document.getElementById("dispatchSelectedBranch");
-      if (selectedEl) {
-        const opt = target && target.selectedIndex >= 0 ? target.options[target.selectedIndex] : null;
-        selectedEl.textContent = opt && opt.value ? String(opt.textContent || "-") : "-";
-      }
-      const note = document.getElementById("dispatchWriteIssue");
-      if (note) {
-        note.textContent = "الكود " + code + " اتسجل إنزاله للفرع " + (selectedEl ? selectedEl.textContent : "") +
-          " — السطر في سجل الإنزال تحت، ومش هيتسجل تاني لو دُست «تأكيد إنزال الكود للفرع».";
-        note.hidden = false;
-        try { note.style.color = "var(--primary, #0f4c81)"; } catch (e) {}  /* معلومة نجاح مش خطأ */
-      }
-      const pick = (target && !String(target.value || "")) ? target : barcode;
-      try { pick.focus({ preventScroll: true }); } catch (e) { try { pick.focus(); } catch (_) {} }
-      return true;
-    }
-
     window.closeTransferCaseModal = function () {
       transferCaseTargetId = null;
       const modal = document.getElementById("transferCaseModal");
@@ -10241,10 +10211,12 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
           saveState();
           renderAll();
           window.closeTransferCaseModal();
-          const wentToDispatch = handOffToDispatchScreen(err.accN, String(targetCode));
-          showToast((existingDispatch
+          /* v193 — بنفضل في «أخطاء الفروع»: السطر بيتقفل والجدول بيتحدث
+             مكانه، ومفيش نقلة لشاشة الإنزال. الإنزال وحركة الكود اتسجلوا
+             فوق خلاص قبل السطر ده. */
+          showToast(existingDispatch
             ? "الإنزال كان مسجل قبل كده — وسجل الخطأ اتقفل"
-            : "تم تحويل الحالة وإنزالها للفرع") + (wentToDispatch ? " — الكود جاهز في شاشة الإنزال" : ""));
+            : "تم تحويل الحالة وإنزالها للفرع");
         } catch (error) {
           transferCaseIssue(writeIssueText("تم تحويل الحالة", error));
           showWriteIssue("errors", writeIssueText("تم تحويل الحالة", error));
@@ -19305,6 +19277,10 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
         if (reviewActivityTypeColumn === null) reviewActivityTypeColumn = true;
         reviewActivityLast = { key: key, at: now };
         reviewActivityWritten += 1;
+        /* v192 — أي حركة جديدة تبطل كاش الشاشة، فالملخص يتعيد حسابه من
+           الصفوف اللي في القاعدة مش من قايمة قديمة */
+        reviewersCache.day = "";
+        reviewersCache.rows = null;
         if (activeScreen === "reviewers") renderReviewersScreen(true);
         return true;
       } catch (e) {
@@ -19433,8 +19409,12 @@ const SUPABASE_KEY = "&lt;PUBLISHABLE_KEY&gt;";</div>
 
       if (pill) pill.textContent = rows.length ? (rows.length + " حركة") : "مفيش حركة";
       if (noteEl) {
-        noteEl.textContent = "صفوف اليوم: " + rows.length +
+        /* v192 — لو اكتبت حركة في الجلسة دي ومش ظاهرة في القراءة، ده يبان
+           في السطر ده بدل ما يفضل مستخبي */
+        const missing = Math.max(0, reviewActivityWritten - (reviewersCache.rows || []).length);
+        noteEl.textContent = "صفوف اليوم: " + (reviewersCache.rows || []).length +
           " · اتكتب في الجلسة دي: " + reviewActivityWritten +
+          (missing ? (" · ⚠ " + missing + " حركة اتكتبت ومش ظاهرة في القراءة") : "") +
           (q ? (" · فلتر: «" + q + "»") : "");
       }
       if (emptyEl) {
