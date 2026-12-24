@@ -7769,6 +7769,12 @@
     }
 
     function reportSpec(reportKey) {
+      if (reportKey === "r_workvolume") {
+        return {
+          source: workVolumeReportRows(),
+          haystack: (r) => [r.branchName, r.branchCode, r.day]
+        };
+      }
       if (reportKey === "r_barcode") {
         return {
           source: scopeRows(state.transfers, "receivedBy"),
@@ -7842,7 +7848,7 @@
       const matchesSearch = (r) => !q || spec.haystack(r).map((v) => String(v == null ? "" : v)).join(" ").toLowerCase().indexOf(q) !== -1;
       const inScope = spec.source;
       const base = showArchived ? inScope : inScope.filter((r) => !r.archived);
-      const codeMonth = reportCodeMonthValue();
+      const codeMonth = reportKey === "r_workvolume" ? "" : reportCodeMonthValue();
       const monthsMatch = r => !codeMonth || reportRowCodeMonth(r) === codeMonth;
       const inMonth = base.filter(monthsMatch);
       const inPeriod = inMonth.filter((r) => isWithinReportPeriod(r.createdAt));
@@ -7956,6 +7962,34 @@
         };
       }
 
+      if (reportKey === "r_workvolume") {
+        const branchFilter = String(workVolumeState.branchFilter || "");
+        const scoped = branchFilter ? rows.filter((r) => r.branchCode === branchFilter) : rows;
+        const agg = workVolumeAggregate(scoped);
+        const daySet = Object.create(null);
+        scoped.forEach(function (r) { if (r.day) daySet[r.day] = true; });
+        const totals = agg.reduce(function (acc, g) {
+          acc.branches += 1;
+          acc.cash += g.cash;
+          acc.ajel += g.ajel;
+          acc.total += g.total;
+          return acc;
+        }, { branches: 0, cash: 0, ajel: 0, total: 0 });
+        totals.days = Object.keys(daySet).length;
+        totals.avg = totals.days ? Math.round((totals.total / totals.days) * 10) / 10 : 0;
+        const bodyRows = agg.map(function (g, idx) {
+          return [idx + 1, g.branchName, g.branchCode, g.cash, g.ajel, g.total, g.days, g.avg];
+        });
+        return {
+          title: "5) تقرير حجم عمل الفروع (نقدي / آجل من ملفات Work amount)",
+          headers: ["الترتيب", "الفرع", "كود الفرع", "عدد النقدي", "عدد الآجل", "الإجمالي", "أيام العمل", "متوسط اليوم"],
+          rows: bodyRows.concat(bodyRows.length ? [["", "الإجمالي", totals.branches + " فرع", totals.cash, totals.ajel, totals.total, totals.days, totals.avg]] : []),
+          rawItems: agg,
+          totals: totals,
+          stats: stats
+        };
+      }
+
       return {
         title: "4) تقرير الاستثناءات والمسؤولين",
         headers: ["الكود", "الفرع", "مانح الاستثناء", "المسؤول داخل الشركة", "الشروط / الملاحظات", "المراجع", "التاريخ"],
@@ -7971,6 +8005,309 @@
         rawItems: rows,
         stats: stats
       };
+    }
+
+    /* ============================================================
+       v212 — تقرير حجم عمل الفروع (عدد الأكواد من ملفات Work amount).
+
+       الأعداد بتتسجل وقت رفع التقرير في شاشة مراجعة النقدي: لكل فرع،
+       عدد أكواد النقدي وعدد أكواد الآجل، وأكواد الشركات المستثناة مش
+       داخلة في العد. مفيش مبالغ خالص — أعداد بس.
+       نفس الملف مايتحسبش مرتين: بصمة محتوى (فرع + يوم + الأكواد) فريدة
+       في الجدول، وإعادة رفع نفس الملف بتترمي عليها وما بتزوّدش العدد.
+       ============================================================ */
+    const WORK_VOLUME_TABLE = "branch_work_counts";
+    const WORK_VOLUME_RPC = "alfa_work_volume_add";
+    const WORK_VOLUME_QUEUE_KEY = "alfa_work_volume_queue";
+    const WORK_VOLUME_MAX_ROWS = 50000;
+
+    const workVolumeState = {
+      rows: [],
+      loaded: false,
+      loading: false,
+      error: "",
+      branchFilter: ""
+    };
+
+    function workVolumeHash(text) {
+      let h1 = 0x811c9dc5, h2 = 0x01000193;
+      const s = String(text || "");
+      for (let i = 0; i < s.length; i++) {
+        const c = s.charCodeAt(i);
+        h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
+        h2 = Math.imul(h2 + c + i, 2654435761) >>> 0;
+      }
+      return h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0");
+    }
+
+    /* شركة الكود من صف التقرير نفسه (نفس قاعدة شاشة المراجعة) */
+    function workVolumeIsExcluded(report, code) {
+      const info = (report && report.byCode && report.byCode[code]) || {};
+      const id = cashDigits(info.payerId || "").replace(/^0+/, "");
+      const name = String(info.payer || "").trim();
+      if (id && cashState.excluded["id:" + id]) return true;
+      if (name && cashState.excluded["name:" + cashNormPayerName(name)]) return true;
+      return false;
+    }
+
+    function workVolumeBranchOf(code) {
+      return String(cashCodeBranchByEngine(code) || "");
+    }
+
+    /* أعداد التقرير لكل (فرع + يوم) — نقدي و آجل، من غير المستثنى */
+    function workVolumeCountsOfReport(report, fileName) {
+      if (!report || !Array.isArray(report.codes)) return [];
+      try { cashParseExcluded(); } catch (e) {}
+      const dayOf = Object.create(null);
+      (report.rows || []).forEach(function (r) {
+        const k = cashDigits(r.accNo || "");
+        if (k && !dayOf[k] && r.day) dayOf[k] = String(r.day).slice(0, 10);
+      });
+      const fallbackDay = (report.dayMin && report.dayMin.iso)
+        ? String(report.dayMin.iso).slice(0, 10)
+        : ((report.dayMax && report.dayMax.iso) ? String(report.dayMax.iso).slice(0, 10) : todayCairoStr());
+      const buckets = Object.create(null);
+      const bump = function (code, kind) {
+        const digits = cashDigits(code);
+        if (!digits) return;
+        const br = workVolumeBranchOf(code);
+        if (!br) return;
+        const day = dayOf[digits] || fallbackDay;
+        const key = br + "|" + day;
+        const b = buckets[key] || (buckets[key] = { branch: br, day: day, cash: 0, ajel: 0, codes: [] });
+        if (kind === "ajel") b.ajel += 1; else b.cash += 1;
+        b.codes.push(digits + (kind === "ajel" ? "a" : "c"));
+      };
+      (report.codes || []).forEach(function (code) {
+        if (workVolumeIsExcluded(report, code)) return;
+        bump(code, "cash");
+      });
+      (report.ajelCodes || []).forEach(function (code) {
+        if (workVolumeIsExcluded(report, code)) return;
+        bump(code, "ajel");
+      });
+      return Object.keys(buckets).map(function (k) {
+        const b = buckets[k];
+        const sig = b.codes.slice().sort().join(",");
+        return {
+          branch_code: b.branch,
+          work_day: b.day,
+          cash_count: b.cash,
+          ajel_count: b.ajel,
+          file_name: String(fileName || "").slice(0, 200),
+          fingerprint: "wv1|" + b.branch + "|" + b.day + "|" + workVolumeHash(sig) + "|" + sig.length
+        };
+      }).filter(function (r) { return (r.cash_count + r.ajel_count) > 0; });
+    }
+
+    function workVolumeQueueRead() {
+      try { return JSON.parse(localStorage.getItem(WORK_VOLUME_QUEUE_KEY) || "[]") || []; } catch (e) { return []; }
+    }
+
+    function workVolumeQueueWrite(list) {
+      try { localStorage.setItem(WORK_VOLUME_QUEUE_KEY, JSON.stringify((list || []).slice(-2000))); } catch (e) {}
+    }
+
+    function workVolumeQueuePush(rows) {
+      const q = workVolumeQueueRead();
+      const seen = Object.create(null);
+      q.forEach(function (r) { if (r && r.fingerprint) seen[r.fingerprint] = true; });
+      (rows || []).forEach(function (r) {
+        if (!r || !r.fingerprint || seen[r.fingerprint]) return;
+        seen[r.fingerprint] = true;
+        q.push(r);
+      });
+      workVolumeQueueWrite(q);
+    }
+
+    async function workVolumeSend(rows) {
+      if (!rows || !rows.length) return true;
+      try {
+        const res = await sb.rpc(WORK_VOLUME_RPC, { p_rows: rows });
+        if (res && res.error) throw res.error;
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    async function workVolumeFlushQueue() {
+      const q = workVolumeQueueRead();
+      if (!q.length) return;
+      const ok = await workVolumeSend(q);
+      if (ok) workVolumeQueueWrite([]);
+    }
+
+    /* بيتنادى بعد ما التقرير يتقري — أعداد بس، من غير أي مبلغ */
+    async function workVolumeRecordReport(report, fileName) {
+      try {
+        if (typeof cashExcludedLoad === "function" && !cashExcludedState.loaded) {
+          try { await cashExcludedLoad(); } catch (e) {}
+        }
+        const rows = workVolumeCountsOfReport(report, fileName);
+        if (!rows.length) return;
+        await workVolumeFlushQueue();
+        const ok = await workVolumeSend(rows);
+        if (!ok) workVolumeQueuePush(rows);
+        workVolumeState.loaded = false;
+      } catch (e) {}
+    }
+
+    function workVolumeExportKeys() {
+      return workVolumeAllowed()
+        ? ["r_barcode", "r_errors", "r_relations", "r_exceptions", "r_workvolume"]
+        : ["r_barcode", "r_errors", "r_relations", "r_exceptions"];
+    }
+
+    function workVolumeAllowed() {
+      const user = (typeof getCurrentUser === "function") ? getCurrentUser() : null;
+      const role = user && user.role;
+      return role === "admin" || role === "supervisor";
+    }
+
+    async function workVolumeLoad(force) {
+      if (workVolumeState.loading) return;
+      if (workVolumeState.loaded && !force) return;
+      workVolumeState.loading = true;
+      workVolumeState.error = "";
+      const out = [];
+      try {
+        const pageSize = 1000;
+        for (let from = 0; from < WORK_VOLUME_MAX_ROWS; from += pageSize) {
+          const res = await sb.from(WORK_VOLUME_TABLE)
+            .select("id,branch_code,work_day,cash_count,ajel_count,file_name")
+            .order("work_day", { ascending: false })
+            .order("id", { ascending: false })
+            .range(from, from + pageSize - 1);
+          if (res.error) throw res.error;
+          const batch = res.data || [];
+          batch.forEach(function (r) { out.push(r); });
+          if (batch.length < pageSize) break;
+        }
+        workVolumeState.rows = out;
+        workVolumeState.loaded = true;
+      } catch (e) {
+        workVolumeState.error = (typeof pgErrorText === "function") ? pgErrorText(e) : String((e && e.message) || e);
+        workVolumeState.loaded = true;
+      } finally {
+        workVolumeState.loading = false;
+      }
+      try { renderReports(); } catch (e) {}
+    }
+
+    function workVolumeBranchName(code) {
+      const list = (typeof BRANCHES !== "undefined" && Array.isArray(BRANCHES)) ? BRANCHES : [];
+      const b = list.find(function (x) { return String(x.code) === String(code); });
+      const name = b ? String(b.name || "").trim() : "";
+      return name || (code ? "غير معروف" : "-");
+    }
+
+    function workVolumeBranchLabel(code) {
+      const padded = (typeof formatBranch3 === "function") ? formatBranch3(code) : String(code);
+      return padded + " — " + workVolumeBranchName(code);
+    }
+
+    function workVolumeReportRows() {
+      return (workVolumeState.rows || []).map(function (r) {
+        const code = String(r.branch_code || "");
+        const day = String(r.work_day || "").slice(0, 10);
+        return {
+          branchCode: code,
+          branchName: workVolumeBranchName(code),
+          day: day,
+          cash: Number(r.cash_count || 0) || 0,
+          ajel: Number(r.ajel_count || 0) || 0,
+          fileName: String(r.file_name || ""),
+          createdAt: day ? (day + "T12:00:00+02:00") : "",
+          archived: false
+        };
+      });
+    }
+
+    function workVolumeAggregate(rows) {
+      const map = Object.create(null);
+      (rows || []).forEach(function (r) {
+        const key = r.branchCode || "-";
+        const g = map[key] || (map[key] = { branchCode: key, branchName: r.branchName || key, cash: 0, ajel: 0, days: Object.create(null) });
+        g.cash += Number(r.cash || 0);
+        g.ajel += Number(r.ajel || 0);
+        if (r.day) g.days[r.day] = true;
+      });
+      const list = Object.keys(map).map(function (k) {
+        const g = map[k];
+        const days = Object.keys(g.days).length;
+        const total = g.cash + g.ajel;
+        return {
+          branchCode: g.branchCode,
+          branchName: g.branchName,
+          cash: g.cash,
+          ajel: g.ajel,
+          total: total,
+          days: days,
+          avg: days ? Math.round((total / days) * 10) / 10 : 0
+        };
+      });
+      list.sort(function (a, b) {
+        return (b.total - a.total) || String(a.branchCode).localeCompare(String(b.branchCode));
+      });
+      return list;
+    }
+
+    function workVolumeBranchOptions() {
+      const seen = Object.create(null);
+      const list = [];
+      (workVolumeState.rows || []).forEach(function (r) {
+        const code = String(r.branch_code || "");
+        if (!code || seen[code]) return;
+        seen[code] = true;
+        list.push({ code: code, label: workVolumeBranchLabel(code) });
+      });
+      list.sort(function (a, b) { return Number(a.code) - Number(b.code); });
+      return list;
+    }
+
+    window.alfaWorkVolumeAllowed = function () { return workVolumeAllowed(); };
+
+    window.workVolumeSetBranch = function (value) {
+      workVolumeState.branchFilter = String(value || "");
+      renderReports();
+    };
+
+    function workVolumePanelHtml(data) {
+      const options = ['<option value="">كل الفروع</option>'].concat(
+        workVolumeBranchOptions().map(function (b) {
+          const sel = String(workVolumeState.branchFilter) === String(b.code) ? " selected" : "";
+          return '<option value="' + escapeHtml(b.code) + '"' + sel + ">" + escapeHtml(b.label) + "</option>";
+        })
+      ).join("");
+      const rowsHtml = data.rawItems.length
+        ? data.rawItems.map(function (g, idx) {
+            return `<tr><td>${idx + 1}</td><td>${escapeHtml(g.branchName)}</td><td>${escapeHtml(g.branchCode)}</td><td>${g.cash}</td><td>${g.ajel}</td><td><strong>${g.total}</strong></td><td>${g.days}</td><td>${g.avg}</td></tr>`;
+          }).join("")
+        : `<tr><td class="report-empty" colspan="8" style="text-align:center; color:var(--muted); line-height:26px; padding:18px 8px;">
+             <div style="font-weight:700; color:var(--text);">${escapeHtml(reportEmptyHeadline())}</div>
+             <div style="font-size:12px;">الأعداد بتتحسب من ملفات Work amount اللي بتترفع في شاشة «مراجعة النقدي». ارفع ملف اليوم وهتلاقي الفروع هنا.</div>
+           </td></tr>`;
+      const totals = data.totals;
+      const foot = (totals && totals.total) ? `<tfoot><tr style="font-weight:700; background:var(--surface-2, #f3f6fa);"><td></td><td>الإجمالي</td><td>${totals.branches} فرع</td><td>${totals.cash}</td><td>${totals.ajel}</td><td>${totals.total}</td><td>${totals.days}</td><td>${totals.avg}</td></tr></tfoot>` : "";
+      return `
+        <div class="wv-toolbar" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:10px;">
+          <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px;">
+            <span>الفرع</span>
+            <select id="wvBranchFilter" data-onchange="workVolumeSetBranch(this.value)" style="min-width:220px;">${options}</select>
+          </label>
+          <span style="font-size:11.5px; color:var(--muted); line-height:1.7;">
+            العدد من ملفات Work amount اللي بترفع في «مراجعة النقدي» — أكواد الشركات المستثناة مش داخلة، ومفيش مبالغ.
+            «أيام العمل» = عدد الأيام اللي فيها ملف مرفوع للفرع في الفترة، ومتوسط اليوم = الإجمالي ÷ أيام العمل.
+          </span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>الترتيب</th><th>الفرع</th><th>كود الفرع</th><th>عدد النقدي</th><th>عدد الآجل</th><th>الإجمالي</th><th>أيام العمل</th><th>متوسط اليوم</th></tr></thead>
+            <tbody>${rowsHtml}</tbody>
+            ${foot}
+          </table>
+        </div>`;
     }
 
     /* الجملة اللي بتقول الفترة، أو «مفيش بيانات» لو مفيش فترة */
@@ -8033,6 +8370,11 @@
     };
 
     function renderReports() {
+      /* v212 — تبويب «حجم عمل الفروع» للمدير والمشرف بس */
+      const wvBtn = document.querySelector('#screen-reports [data-report="r_workvolume"]');
+      if (wvBtn) wvBtn.style.display = workVolumeAllowed() ? "" : "none";
+      if (!workVolumeAllowed() && activeReportTab === "r_workvolume") activeReportTab = "r_barcode";
+      if (activeReportTab === "r_workvolume" && !workVolumeState.loaded && !workVolumeState.loading) workVolumeLoad();
       const summaryEl = document.getElementById("reportPeriodSummary");
       if (summaryEl) {
         summaryEl.textContent = getPeriodLabelText();
@@ -8142,6 +8484,15 @@
               </tbody>
             </table>
           </div>`;
+      } else if (activeReportTab === "r_workvolume") {
+        const data = getFilteredReportData("r_workvolume");
+        if (workVolumeState.loading && !workVolumeState.rows.length) {
+          box.innerHTML = `<div class="table-wrap"><table><tbody><tr><td class="report-empty" style="text-align:center; padding:18px 8px;">بيتحمّل تقرير حجم العمل…</td></tr></tbody></table></div>`;
+        } else if (workVolumeState.error) {
+          box.innerHTML = `<div class="table-wrap"><table><tbody><tr><td class="report-empty" style="text-align:center; padding:18px 8px;">مش قادر أقرا حجم العمل من القاعدة: ${escapeHtml(workVolumeState.error)}</td></tr></tbody></table></div>`;
+        } else {
+          box.innerHTML = workVolumePanelHtml(data);
+        }
       } else if (activeReportTab === "r_exceptions") {
         const data = getFilteredReportData("r_exceptions");
         box.innerHTML = `
@@ -8211,7 +8562,7 @@
     }
 
     function exportAllReportsCsv() {
-      const keys = ["r_barcode", "r_errors", "r_relations", "r_exceptions"];
+      const keys = workVolumeExportKeys();
       const periodText = reportDateAndCodeMonthText();
       const lines = [formatCsvRow(["ملف التقارير الأربعة", periodText])];
 
@@ -8227,7 +8578,7 @@
       });
 
       downloadFileBlob(`all_reports_${buildPeriodSuffixForFile()}.csv`, "\uFEFF" + lines.join("\n"), "text/csv;charset=utf-8;");
-      addAuditLog("التقارير", "تصدير جميع التقارير الأربعة CSV", "-", periodText);
+      addAuditLog("التقارير", "تصدير جميع التقارير CSV", "-", periodText);
       saveState();
       showToast("تم تصدير جميع التقارير بصيغة CSV");
     }
@@ -8281,10 +8632,10 @@
     }
 
     function exportAllReportsExcel() {
-      const datasets = ["r_barcode", "r_errors", "r_relations", "r_exceptions"].map((k) => getFilteredReportData(k));
+      const datasets = workVolumeExportKeys().map((k) => getFilteredReportData(k));
       const html = buildExcelHtmlTable(datasets);
       downloadFileBlob(`all_reports_${buildPeriodSuffixForFile()}.xls`, "\uFEFF" + html, "application/vnd.ms-excel;charset=utf-8;");
-      addAuditLog("التقارير", "تصدير جميع التقارير الأربعة Excel", "-", getPeriodLabelText());
+      addAuditLog("التقارير", "تصدير جميع التقارير Excel", "-", getPeriodLabelText());
       saveState();
       showToast("تم تصدير جميع التقارير بصيغة Excel (.xls)");
     }
@@ -8383,8 +8734,8 @@
     }
 
     function exportAllReportsPdf() {
-      const datasets = ["r_barcode", "r_errors", "r_relations", "r_exceptions"].map((k) => getFilteredReportData(k));
-      openPdfPrintView(datasets, "جميع التقارير الأربعة");
+      const datasets = workVolumeExportKeys().map((k) => getFilteredReportData(k));
+      openPdfPrintView(datasets, "جميع التقارير");
     }
 
     window.openBarcodeTimeline = function (barcode) {
@@ -11960,6 +12311,7 @@
           cashState.reportError = (parsed && parsed.error) || "مش قادر أقرا التقرير ده.";
         } else {
           cashState.report = parsed;
+          workVolumeRecordReport(parsed, cashState.fileName);
           if (!Array.isArray(cashState.reports)) cashState.reports = [];
           cashState.batchId = uuid();
           cashState.reports.push({ fileName: cashState.fileName, report: parsed, at: nowIso(), batchId: cashState.batchId });
@@ -20517,6 +20869,7 @@ window.ALFA_I18N_RULES = [
       '<option value="r_errors">' + t('أخطاء الفروع') + '</option>' +
       '<option value="r_relations">' + t('تحويلات العلاقات') + '</option>' +
       '<option value="r_exceptions">' + t('الاستثناءات') + '</option>' +
+      (typeof window.alfaWorkVolumeAllowed === 'function' && window.alfaWorkVolumeAllowed() ? '<option value="r_workvolume">' + t('حجم عمل الفروع') + '</option>' : '') +
       '<option value="bre">' + t('تقرير استلام الفروع') + '</option>' +
       '</select>';
     tabs.parentNode.insertBefore(wrap, tabs);
