@@ -8187,7 +8187,10 @@
         workVolumeState.rows = out;
         workVolumeState.loaded = true;
       } catch (e) {
-        workVolumeState.error = (typeof pgErrorText === "function") ? pgErrorText(e) : String((e && e.message) || e);
+        const raw = (typeof pgErrorText === "function") ? pgErrorText(e) : String((e && e.message) || e);
+        workVolumeState.error = /does not exist|PGRST20[0-9]|42P01|schema cache|not find the table/i.test(raw)
+          ? "جدول branch_work_counts مش موجود في القاعدة — شغّل سكربت v212-1 (الجدول) وبعدها أعد تحميل الصفحة. (" + raw + ")"
+          : raw;
         workVolumeState.loaded = true;
       } finally {
         workVolumeState.loading = false;
@@ -8371,10 +8374,15 @@
 
     function renderReports() {
       /* v212 — تبويب «حجم عمل الفروع» للمدير والمشرف بس */
+      const wvAllowed = workVolumeAllowed();
       const wvBtn = document.querySelector('#screen-reports [data-report="r_workvolume"]');
-      if (wvBtn) wvBtn.style.display = workVolumeAllowed() ? "" : "none";
-      if (!workVolumeAllowed() && activeReportTab === "r_workvolume") activeReportTab = "r_barcode";
-      if (activeReportTab === "r_workvolume" && !workVolumeState.loaded && !workVolumeState.loading) workVolumeLoad();
+      if (wvBtn) wvBtn.style.display = wvAllowed ? "" : "none";
+      if (!wvAllowed && activeReportTab === "r_workvolume") activeReportTab = "r_barcode";
+      /* v213 — الخيار في قايمة «نوع التقرير» بيتأكد مع كل رسم: القايمة بتتبني
+         أول مرة قبل ما المستخدم يخلص تحميل، فكان الخيار بيغيب للمدير. */
+      if (typeof window.alfaEnsureWorkVolumeOption === "function") { try { window.alfaEnsureWorkVolumeOption(); } catch (e) {} }
+      /* v213 — مفيش أي قراءة للجدول غير والتقرير مفتوح فعلًا على شاشة التقارير */
+      if (activeReportTab === "r_workvolume" && wvAllowed && activeScreen === "reports" && !workVolumeState.loaded && !workVolumeState.loading) workVolumeLoad();
       const summaryEl = document.getElementById("reportPeriodSummary");
       if (summaryEl) {
         summaryEl.textContent = getPeriodLabelText();
@@ -20873,6 +20881,7 @@ window.ALFA_I18N_RULES = [
       '<option value="bre">' + t('تقرير استلام الفروع') + '</option>' +
       '</select>';
     tabs.parentNode.insertBefore(wrap, tabs);
+    try { ensureWorkVolumeOption(); } catch (e) { }
     /* العنوان كان «التقارير الأربعة» وبقوا خمسة في قايمة واحدة */
     try {
       var h2 = document.querySelector('#screen-reports .report-heading h2');
@@ -20892,9 +20901,31 @@ window.ALFA_I18N_RULES = [
     return true;
   }
 
+  /* v213 — خيار «حجم عمل الفروع» بيتضاف أو بيتشال حسب صلاحية المستخدم،
+     وبيتأكد في كل مرة الشاشة تتفتح. القايمة بتتبني أول مرة قبل ما البرنامج
+     يخلص تحميل المستخدم، فالتأكيد مرة واحدة كان بيخلي الخيار يغيب للمدير. */
+  function ensureWorkVolumeOption() {
+    var sel = document.getElementById('breReportSelect');
+    if (!sel) return;
+    var allowed = (typeof window.alfaWorkVolumeAllowed === 'function') && window.alfaWorkVolumeAllowed();
+    var opt = sel.querySelector('option[value="r_workvolume"]');
+    if (allowed && !opt) {
+      var o = document.createElement('option');
+      o.value = 'r_workvolume';
+      o.textContent = t('حجم عمل الفروع');
+      var breOpt = sel.querySelector('option[value="bre"]');
+      if (breOpt) sel.insertBefore(o, breOpt); else sel.appendChild(o);
+    } else if (!allowed && opt) {
+      if (sel.value === 'r_workvolume') sel.value = 'r_barcode';
+      if (opt.parentNode) opt.parentNode.removeChild(opt);
+    }
+  }
+  window.alfaEnsureWorkVolumeOption = ensureWorkVolumeOption;
+
   function syncReportSelect() {
     var sel = document.getElementById('breReportSelect');
     if (!sel) return;
+    ensureWorkVolumeOption();
     var want = RPT.active ? 'bre' : 'r_barcode';
     if (!RPT.active) {
       var activeBtn = document.querySelector('#screen-reports .tab-btn.active[data-report]');
