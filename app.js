@@ -2755,7 +2755,7 @@
         if (activeScreen === "relations" && !closedTailLoaded.relations) {
           closedTailLoaded.relations = true;
           const res = await sb.from("relations_cases").select("*")
-            .neq("status", "pending").order("opened_at", { ascending: false }).range(0, 199);
+            .neq("case_status", "pending").order("opened_at", { ascending: false }).range(0, 199);
           if (!res.error && res.data) state.relationsCases = state.relationsCases.concat(res.data.map(mapRelationRow));
         }
       } catch (e) { /* ما نمنعش الشاشة */ }
@@ -2950,7 +2950,7 @@
         /* الشريحة اليومية بتيجي من ensureScreenData، فمفيش تحميل كامل هنا */
         ["transfers", function (q) { return q.gte("received_at", todayStartIso).order("received_at", { ascending: false }); }, { max: SCREEN_PAGE }],
         ["transfer_errors", function (q) { return q.eq("is_resolved", false).order("created_at", { ascending: false }); }, { max: SCREEN_PAGE }],
-        ["relations_cases", function (q) { return q.eq("status", "pending").order("opened_at", { ascending: false }); }, { max: SCREEN_PAGE }],
+        ["relations_cases", function (q) { return q.eq("case_status", "pending").order("opened_at", { ascending: false }); }, { max: SCREEN_PAGE }],
         ["transfer_exceptions", function (q) { return q.gte("approved_at", monthStartIso).order("approved_at", { ascending: false }); }, { max: SCREEN_PAGE }],
         ["branch_dispatches", function (q) { return q.gte("dispatched_at", monthStartIso).order("dispatched_at", { ascending: false }); }, { max: SCREEN_PAGE }],
         /* تاريخ الكود بقى من الدالة المخصصة، فمش محتاجين الجدول كله في الذاكرة */
@@ -2981,7 +2981,7 @@
       T.transfer_errors = T.transfer_errors.concat(await closedTail("transfer_errors", "is_resolved", true, 200));
       try {
         const relRes = await sb.from("relations_cases").select("*", { count: "exact" })
-          .neq("status", "pending").order("opened_at", { ascending: false }).range(0, 199);
+          .neq("case_status", "pending").order("opened_at", { ascending: false }).range(0, 199);
         if (!relRes.error) T.relations_cases = T.relations_cases.concat(relRes.data || []);
       } catch (e) {}
 
@@ -15526,6 +15526,9 @@
         const repBranch = cashReportBranchOf(restored[last]).code;
         if (repBranch && !cashState.ajelBranch) cashState.ajelBranch = repBranch;
       }
+      /* v202 — تقرير رجع من الجهاز: بنسأل عن أكواده زي مسار القراءة بالظبط،
+         عشان ما يطلعش «مش مسجل» لمجرد إن الكود قديم. */
+      try { await cashEnsureReceipts((cashState.report && cashState.report.codes || []).map(function (c) { return c.code || c; })); } catch (e) {}
       await cashRestoreDecisions();
       /* v145 — الفرع المحفوظ بيتطبّق بعد ما التقارير ترجع، وقبل أول رسم */
       cashApplyRememberedBranch();
