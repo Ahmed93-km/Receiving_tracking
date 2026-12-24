@@ -2619,12 +2619,11 @@
       if (loadErrors.length) showLoadErrors();
       if (branchesFallbackUsed) showToast("جدول الفروع في قاعدة البيانات فارغ — يتم استخدام قائمة الفروع المضمنة مؤقتًا");
       if (lookupsFallbackUsed.length) {
-        const banner = document.getElementById("dbErrorBanner");
-        const detail = document.getElementById("dbErrorDetail");
-        if (banner && detail) {
-          detail.textContent = "جداول القوائم المرجعية فارغة (error_catalog / contracts / relations_reps / exception_authorities) — يتم استخدام القوائم المضمنة مؤقتًا: " + lookupsFallbackUsed.join(", ");
-          banner.classList.add("show");
-        }
+        /* v214 — القوائم المرجعية الفاضية مش خطأ في القاعدة: الجداول موجودة
+           وسليمة، بس لسه مفيهاش صفوف. البرنامج بيكمّل بالقوايم المدمجة،
+           فبقت ملاحظة عادية (توست) بدل الشريط الأحمر. */
+        const LOOKUP_NAMES = { mistakes: "أنواع الأخطاء (error_catalog)", relationsReps: "مسؤولو العلاقات (relations_reps)", contracts: "العقود (contracts)", authorities: "جهات الاستثناء (exception_authorities)" };
+        showToast("القوائم المرجعية في القاعدة فاضية: " + lookupsFallbackUsed.map(function (k) { return LOOKUP_NAMES[k] || k; }).join(" · ") + " — البرنامج شغال بالقوايم المدمجة. املا الجداول من لوحة الأدمن.");
       }
       if (navIgnoredKeys.length) {
         const banner = document.getElementById("dbErrorBanner");
@@ -2879,7 +2878,12 @@
         const rows = [];
         let from = 0;
         let total = null;
-        let useTiebreak = opts.tiebreak !== false;
+        /* v214 — جداول مفتاحها الأساسي مركّب ومفيهاش عمود id:
+           role_permissions (role_id, permission_id) و
+           user_permission_overrides (user_id, permission_id).
+           أي order=id عليهم بيرجع 400 من PostgREST، فمابنبعتهوش خالص. */
+        const NO_ID_TABLES = { role_permissions: true, user_permission_overrides: true };
+        let useTiebreak = opts.tiebreak !== false && !NO_ID_TABLES[table];
         const page = async function (start) {
           // Wildcard expands only to columns actually installed on this project.
           let q = sb.from(table).select("*", { count: "exact" });
@@ -2939,8 +2943,9 @@
         ["profiles", function (q) { return q.order("created_at", { ascending: true }); }],
         ["roles", null],
         ["permissions", null],
-        ["role_permissions", null],
-        ["user_permission_overrides", null],
+        /* v214 — ترتيب صريح على أعمدة موجودة، وكسر التعادل بالـ id مقفول عليهم */
+        ["role_permissions", function (q) { return q.order("role_id", { ascending: true }).order("permission_id", { ascending: true }); }, { tiebreak: false }],
+        ["user_permission_overrides", function (q) { return q.order("user_id", { ascending: true }).order("permission_id", { ascending: true }); }, { tiebreak: false }],
         ["branches", function (q) { return q.order("branch_code", { ascending: true }); }],
         ["contracts", function (q) { return q.order("contract_name", { ascending: true }); }],
         ["exception_authorities", function (q) { return q.order("person_name", { ascending: true }); }],
