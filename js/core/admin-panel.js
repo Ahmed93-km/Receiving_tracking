@@ -1,0 +1,564 @@
+/* ===== v216 — لوحة الأدمن: ترتيب القائمة، إضافة مستخدم، كلمة المرور والأرشفة =====
+   اتنقلت من js/core/05-main-app.js زي ما هي (كانت سطور 2309–2843 قبل النقل)،
+   من غير أي تغيير في المنطق. مداخل التنفيذ ملفوفة بحارس
+   js/core/error-boundary.js، واسم الشاشة في السجل admin. */
+(function (root) {
+  'use strict';
+  const guard = window.AlfaBoundary.scope('admin-panel.js', 'admin');
+
+    /* ============================================================
+       v31 — كلمة المرور
+       v46: الأرشفة والإخراج على شاشات التحويلات والأخطاء والإنزال، بعد تركيب هجرة v46.
+       v45: الأرشفة والإخراج لازم لهم سبب مكتوب. السبب ووقت الإخراج والمستخدم بيتحفظوا مع السجل.
+            يلزم مراجعة وتركيب هجرة v45 قبل تشغيل النسخة. المراجع يتعامل مع سجلاته فقط بلا شرط اليوم للأرشيف.
+       v44: «تم الحل» مبقاش بيأرشف السجل: بيغيّر الحالة بس (is_resolved + resolved_at) والأرشفة
+             بتبقى بإيدك من زرار الأرشيف. شيت الأخطاء لسه شغل مفتوح (المحلول مش بيظهر فيه).
+             التقارير بتعرض المحلول والمقبول بحالته، وفيه فلتر حالة جوه التقرير، وتقرير الأخطاء بقى
+             فيه معلق/تم الحل لكل فرع وجدول تفاصيل بحالة كل خطأ.
+       v43 — التقارير: خانة بحث (كود/فرع/مريض/مسؤول) بتفلتر وانت بتكتب وبتقول «مطابق X من Y»،
+             وخانة «اعرض المؤرشف» (مقفولة تلقائي)، وعلامة النطاق «كل البيانات / بياناتك بس».
+             والتقرير الفاضي بقى بيقول ليه: الفترة بالتاريخ، وعدد السجلات المؤرشفة والخارجة عن الفترة،
+             وإنك بتشوف سجلاتك بس، مع زرار «مسح الفترة» و«مسح البحث».
+       v42 — أزرار «تعديل» و«تم الحل» (وأرشفة وتعديل حالة واستلام العلاقات وغيرهم) كانت
+             بتتجاهل الضغط في صمت: معرّف الصف رقم من القاعدة والزرار بيبعته نص، والمقارنة
+             الصارمة === كانت بتفشل. دلوقتي sameId() بتقارن كنص، وأي سجل مش متلاقي بيطلع
+             رسالة، وأي خطأ برمجي بيطلع رسالة عربي بدل الصمت.
+       v41 — إصلاح إنشاء صف قائمة جانبية جديد: icon_name و route_path بيتبعتوا "" بدل null
+             (عمودين NOT NULL من غير قيمة افتراضية)، من نفس الدالة في الترتيب وفي حفظ البند،
+             والترتيب بيكمّل لو صف فشل ويقول مين اللي فشل في الآخر.
+       v40 — زرار «تاريخ الكود» جنب خانة الكود في شاشة الاستلام، بيفتح تاريخ الكود
+             من دالة القاعدة code_timeline (أحدث 200 حركة) من غير أي قراءة مباشرة
+             للجدول، وبنفس صلاحية الشاشة screen.receiving. من غير مفتاح جديد.
+       v39 — (1) حدث الحل بقى بيتكتب ERROR_RESOLVED (القيد في القاعدة مش بيقبل
+             ERROR_RESOLVED_DELIVERED)، وفيه قائمة بأنواع الأحداث المسموحة ومنع لأي نوع بره القائمة.
+             (2) النطاق بيتحدد بالدور زي can_read_all(): أدمن/مشرف = كل البيانات، غيرهم = بياناته،
+             واتشال اختيار «كل البيانات / بياناته فقط» من نافذة الصلاحيات. النطاق اتطبق كمان على
+             سجل متابعة الأخطاء ومعلقات العلاقات وتقريرها وسجل الاستثناءات والأرشيف وتاريخ الكود.
+       v38 — شاشة جديدة «سجل متابعة الأخطاء»: كل حركة على أي خطأ (تسجيل،
+             تعديل، حل، أرشفة) بالمسؤول والوقت والتفاصيل، الأحدث فوق، مع
+             بحث بالكود أو جزء منه أو اسم المريض أو الفرع. قراءة فقط،
+             وبصلاحية شاشة الأخطاء نفسها من غير مفتاح جديد.
+       v37 — شاشة تسجيل الخطأ بقى فيها قائمة فرع واحدة (اتشالت خانة
+             «كود أو اسم الفرع» الزيادة)، وفرع الخطأ بيتسجل من الاختيار ده
+             في العمودين branch_code و branch. وسطر «فرع الكود عند المسح»
+             في الإنزال بقى يظهر بس لما يكون فيه فرع معروف. وكمان خانة
+             بحث في معلقات العلاقات: بالكود (أي جزء منه) أو اسم المريض
+             أو الفرع أو مسؤول العلاقات أو الملاحظات، وبتفلتر وانت بتكتب
+             مع عدد النتائج وحالة فاضية لو مفيش مطابقة.
+       v36 — ترتيب القائمة الجانبية من الشاشة: سهم فوق وسهم تحت لكل بند،
+             والترتيب بيتحفظ في ui_navigation_items.sort_order.
+       v35 — «تم الحل» بقى عليه تأكيد بسيط (موافق / إلغاء) من غير أي كتابة.
+       v34 — «تم الحل» بقى ضغطة واحدة من غير كلمة تأكيد، و«تعديل» بيفتح نافذة
+             فيها نوع الخطأ والمطلوب/الملاحظات بدل الـ prompt.
+       v33 — صفحة إدارة الأخطاء: عمود حالة وعمود إجراءات (تعديل / تم الحل)،
+             و«تم الحل» بقى بيتحقق بـ transfer.resolve_pending (كان من غير أي فحص)،
+             وبيقفل السجل ويحوّل التحويل لمستلم صحيح، وبعدها التعديل بيمشي على
+             canEditSameDay بس، يعني نفس يوم التسجيل وبعد كده مقفول.
+       v32 — تنضيف مفاتيح الصلاحيات، وفصل تنظيف البيانات:
+             الحذف بقى بيتحقق بـ admin.cleanup (المفتاح اللي القاعدة بتفرضه)،
+             والمعاينة والتصدير فضلوا على admin.cleanup_preview.
+             الأسماء اللي اتشالت من الجدول بقت مترجمة
+             للبديل في LEGACY_PERM_ALIASES، والأربعة اللي مفيش لها بديل بترجع
+             فاضية، والكتالوج بقى 37 مفتاح. مفيش أي تغيير تاني في البرنامج.
+       كل مستخدم يغيّر كلمة مروره لنفسه عبر sb.auth.updateUser، وهي
+       عملية على جلسته هو فقط ولا تحتاج أي صلاحية إدارية. تصفير كلمة
+       مرور موظف آخر لا يتم إلا من دالة admin-create-user بعد أن
+       تتحقق بنفسها أن صاحب الطلب أدمن نشط.
+       ============================================================ */
+    let passwordModalTargetId = null;
+
+    function setPasswordMessage(kind, text) {
+      const el = document.getElementById("passwordMessage");
+      if (!el) return;
+      el.className = "form-msg show " + (kind === "ok" ? "ok" : kind === "err" ? "err" : "info");
+      el.textContent = text;
+    }
+
+    function passwordErrorText(error) {
+      const msg = String((error && (error.message || error.msg)) || "");
+      if (/session|jwt|not authenticated|missing/i.test(msg)) return "الجلسة انتهت. سجّل خروج ودخول تاني ثم أعد المحاولة.";
+      if (/different from the old/i.test(msg)) return "كلمة المرور الجديدة لازم تكون مختلفة عن القديمة.";
+      if (/password/i.test(msg) && /(short|least|weak|characters|strength)/i.test(msg)) return "كلمة المرور ضعيفة. لازم 8 أحرف على الأقل.";
+      if (/rate limit|too many/i.test(msg)) return "محاولات كثيرة في وقت قصير. استنى شوية وجرب تاني.";
+      return msg || "تعذر تغيير كلمة المرور.";
+    }
+
+    function resetPasswordModalFields() {
+      const p1 = document.getElementById("passwordNew");
+      const p2 = document.getElementById("passwordConfirm");
+      if (p1) p1.value = "";
+      if (p2) p2.value = "";
+      const msg = document.getElementById("passwordMessage");
+      if (msg) { msg.className = "form-msg"; msg.textContent = ""; }
+    }
+
+    window.openPasswordModal = function () {
+      const user = getCurrentUser();
+      if (!user || !user.active) { showToast("لازم تسجل دخول الأول"); return; }
+      passwordModalTargetId = null;
+      document.getElementById("passwordModalTitle").textContent = "تغيير كلمة المرور";
+      document.getElementById("passwordModalWho").textContent = user.fullName || "";
+      resetPasswordModalFields();
+      document.getElementById("passwordModal").classList.add("open");
+    };
+
+    window.openResetPasswordModal = function (userId) {
+      if (!isActiveAdmin()) { showToast("تصفير كلمات المرور متاح لمدير النظام فقط"); return; }
+      const target = (state.users || []).find(function (u) { return String(u.id) === String(userId); });
+      if (!target) { showToast("المستخدم غير موجود في القائمة، حدّث الصفحة"); return; }
+      passwordModalTargetId = target.id;
+      document.getElementById("passwordModalTitle").textContent = "تصفير كلمة مرور مستخدم";
+      document.getElementById("passwordModalWho").textContent = target.fullName;
+      resetPasswordModalFields();
+      document.getElementById("passwordModal").classList.add("open");
+    };
+
+    window.closePasswordModal = function () {
+      passwordModalTargetId = null;
+      const modal = document.getElementById("passwordModal");
+      if (modal) modal.classList.remove("open");
+      resetPasswordModalFields();
+    };
+
+    window.savePasswordModal = async function () {
+      const p1 = document.getElementById("passwordNew").value;
+      const p2 = document.getElementById("passwordConfirm").value;
+      if (p1.length < 8) { setPasswordMessage("err", "كلمة المرور لازم 8 أحرف على الأقل."); return; }
+      if (p1 !== p2) { setPasswordMessage("err", "كلمتا المرور غير متطابقتين."); return; }
+      const btn = document.getElementById("btnSavePassword");
+      if (btn) btn.disabled = true;
+      setPasswordMessage("info", "جارٍ الحفظ...");
+      try {
+        if (passwordModalTargetId) {
+          const target = (state.users || []).find(function (u) { return String(u.id) === String(passwordModalTargetId); });
+          await callAdminUserFunction({ action: "reset_password", user_id: passwordModalTargetId, password: p1 });
+          addAuditLog("الإدارة", "تصفير كلمة مرور مستخدم", "-", target ? target.fullName : passwordModalTargetId);
+          saveState();
+          setPasswordMessage("ok", "تم تغيير كلمة مرور " + (target ? target.fullName : "المستخدم") + ". سلّمها له بشكل آمن.");
+          showToast("تم تصفير كلمة المرور");
+        } else {
+          const res = await sb.auth.updateUser({ password: p1 });
+          if (res && res.error) throw res.error;
+          addAuditLog("الإدارة", "تغيير كلمة المرور الشخصية", "-", (getCurrentUser().fullName || "-"));
+          saveState();
+          setPasswordMessage("ok", "تم تغيير كلمة المرور. استخدمها في تسجيل الدخول القادم.");
+          showToast("تم تغيير كلمة المرور");
+        }
+        document.getElementById("passwordNew").value = "";
+        document.getElementById("passwordConfirm").value = "";
+      } catch (e) {
+        setPasswordMessage("err", passwordErrorText(e));
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    };
+
+    window.openUserPermsModal = function (userId) {
+      if (!canManagePermissions()) {
+        showToast("ليس لديك صلاحية تعديل الصلاحيات");
+        return;
+      }
+      const u = state.users.find((x) => sameId(x.id, userId));
+      if (!u) return;
+      permsModalUserId = userId;
+      const current = Array.isArray(u.permissions) ? u.permissions : [];
+      const isAll = current.includes("*");
+      document.getElementById("permsModalUser").textContent = u.fullName;
+      const scopeHtml = `
+        <div class="sub-panel open" style="margin-top:10px;">
+          <strong>نطاق البيانات</strong>
+          <p style="margin:6px 0 0; font-size:12px; color:var(--muted); line-height:1.7;">
+            ${scopeOfUser(u) === "all" ? "كل البيانات" : "بياناته فقط (اللي هو سجله)"} — بيتحدد من الدور مش من هنا:
+            الأدمن والمشرف بيشوفوا كل البيانات، وأي دور تاني بيشوف اللي سجله بس. نفس القاعدة اللي في قاعدة البيانات.
+          </p>
+        </div>`;
+      document.getElementById("permsModalBody").innerHTML = scopeHtml + PERM_GROUPS.map(
+        (g, gi) => `
+        <div class="sub-panel open" style="margin-top:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+            <strong>${escapeHtml(g.group)}</strong>
+            <span style="display:flex; gap:6px;">
+              <button type="button" class="btn-light" style="padding:3px 8px; font-size:11px;" data-onclick="togglePermGroup(${gi}, true)">تحديد الكل</button>
+              <button type="button" class="btn-light" style="padding:3px 8px; font-size:11px;" data-onclick="togglePermGroup(${gi}, false)">مسح</button>
+            </span>
+          </div>
+          <div class="grid-2" data-perm-group="${gi}">
+            ${g.perms
+              .map(
+                (p) => `<label style="display:flex; gap:8px; align-items:center; font-weight:600; color:var(--text); font-size:12px; margin:0;">
+                  <input type="checkbox" class="perm-box" data-perm-key="${escapeHtml(p.key)}" ${isAll || current.includes(p.key) ? "checked" : ""} />
+                  ${escapeHtml(p.label)}
+                </label>`
+              )
+              .join("")}
+          </div>
+        </div>`
+      ).join("");
+      document.getElementById("permsModal").classList.add("open");
+    };
+
+    window.togglePermGroup = function (groupIndex, value) {
+      const wrap = document.querySelector(`#permsModalBody [data-perm-group="${groupIndex}"]`);
+      if (!wrap) return;
+      wrap.querySelectorAll("input.perm-box").forEach((cb) => {
+        cb.checked = !!value;
+      });
+    };
+
+    window.closePermsModal = function () {
+      document.getElementById("permsModal").classList.remove("open");
+      permsModalUserId = null;
+    };
+
+    window.saveUserPermsModal = function () {
+      if (!canManagePermissions()) {
+        showToast("ليس لديك صلاحية تعديل الصلاحيات");
+        return;
+      }
+      const u = state.users.find((x) => x.id === permsModalUserId);
+      if (!u) return;
+      const perms = Array.from(document.querySelectorAll("#permsModalBody input.perm-box"))
+        .filter((cb) => cb.checked)
+        .map((cb) => cb.dataset.permKey);
+      const keepsAdmin = perms.includes("admin.users");
+      if (u.active && u.role === "admin" && !keepsAdmin && activeAdminCount() <= 1) {
+        showToast("لا يمكن إزالة صلاحية إدارة المستخدمين من آخر أدمن نشط");
+        return;
+      }
+      u.permissions = perms;
+      if (state.currentUser && state.currentUser.id === u.id) {
+        state.currentUser.permissions = [...perms];
+        state.currentUser.dataScope = scopeOfUser(state.currentUser);
+      }
+      const actor = getCurrentUser();
+
+      enqueueWrite("حفظ صلاحيات " + u.fullName, async () => {
+        if (!permCatalog.length) {
+          throw new Error("جدول permissions فارغ أو غير مقروء، لذلك لا يمكن حفظ الصلاحيات في قاعدة البيانات");
+        }
+        const roleRow = u.roleId
+          ? roleCatalog.find((r) => r.id === u.roleId)
+          : roleCatalog.find((r) => r.role_key === u.role);
+        const base = new Set();
+        if (roleRow) {
+          rolePermLinks.filter((l) => l.role_id === roleRow.id).forEach((l) => {
+            const p = permCatalog.find((x) => x.id === l.permission_id);
+            if (p) base.add(p.perm_key);
+          });
+        }
+        const desired = new Set(perms.includes("*") ? permCatalog.map((p) => p.perm_key) : perms);
+        const rows = permCatalog
+          .filter((p) => desired.has(p.perm_key) !== base.has(p.perm_key))
+          .map((p) => ({
+            user_id: u.id,
+            permission_id: p.id,
+            is_granted: desired.has(p.perm_key),
+            updated_by: actor.id || null,
+            updated_at: nowIso()
+          }));
+        const del = await sb.from("user_permission_overrides").delete().eq("user_id", u.id);
+        if (del.error) throw del.error;
+        if (rows.length) {
+          const ins = await sb.from("user_permission_overrides").insert(rows).select();
+          if (ins.error) throw ins.error;
+          if (!ins.data || ins.data.length !== rows.length) {
+            throw new Error("لم يتم حفظ كل صفوف الصلاحيات في user_permission_overrides");
+          }
+        }
+      });
+
+      addAuditLog("الإدارة", `تحديث صلاحيات المستخدم (${u.fullName})`, "-", perms.join(", "));
+      saveState();
+      renderAll();
+      closePermsModal();
+      showToast(`تم حفظ ${perms.length} صلاحية لـ ${u.fullName}`);
+    };
+
+    window.saveUserPermissions = function (userId) {
+      window.openUserPermsModal(userId);
+    };
+
+    /* ============================================================
+       v36 — ترتيب القائمة الجانبية من الشاشة.
+       بنعيد ترقيم القائمة كلها 1..n في كتابة واحدة بدل تبديل رقمين،
+       عشان لو رقمين متساويين في القاعدة الترتيب يبقى واضح دايمًا.
+       البنود اللي مالهاش صف في ui_navigation_items بيتعمل لها صف واحد
+       وقت أول تحريك، وإلا ترتيبها مش هيفضل بعد الـ Refresh.
+       مابنغيّرش ظهور أي بند ولا صلاحيته، الترتيب بس.
+       ============================================================ */
+    /* v41 — صف جديد في ui_navigation_items.
+       icon_name و route_path عمودين NOT NULL من غير قيمة افتراضية في الجدول، والبرنامج
+       مفيهوش أي بيانات أيقونة أو مسار (القائمة نصوص بس، والشاشة بتتفتح من مفتاح البند).
+       فالقيمة الفاضية "" مقصودة، مش نسيان. باقي الأعمدة: id و sort_order و is_visible
+       ليهم قيم افتراضية، و required_perm_key و badge_color بيقبلوا null. */
+    const NAV_INSERT_FALLBACKS = { icon_name: "", route_path: "" };
+
+    function buildNavInsertRow(item, sortOrder) {  /* بياخد label و visible من البند نفسه، وده اللي saveNavRow بيعدله قبل الحفظ */
+      return {
+        nav_key: item.key,
+        label_ar: item.label,
+        required_perm_key: item.perm || null,
+        is_visible: item.visible !== false,
+        sort_order: sortOrder,
+        icon_name: NAV_INSERT_FALLBACKS.icon_name,
+        route_path: NAV_INSERT_FALLBACKS.route_path
+      };
+    }
+
+    window.moveNavRow = function (idx, dir) {
+      if (!requirePerm("admin.manage_ui", "ليس لديك صلاحية تعديل إعدادات الواجهة والقوائم")) return;
+      const nav = state.ui.nav;
+      const to = idx + dir;
+      if (!Array.isArray(nav) || to < 0 || to >= nav.length) return;
+      const moved = nav[idx];
+      nav[idx] = nav[to];
+      nav[to] = moved;
+      nav.forEach(function (n, i) { n.sortOrder = i + 1; });
+      const order = nav.map(function (n) { return n.key; }).join(" > ");
+      enqueueWrite("ترتيب القائمة الجانبية", async () => {
+        /* صف واحد بايظ ميوقفش الباقي: بنكمل، ونجمع اللي فشل، ونبلّغ في الآخر */
+        const failed = [];
+        for (let i = 0; i < nav.length; i++) {
+          const n = nav[i];
+          try {
+            if (n.id) {
+              await dbUpdate("ui_navigation_items", n.id, { sort_order: i + 1 });
+            } else {
+              const created = await dbInsert("ui_navigation_items", buildNavInsertRow(n, i + 1));
+              if (created && created.id) n.id = created.id;
+            }
+          } catch (e) {
+            failed.push({ label: n.label || n.key, error: e });
+          }
+        }
+        if (failed.length) {
+          const first = failed[0].error;
+          const err = new Error("فشل حفظ ترتيب " + failed.length + " من " + nav.length + " بند: " +
+            failed.map(function (f) { return f.label; }).join("، ") +
+            " (" + String((first && first.message) || first || "") + "). أعد التحريك بعد الإصلاح.");
+          err.failedItems = failed;
+          throw err;
+        }
+      });
+      addAuditLog("الإدارة", "ترتيب القائمة الجانبية", "-", order);
+      saveState();
+      renderAll();
+      showToast("تم حفظ ترتيب القائمة");
+    };
+
+    window.saveNavRow = function (idx) {
+      if (!requirePerm("admin.manage_ui", "ليس لديك صلاحية تعديل إعدادات الواجهة والقوائم")) return;
+      const row = state.ui.nav[idx];
+      if (!row) return;
+      row.label = document.getElementById(`navLabel_${idx}`).value.trim() || row.label;
+      row.visible = document.getElementById(`navVis_${idx}`).value === "true";
+      enqueueWrite("حفظ إعدادات القائمة (" + row.key + ")", async () => {
+        const patch = { label_ar: row.label, is_visible: row.visible, sort_order: idx };
+        if (row.id) {
+          await dbUpdate("ui_navigation_items", row.id, patch);
+          return;
+        }
+        const created = await dbInsert("ui_navigation_items", buildNavInsertRow(row, patch.sort_order));
+        row.id = created.id;
+      });
+      saveState();
+      renderAll();
+      showToast("تم تحديث إعدادات القائمة");
+      /* v151 — تعديل صف في القائمة الجانبية حركة إدارية بتتسجل */
+      addAuditLog("الإدارة", "تعديل صف في القائمة الجانبية (" + row.key + ")", "-", row.label);
+    };
+
+    window.toggleUserActive = function (userId) {
+      /* كل كتابة على profiles في RLS تحتاج is_active_admin() فقط */
+      if (!isActiveAdmin()) { showToast("تفعيل وتعطيل المستخدمين متاح لمدير النظام فقط"); return; }
+      const u = state.users.find((x) => sameId(x.id, userId));
+      if (!u) return;
+      if (u.active && u.role === "admin" && activeAdminCount() <= 1) {
+        showToast("لا يمكن تعطيل آخر أدمن نشط");
+        return;
+      }
+      u.active = !u.active;
+      if (state.currentUser && state.currentUser.id === u.id) {
+        state.currentUser.active = u.active;
+      }
+      enqueueWrite("تغيير حالة المستخدم " + u.fullName, () => dbUpdate("profiles", u.id, { is_active: u.active }));
+      addAuditLog("الإدارة", u.active ? "تفعيل مستخدم" : "تعطيل مستخدم", "-", u.fullName);
+      saveState();
+      renderAll();
+    };
+
+    function canRestoreArchived(entry) {
+      const policy = entry && Object.values(ARCHIVE_UI_POLICY).find((rule) => rule.table === entry.table);
+      if (!policy || !(isActiveAdmin() || policy.restore.some((key) => hasPerm(key)))) return false;
+      const row = state[policy.collection].find((item) => sameId(item.id, entry.rawId));
+      return canUseArchiveRow(policy, row, false);
+    }
+
+    window.restoreArchived = function (idx) { restoreWholeCode(state.archivedItems[idx]); };
+
+    function restoreArchiveEntry(entry) {
+      restoreWholeCode(entry);
+      return;
+    }
+
+    /* v63 — إخراج سطر واحد: مش مستخدمة بعد قاعدة «الكود كله»، ومحفوظة كمرجع. */
+    function restoreSingleRowLegacy(entry) {
+      if (!entry) return;
+      if (!canRestoreArchived(entry)) { showToast("ليست لديك صلاحية إخراج هذا السجل من الأرشيف"); return; }
+      const policy = Object.values(ARCHIVE_UI_POLICY).find((rule) => rule.table === entry.table);
+      const item = state[policy.collection].find((x) => sameId(x.id, entry.rawId));
+      const pendingKey = entry.table + ":" + entry.rawId;
+      if (!item || !item.archived || archiveWritesPending.has(pendingKey)) return;
+      if (entry.table === "branch_dispatches" && item.hasRestoreMetadata === false) {
+        showToast("إخراج الإنزال يحتاج ترحيل الأرشيف v46 لحفظ السبب. لم يتغيّر السجل.");
+        return;
+      }
+      const kind = Object.keys(ARCHIVE_UI_POLICY).find((key) => ARCHIVE_UI_POLICY[key].table === entry.table) || "";
+      const note = archiveNoteInput(true);
+      if (note === null) return;
+      const reason = composeArchiveReason(kind, item, note, true);
+      const user = getCurrentUser();
+      const now = nowIso();
+      // أعمدة الإخراج على transfer_errors وbranch_dispatches يضيفها سكربت v45 قبل استخدام الواجهة.
+      const patch = { is_archived: false, unarchive_reason: reason, unarchived_at: now,
+        unarchived_by: user.id || null, updated_by: user.id || null, updated_at: now };
+      const screen = activeScreen;
+      showWriteIssue(screen, "");
+      archiveWritesPending.add(pendingKey);
+      enqueueWrite("إخراج السجل من الأرشيف " + entry.ref, async () => {
+        try {
+          await writeArchiveTransition(policy, entry.rawId, patch);
+          item.archived = false;
+          item.archiveReason = "";
+          item.unarchiveReason = reason;
+          item.unarchivedAt = now;
+          item.unarchivedByName = user.fullName;
+          /* v69 — اتشال سطر المراجعة: أعمدة الإخراج على الصف + حدث UNARCHIVED
+             اللي بيكتبه تريجر الجدول نفسه. */
+          state.archivedItems = buildArchiveList();
+          saveState(); renderAll(); showToast("تم إخراج السجل من الأرشيف");
+        } catch (error) { showWriteIssue(screen, writeIssueText("إخراج السجل من الأرشيف",error)); }
+        finally { archiveWritesPending.delete(pendingKey); }
+      });
+    };
+
+    /* v66 — حذف كود مؤرشف بقى حذف الكود كله في كتابة واحدة مؤكدة: التحويل وسطوره
+       (أخطاء، علاقات، استثناءات، إنزال) وحركات تاريخه. قبل كده كان بيشيل صف التحويل
+       لوحده ويسيب باقي السطور معلقة على تحويل مش موجود. */
+    const CODE_CHILD_DELETES = [
+      ["transfer_errors", "acc_n"],
+      ["relations_cases", "barcode_full"],
+      ["transfer_exceptions", "barcode_full"],
+      ["branch_dispatches", "barcode_full"],
+      ["transfer_lifecycle_events", "barcode_full"]
+    ];
+
+    function deleteArchivedCode(entry, reason) {
+      const code = String(entry.ref || "");
+      const transferId = entry.rawId;
+      if (!code || transferId == null) { showToast("الكود غير معروف — مفيش حذف"); return; }
+      showWriteIssue("admin","");
+      enqueueWrite("حذف الكود من الأرشيف " + code, async () => {
+        try {
+          for (const pair of CODE_CHILD_DELETES) {
+            await dbDeleteWhere(pair[0], pair[1], [code]);
+          }
+          await dbDeleteIds("transfers", [transferId]);
+        } catch (error) {
+          showToast("فشل حذف الكود — لسه في الأرشيف. " + pgErrorText(error));
+          throw error;
+        }
+        stateStore.update("archive.transferDeleted", function () {
+        state.transfers = state.transfers.filter(x => !sameId(x.id, transferId));
+        state.errors = state.errors.filter(x => String(x.accN || "") !== code);
+        state.relationsCases = state.relationsCases.filter(x => String(x.barcode || "") !== code);
+        state.exceptions = state.exceptions.filter(x => String(x.barcode || "") !== code);
+        state.dispatches = state.dispatches.filter(x => String(x.barcode || "") !== code);
+        state.lifecycle = state.lifecycle.filter(x => String(x.barcode || "") !== code);
+        });
+        addAuditLog("الأرشيف","حذف الكود من الأرشيف - السبب: "+reason,code,"-");
+        state.archivedItems = buildArchiveList();
+        saveState(); renderAll(); showToast("تم حذف الكود وسطوره من الأرشيف");
+      });
+    }
+
+    window.deleteArchived = function (idx) {
+      if (!hasPerm("archive.delete") && !isActiveAdmin()) { showToast("الحذف من الأرشيف متاح لمدير النظام أو صاحب الصلاحية فقط"); return; }
+      const entry=state.archivedItems[idx]; if(!entry)return;
+      const reason=prompt("اكتب سبب حذف السجل من الأرشيف:");
+      if(reason===null)return;
+      if(!reason.trim()){showToast("يجب كتابة سبب الحذف");return;}
+      if(prompt(`اكتب كلمة حذف لتأكيد حذف ${entry.ref}:`)!=="حذف"){showToast("لم يتم تأكيد الحذف");return;}
+      if (entry.table === "transfers") { deleteArchivedCode(entry, reason); return; }
+      enqueueWrite("حذف السجل من الأرشيف " + entry.ref, async () => {
+        await dbDeleteIds(entry.table, [entry.rawId]);
+        if(entry.table==="transfer_errors") state.errors=state.errors.filter(x=>x.id!==entry.rawId);
+        else if(entry.table==="branch_dispatches") state.dispatches=state.dispatches.filter(x=>x.id!==entry.rawId);
+        addAuditLog("الأرشيف","حذف سجل من الأرشيف - السبب: "+reason,entry.ref,"-");
+        state.archivedItems = buildArchiveList();
+        saveState(); renderAll(); showToast("تم حذف السجل من الأرشيف");
+      });
+    };
+
+    function syncBranchLookupFields(){
+      const isBranch=document.getElementById("lookupTypeSelect").value==="branch";
+      document.getElementById("branchCodeField").style.display=isBranch?"flex":"none";
+      document.getElementById("lookupValueInput").placeholder=isBranch?"اكتب اسم الفرع...":"اكتب الاسم أو نوع الخطأ...";
+      document.querySelectorAll(".lookup-template-link").forEach(a => a.style.display = a.dataset.templateType === document.getElementById("lookupImportType").value ? "inline-flex" : "none");
+    }
+    function normalizeHeader(v){return String(v||"").trim().toLowerCase().replace(/\s+/g,"_");}
+    function lookupSpec(type, value) {
+      const id = uuid();
+      if (type === "mistake") return { table: "error_catalog", row: { id, mistake_title: value, is_active: true }, idMap: "mistakes" };
+      if (type === "relations_rep") return { table: "relations_reps", row: { id, rep_name: value, is_active: true }, idMap: "relationsReps" };
+      if (type === "contract") return { table: "contracts", row: { id, contract_name: value, is_active: true }, idMap: "contracts" };
+      if (type === "authority") return { table: "exception_authorities", row: { id, person_name: value, is_active: true }, idMap: "authorities" };
+      return null;
+    }
+
+    /* كتابة القوائم المرجعية: error_catalog تقبل errors.manage_types أو المدير،
+       أما branches / contracts / relations_reps / exception_authorities فلا تقبل
+       إلا is_active_admin() لأن lookups.manage غير موجود في جدول permissions. */
+    function canWriteLookup(type) {
+      if (isActiveAdmin()) return true;
+      if (type === "mistake") return hasPerm("errors.manage_types");
+      return false;
+    }
+
+    function publishSavedLookup(spec, saved) {
+      if (spec.table === "branches") {
+        /* v155 — نفس الكود ما يتكررش: لو موجود (زي القايمة المضمنة) بيتحدّث اسمه */
+        const at = BRANCHES.findIndex(function (b) { return String(b.code) === String(spec.row.branch_code); });
+        const entry = { code: spec.row.branch_code, name: spec.row.branch_name, id: saved.id };
+        if (at >= 0) BRANCHES[at] = entry; else BRANCHES.push(entry);
+        stateStore.update("admin.branchSaved", function () { state.branches = BRANCHES; });
+        syncParserBranches();
+      } else {
+        const val = spec.value;
+        const arr = state.lookups[spec.idMap];
+        if (arr && !arr.includes(val)) arr.push(val);
+        lookupIds[spec.idMap][val] = saved.id;
+      }
+    }
+    const pendingLookupCreates = new Set();
+
+  /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js) */
+  root.canRestoreArchived = canRestoreArchived;
+  root.canWriteLookup = canWriteLookup;
+  root.lookupSpec = lookupSpec;
+  root.normalizeHeader = normalizeHeader;
+  root.pendingLookupCreates = pendingLookupCreates;
+  root.publishSavedLookup = publishSavedLookup;
+  root.restoreArchiveEntry = restoreArchiveEntry;
+  root.syncBranchLookupFields = syncBranchLookupFields;
+
+  /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
+  root.canRestoreArchived = canRestoreArchived;
+  root.restoreArchiveEntry = restoreArchiveEntry;
+  root.syncBranchLookupFields = syncBranchLookupFields;
+  root.normalizeHeader = normalizeHeader;
+  root.lookupSpec = lookupSpec;
+  root.canWriteLookup = canWriteLookup;
+  root.publishSavedLookup = publishSavedLookup;
+  root.pendingLookupCreates = pendingLookupCreates;
+})(window);
