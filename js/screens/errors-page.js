@@ -444,4 +444,30 @@
   root.errorSheetCells = errorSheetCells;
   root.printSelectedBranchErrors = printSelectedBranchErrors;
   root.copySelectedBranchErrorsForMail = copySelectedBranchErrorsForMail;
-})(window);
+
+  /* ===== v216 — مستمعين خانة حساب الخطأ وفرعه =====
+     اتنقلوا من bindEvents في js/core/05-main-app.js زي ما هم (سطور 268–286 قبل النقل)،
+     بنفس الترتيب ونفس الخيارات. */
+  function bindErrorsFormEvents() {
+      const errAccInput = document.getElementById("errAccN");
+      document.getElementById("errBranchSelect").addEventListener("change", guard(() => {
+        errorBranchContext = {code:errAccInput.value.trim(), source:"manual"};
+      }));
+      errAccInput.addEventListener("input", guard(function () {
+        handleErrorCodeDetection();
+        /* v112 — الكود اتغيّر: تعبئة الكود القديم تتشال قبل أي تعبئة جديدة */
+        prefillErrorReportProfile(errAccInput.value);
+      }));
+      errAccInput.addEventListener("change", guard(function () {
+        handleErrorCodeDetection();
+        prefillErrorReportProfile(errAccInput.value);
+      }));
+      errAccInput.addEventListener("keydown", guard((e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          handleErrorCodeDetection();
+        }
+      }));
+  }
+  root.bindErrorsFormEvents = bindErrorsFormEvents;
+  })(window);

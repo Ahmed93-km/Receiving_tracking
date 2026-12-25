@@ -1613,4 +1613,76 @@
   root.archiveRecord = archiveRecord;
   root.renderTransfersTable = renderTransfersTable;
   root.getFilteredErrorsForSelectedBranch = getFilteredErrorsForSelectedBranch;
-})(window);
+
+  /* ===== v216 — مستمعين إدخال الاستلام (الباركود وشريط الأزرار) =====
+     اتنقلوا من bindEvents في js/core/05-main-app.js زي ما هم (سطور 266–330 قبل النقل)،
+     بنفس الترتيب ونفس الخيارات. */
+  function bindReceivingEntryEvents() {
+      const bcInput = document.getElementById("barcodeInput");
+      bcInput.addEventListener("input", guard(() => {
+        const now = Date.now();
+        noteBarcodeBurst(now);
+        updateParsedPreview();
+        /* v150 — مفيش نطة تلقائية على أزرار الحالة أثناء الكتابة: كانت بتنقل
+           التركيز في نص الكود، وأول رقم بعده كان بيمسح اللي اتكتب. النطة بقت
+           بالإنتر اللي المستخدم بيدوسه (أو سطر الماسح اللي بيبعت إنتر). */
+        if (barcodeJumpTimer) { clearTimeout(barcodeJumpTimer); barcodeJumpTimer = null; }
+        /* كود جديد في الخانة = اللوحة المفتوحة بقت لكود تاني */
+        if (reAddTarget && bcInput.value.trim() !== reAddTarget.code) closeReAddPanel();
+      }));
+      RECEIPT_FIELDS.forEach(id => {
+        const field = document.getElementById(id);
+        ["input","change"].forEach(event => field.addEventListener(event, guard(() => receiptIssue(id,""))));
+      });
+      /* v81 — إنتر في خانة الباركود:
+         - لو جاي مع الماسح نفسه (في نفس لحظة الإدخال) ما بيقبلش حاجة، بينط بس
+           على أزرار الحالة، عشان المسح لوحده ما يسجلش استلام من غير اختيار.
+         - لو الكود مستقر (المستخدم هو اللي داس) بيقبل «تحويل صحيح» على طول. */
+      bcInput.addEventListener("keydown", guard((e) => {
+        if (e.key !== "Enter") return;
+        e.preventDefault();
+        updateParsedPreview();
+        const raw = bcInput.value.trim();
+        if (!raw) return;
+        const bad = receiptCodeIssue(raw);
+        if (bad) { receiptIssues({ barcodeInput: bad }); return; }
+        /* v87 — إنتر في خانة الباركود بينزّل التركيز على أزرار الحالة وبس.
+           مفيش أي حفظ من إنتر واحد: تختار بالأسهم، وإنتر التاني ينفّذ اللي واقف عليه. */
+        if (barcodeJumpTimer) { clearTimeout(barcodeJumpTimer); barcodeJumpTimer = null; }
+        jumpToReceiptActions();
+        showToast("اختر الحالة بالأسهم، وبعدين إنتر ينفّذ اللي واقف عليه");
+      }));
+
+      /* v81 — لو المسح غلط وقرر يمسح كود تاني وهو واقف على الأزرار:
+         أول رقم بيرجّع التركيز للخانة ويكمّل فيه، بدل ما يضيع. */
+      const receiptActions = document.querySelector("#screen-receiving .action-bar");
+      if (receiptActions) {
+        receiptActions.addEventListener("keydown", guard((e) => {
+          if (e.ctrlKey || e.metaKey || e.altKey) return;
+          if (!e.key || e.key.length !== 1 || !/[0-9]/.test(e.key)) return;
+          e.preventDefault();
+          /* v150 — بنرجّع التركيز للخانة ونكمّل على اللي مكتوب. مسح الكود
+             بيحصل بس لو اللي في الخانة كود كامل صحيح (يعني مسح جديد بيبدأ). */
+          const current = String(bcInput.value || "").trim();
+          let complete = false;
+          try { complete = Boolean(current) && parseCode(current).valid; } catch (err) { complete = false; }
+          bcInput.focus();
+          if (complete) bcInput.value = "";
+          bcInput.value += e.key;
+          const seededAt = Date.now();
+          noteBarcodeBurst(seededAt);
+          updateParsedPreview();
+          if (barcodeShouldJump()) scheduleReceiptActionJump();
+        }));
+      }
+
+      /* v83 — نفس التنقل بالأسهم في صف الحالة وصفوف اللوحات (الملاحظات/الاستثناءات) */
+      document.querySelectorAll("#screen-receiving .action-bar").forEach(installActionBarArrows);
+      /* v98 — نفس التنقل جوه كل النوافذ كمان (تم الحل، تم تحويل الحالة، الصلاحيات،
+         الأرشيف، تعديل الخطأ، وغيرها). الأسهم بتتنقل بين أزرار النافذة بس،
+         ولو التركيز جوه خانة نص أو قائمة الأسهم بتفضل شغالة عادي جوه الخانة
+         (نفس قاعدة v83)، وEnter بينفّذ الزرار اللي عليه التركيز. */
+      document.querySelectorAll(".modal-backdrop .action-bar").forEach(installActionBarArrows);
+  }
+  root.bindReceivingEntryEvents = bindReceivingEntryEvents;
+  })(window);
