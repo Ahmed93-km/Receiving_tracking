@@ -1,1 +1,0 @@
-Extracted IndexedDB save/restore for same-day cash decisions to js/cash-decision-store.js. Original filtering, cleanup, save success/failure behavior preserved. Main still owns state, UI, audit and IDB connection. No SQL. Browser integration pending.

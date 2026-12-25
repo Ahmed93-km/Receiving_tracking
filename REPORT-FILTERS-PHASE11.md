@@ -1,1 +1,0 @@
-Extracted shared report filter pipeline to js/report-filters.js: archive, code month, date period, status, text search and counts. Inputs injected from main, UI and permissions unchanged. No SQL. Browser integration pending.

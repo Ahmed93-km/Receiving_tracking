@@ -1,1 +1,0 @@
-Phase 8: extracted branch labels, branch options, report row projection, and reusable branch filtering into js/work-volume-view-model.js. Main app still owns screen state, permissions, report pipeline, and HTML. No SQL changes. Browser/Supabase integration test pending.
