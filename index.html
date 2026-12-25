@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f4c81" />
   <link rel="icon" href="data:," />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v215-site" />
+    <meta name="alfa-ui-build" content="v216-site" />
   <link rel="stylesheet" href="vendor/fonts.css" />
     <link rel="stylesheet" href="app.css" />
   
@@ -18,8 +18,8 @@
   <!-- v183 — سجل التحويلات المستلمة يملا عرض الصفحة: مفيش سحب أفقي ولا عمود مقطوع -->
   
   
-<script src="js/error-boundary.js"></script>
-  <script src="js/preflight.js"></script>
+<script src="js/core/error-boundary.js"></script>
+  <script src="js/core/preflight.js"></script>
   <script src="vendor/xlsx.full.min.js"></script>
   <script src="vendor/supabase.js"></script>
 
@@ -1620,41 +1620,41 @@
   <!-- app code: vendor libs first, then the program -->
   <script src="config.js"></script>
   <script src="vendor/jsbarcode.min.js"></script>
-  <script src="js/diagnostics.js"></script>
-  <script src="js/state-store.js"></script>
-  <script src="js/01-event-dispatcher.js"></script>
-  <script src="js/02-codes.js"></script>
-  <script src="js/03-report-parser.js"></script>
-  <script src="js/04-core.js"></script>
-  <script src="js/pure-utils.js"></script>
-<script src="js/work-volume-service.js"></script>
-<script src="js/work-volume-calculations.js"></script>
-<script src="js/work-volume-repository.js"></script>
-<script src="js/work-volume-view-model.js"></script>
-<script src="js/work-volume-report-ui.js"></script>
-<script src="js/report-code-month.js"></script>
-<script src="js/report-filters.js"></script>
-<script src="js/report-data.js"></script>
-<script src="js/report-export-engines.js"></script>
-<script src="js/cash-exclusions.js"></script>
-<script src="js/cash-file-reader.js"></script>
-<script src="js/cash-matcher.js"></script>
-<script src="js/cash-decisions.js"></script>
-<script src="js/cash-decision-store.js"></script>
-<script src="js/cash-review-ui.js"></script>
-<script src="js/cash-results-ui.js"></script>
-<script src="js/cash-preview-ui.js"></script>
-<script src="js/storage-backup-ui.js"></script>
-<script src="js/reviewers-screen.js"></script>
-<script src="js/05-main-app.js"></script>
-  <script src="js/06-i18n-dictionary.js"></script>
-  <script src="js/preferences-store.js"></script>
-<script src="js/07-i18n-switcher.js"></script>
-  <script src="js/08-trial-badge.js"></script>
-  <script src="js/09-receipt-attempts.js"></script>
-  <script src="js/10-trial-decisions.js"></script>
-  <script src="js/11-receipt-refresh.js"></script>
-  <script src="js/12-keyboard-navigation.js"></script>
-  <script src="js/13-branch-receiving.js"></script>
+  <script src="js/core/diagnostics.js"></script>
+  <script src="js/core/state-store.js"></script>
+  <script src="js/core/01-event-dispatcher.js"></script>
+  <script src="js/core/02-codes.js"></script>
+  <script src="js/reports/03-report-parser.js"></script>
+  <script src="js/core/04-core.js"></script>
+  <script src="js/core/pure-utils.js"></script>
+<script src="js/cash/work-volume-service.js"></script>
+<script src="js/cash/work-volume-calculations.js"></script>
+<script src="js/cash/work-volume-repository.js"></script>
+<script src="js/cash/work-volume-view-model.js"></script>
+<script src="js/cash/work-volume-report-ui.js"></script>
+<script src="js/reports/report-code-month.js"></script>
+<script src="js/reports/report-filters.js"></script>
+<script src="js/reports/report-data.js"></script>
+<script src="js/reports/report-export-engines.js"></script>
+<script src="js/cash/cash-exclusions.js"></script>
+<script src="js/cash/cash-file-reader.js"></script>
+<script src="js/cash/cash-matcher.js"></script>
+<script src="js/cash/cash-decisions.js"></script>
+<script src="js/cash/cash-decision-store.js"></script>
+<script src="js/cash/cash-review-ui.js"></script>
+<script src="js/cash/cash-results-ui.js"></script>
+<script src="js/cash/cash-preview-ui.js"></script>
+<script src="js/screens/storage-backup-ui.js"></script>
+<script src="js/screens/reviewers-screen.js"></script>
+<script src="js/core/05-main-app.js"></script>
+  <script src="js/i18n/06-i18n-dictionary.js"></script>
+  <script src="js/core/preferences-store.js"></script>
+<script src="js/i18n/07-i18n-switcher.js"></script>
+  <script src="js/core/08-trial-badge.js"></script>
+  <script src="js/screens/09-receipt-attempts.js"></script>
+  <script src="js/screens/10-trial-decisions.js"></script>
+  <script src="js/screens/11-receipt-refresh.js"></script>
+  <script src="js/core/12-keyboard-navigation.js"></script>
+  <script src="js/screens/13-branch-receiving.js"></script>
 </body>
 </html>
