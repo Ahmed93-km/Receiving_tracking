@@ -348,4 +348,78 @@
   root.exportCurrentReportPdf = exportCurrentReportPdf;
   root.exportAllReportsPdf = exportAllReportsPdf;
   root.ADMIN_TAB_PERMS = ADMIN_TAB_PERMS;
-})(window);
+
+    /* v216 — شاشة التقارير: اتقسمت من bindEvents زي ما هي، بنفس الترتيب. */
+    function bindReportsScreenEvents() {
+      const onReportPeriodChange = async function () {
+        try { await ensureScreenData(); } catch (e) { console.warn("period load", e); }
+        renderReports();
+      };
+      document.getElementById("reportDateFrom").addEventListener("change", guard(onReportPeriodChange));
+      document.getElementById("reportDateTo").addEventListener("change", guard(onReportPeriodChange));
+      document.getElementById("reportSearchInput").addEventListener("input", guard(renderReports));
+      document.getElementById("reportCodeMonth").addEventListener("change", guard(renderReports));
+      document.getElementById("reportShowArchived").addEventListener("change", guard(renderReports));
+      document.getElementById("reportStatusFilter").addEventListener("change", guard(renderReports));
+      document.querySelectorAll("[data-period]").forEach((btn) => {
+        btn.addEventListener("click", guard(() => {
+          const mode = btn.dataset.period;
+          const fromEl = document.getElementById("reportDateFrom");
+          const toEl = document.getElementById("reportDateTo");
+          const today = todayCairoStr();
+
+          if (mode === "today") {
+            fromEl.value = today;
+            toEl.value = today;
+          } else if (mode === "week") {
+            fromEl.value = shiftCairoDateStr(-6);
+            toEl.value = today;
+          } else if (mode === "month") {
+            fromEl.value = firstDayOfCairoMonthStr();
+            toEl.value = today;
+          } else {
+            fromEl.value = "";
+            toEl.value = "";
+          }
+          onReportPeriodChange();
+        }));
+      });
+      document.querySelectorAll(".report-export").forEach(menu => {
+        menu.addEventListener("toggle", guard(() => {
+          if (menu.open) document.querySelectorAll(".report-export[open]").forEach(peer => { if (peer !== menu) peer.open = false; });
+        }));
+        menu.querySelectorAll("button").forEach(button => button.addEventListener("click", guard(() => { menu.open = false; })));
+        menu.addEventListener("keydown", guard(event => {
+          if (event.key === "Escape" && menu.open) { menu.open = false; menu.querySelector("summary").focus(); }
+        }));
+      });
+      document.getElementById("btnExportCurrentCsv").addEventListener("click", guard(() => {
+        if (requirePerm("reports.export", "ليس لديك صلاحية تصدير CSV")) exportCurrentReportCsv();
+      }));
+      document.getElementById("btnExportCurrentExcel").addEventListener("click", guard(() => {
+        if (requirePerm("reports.export", "ليس لديك صلاحية تصدير Excel")) exportCurrentReportExcel();
+      }));
+      document.getElementById("btnExportCurrentPdf").addEventListener("click", guard(() => {
+        if (requirePerm("reports.export", "ليس لديك صلاحية الطباعة")) exportCurrentReportPdf();
+      }));
+      document.getElementById("btnExportAllCsv").addEventListener("click", guard(() => {
+        if (requirePerm("reports.export", "ليس لديك صلاحية تصدير CSV")) exportAllReportsCsv();
+      }));
+      document.getElementById("btnExportAllExcel").addEventListener("click", guard(() => {
+        if (requirePerm("reports.export", "ليس لديك صلاحية تصدير Excel")) exportAllReportsExcel();
+      }));
+      document.getElementById("btnExportAllPdf").addEventListener("click", guard(() => {
+        if (requirePerm("reports.export", "ليس لديك صلاحية الطباعة")) exportAllReportsPdf();
+      }));
+      document.querySelectorAll("[data-report]").forEach((btn) => {
+        btn.addEventListener("click", guard(() => {
+          document.querySelectorAll("[data-report]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          activeReportTab = btn.dataset.report;
+          renderReports();
+        }));
+      });
+    }
+
+  root.bindReportsScreenEvents = bindReportsScreenEvents;
+  })(window);
