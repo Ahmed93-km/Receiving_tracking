@@ -1,0 +1,1 @@
+Extracted cashRenderResults to js/cash-results-ui.js. Original DOM markup, counters, present/missing rows and push controls preserved. Main still owns state, matching and other cash screens. No SQL. Browser integration pending.

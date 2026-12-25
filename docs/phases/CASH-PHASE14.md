@@ -1,0 +1,1 @@
+Phase 14: extracted cash payer-name normalization, exclusion line parsing and exclusion-map calculation to js/cash-exclusions.js. State assignment remains in main; no changes to cashDecide, IndexedDB, file matching, permissions or SQL. Browser integration tests pending.

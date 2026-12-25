@@ -1,0 +1,1 @@
+Phase 13: extracted CSV encoding, Excel HTML rendering, PDF print window and browser Blob download to js/report-export-engines.js. Existing export button handlers, file naming, auditing, permissions remain in main. Excel is legacy HTML .xls, PDF uses browser print. No SQL. Browser integration tests pending.

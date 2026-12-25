@@ -1,0 +1,1 @@
+Moved cashRenderReview panel DOM rendering, buttons, reason input binding and preview trigger into js/cash-review-ui.js via injected dependencies. Other cash panels remain in main. No SQL. Browser integration pending.

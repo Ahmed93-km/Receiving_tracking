@@ -1,0 +1,1 @@
+Phase 15: extracted report file reading (cashParseOneReport) and filename code matching (cashCodeFromFileName) into js/cash-file-reader.js. Full document matching, folder scans, UI, and state still in main. No SQL changes. Browser integration pending.

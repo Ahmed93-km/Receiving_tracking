@@ -1,0 +1,1 @@
+Extracted decision preparation and next-review-index calculation to js/cash-decisions.js. cashDecide retains IndexedDB confirmation, failure rollback, activity log, UI and toast. No SQL changes. Browser integration pending.

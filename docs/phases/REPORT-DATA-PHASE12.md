@@ -1,0 +1,1 @@
+Phase 12: extracted shared report table preparation (columns, order, summaries, detail section) and sections() to js/report-data.js. Existing CSV/PDF/Excel exporters continue to call getFilteredReportData and reportSections. Download, audit, permissions, filters remain in main. No SQL. Browser/Supabase integration not tested.
