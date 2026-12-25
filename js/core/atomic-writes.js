@@ -45,6 +45,30 @@
     });
   }
 
+  /* v217.1 — المفتاح بيخص العملية المعلقة مش الاستدعاء: لو الطلب فشل أو اتقطع،
+     إعادة المحاولة بتاخد نفس المفتاح فيترد عليها بنتيجة العملية الأولى.
+     المفتاح محفوظ في localStorage كمان، فبيفضل موجود لو الصفحة اتعملها تحديث
+     والعملية لسه معلقة. بيتشال بس لما العملية تنجح. */
+  const KEYS = new Map();
+
+  function keyFor(name) {
+    if (!name) return newIdemKey();
+    if (KEYS.has(name)) return KEYS.get(name);
+    let stored = null;
+    try { stored = root.localStorage ? root.localStorage.getItem("alfa_idem:" + name) : null; } catch (e) { stored = null; }
+    if (stored) { KEYS.set(name, stored); return stored; }
+    const fresh = newIdemKey();
+    KEYS.set(name, fresh);
+    try { if (root.localStorage) root.localStorage.setItem("alfa_idem:" + name, fresh); } catch (e) { /* التخزين ممتلئ: المفتاح هيفضل في الذاكرة بس */ }
+    return fresh;
+  }
+
+  function clearKey(name) {
+    if (!name) return;
+    KEYS.delete(name);
+    try { if (root.localStorage) root.localStorage.removeItem("alfa_idem:" + name); } catch (e) { /* ignore */ }
+  }
+
   /* يرجّع { ok:true, data } أو { ok:false, missing:true } أو يرمي الخطأ الحقيقي */
   async function call(name, args) {
     if (unavailable.has(name)) return { ok: false, missing: true };
@@ -68,6 +92,8 @@
   root.AlfaAtomic = {
     call: call,
     newIdemKey: newIdemKey,
+    keyFor: keyFor,
+    clearKey: clearKey,
     missingText: missingText,
     scriptOf: scriptOf,
     isMissingFunction: isMissingFunction
