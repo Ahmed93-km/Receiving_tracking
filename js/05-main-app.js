@@ -6453,7 +6453,17 @@
     }
 
     function workVolumeQueueWrite(list) {
-      try { localStorage.setItem(WORK_VOLUME_QUEUE_KEY, JSON.stringify((list || []).slice(-2000))); } catch (e) {}
+      // Never silently discard old unsent work. Preserve all rows or report storage failure.
+      try {
+        localStorage.setItem(WORK_VOLUME_QUEUE_KEY, JSON.stringify(list || []));
+        return true;
+      } catch (e) {
+        console.error('[ALFA_WORK_VOLUME_QUEUE_WRITE_FAILED]', e);
+        if (window.AlfaDiagnostics && typeof window.AlfaDiagnostics.report === 'function') {
+          try { window.AlfaDiagnostics.report('WORK_VOLUME_QUEUE_WRITE_FAILED', { stage: 'local_queue' }); } catch (_) {}
+        }
+        return false;
+      }
     }
 
     function workVolumeQueuePush(rows) {
@@ -6483,7 +6493,12 @@
       const q = workVolumeQueueRead();
       if (!q.length) return;
       const ok = await workVolumeSend(q);
-      if (ok) workVolumeQueueWrite([]);
+      if (ok) {
+        // Only remove entries from this successful snapshot; retain entries added while RPC was pending.
+        const sent = new Set(q.map(function (r) { return r && r.fingerprint; }).filter(Boolean));
+        const current = workVolumeQueueRead();
+        workVolumeQueueWrite(current.filter(function (r) { return !r || !sent.has(r.fingerprint); }));
+      }
     }
 
     /* بيتنادى بعد ما التقرير يتقري — أعداد بس، من غير أي مبلغ */
@@ -9667,6 +9682,7 @@
       });
 
       document.getElementById("lookupTypeSelect").addEventListener("change", syncBranchLookupFields);
+      syncBranchLookupFields();
       document.getElementById("lookupImportType").addEventListener("change", syncBranchLookupFields);
       document.getElementById("btnImportLookupExcel").addEventListener("click", importLookupExcel);
 

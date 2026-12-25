@@ -1,0 +1,7 @@
+Alfa v215 - Manual branch entry fix
+- Branch code input visible by default when lookup type defaults to branch.
+- syncBranchLookupFields() called once on event binding, then on lookup type changes.
+- Branch name remains lookupValueInput; code remains lookupBranchCodeInput (1-3 digits, no leading zero).
+- No database schema, permissions, or other screens changed.
+- JS syntax passed; browser save still needs testing.
+- Deploy only index.html and js/05-main-app.js to the TEST branch from this ZIP, keeping other files as they are. Do not mix with older ZIPs.

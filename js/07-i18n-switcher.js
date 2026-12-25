@@ -168,7 +168,7 @@
 
   function apply(next) {
     lang = next === "en" ? "en" : "ar";
-    try { localStorage.setItem(LANG_KEY, lang); } catch (e) { /* التخزين مقفول */ }
+    try { window.AlfaPreferences.write(LANG_KEY, lang); } catch (e) { /* التخزين مقفول */ }
     if (lang === "en") {
       applyDir();
       walk(document.body);
@@ -204,7 +204,7 @@
 
   function boot() {
     var saved = "ar";
-    try { saved = localStorage.getItem(LANG_KEY) || "ar"; } catch (e) { saved = "ar"; }
+    try { saved = window.AlfaPreferences.read(LANG_KEY, null) || "ar"; } catch (e) { saved = "ar"; }
     applyDir();
     var box = document.getElementById("langSwitch");
     if (box && !box.dataset.bound) {

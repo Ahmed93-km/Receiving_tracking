@@ -516,25 +516,10 @@
   }
 
   function renderSheetsPanel() {
-    var cfg = sheetConfig();
-    var st = syncStatus();
-    return '<div class="grid-2">' +
-      '<div class="field"><label for="breSheetUrl">' + t('رابط الوجهة (Web App / Endpoint)') + '</label>' +
-      '<input id="breSheetUrl" type="text" value="' + esc(cfg.url) + '" placeholder="https://script.google.com/macros/s/…/exec" /></div>' +
-      '<div class="field"><label for="breSheetToken">' + t('التوكن (نفس الكلمة السرية اللي في Apps Script)') + '</label>' +
-      '<input id="breSheetToken" type="text" value="' + esc(cfg.token) + '" /></div>' +
-      '</div>' +
-      '<div class="bre-note">' + t('الموظف اللي بيتسجل مع كل حركة') + ': <b>' + esc(appUser().name || '—') + '</b></div>' +
-      '<div class="bre-actions" style="margin-top:10px;">' +
-      '<button type="button" class="btn-primary" data-bre-act="sheet-save">' + t('حفظ واختبار') + '</button>' +
-      '<button type="button" class="btn-light" data-bre-act="sheet-send">' + t('إرسال المنتظر الآن') + '</button>' +
-      '<button type="button" class="btn-light" data-bre-act="sheet-day">' + t('إرسال يومية اليوم') + '</button>' +
-      '</div>' +
-      '<div class="bre-msg ' + (st.state === 'ok' ? 'ok' : st.state === 'pending' ? '' : '') + '" id="breSheetMsg">' +
-      esc(st.text) + '</div>';
+    return '<div class="bre-note" role="status">' +
+      t('ربط Google Sheets متوقف في نسخة التشغيل الداخلي. استلام الفروع والحفظ الأساسي يعملان من خلال قاعدة البيانات.') +
+      '</div>';
   }
-
-  /* ---------------- الباركود ---------------- */
   function barcodeSvg(code, height) {
     if (typeof window.JsBarcode !== 'function') return '';
     try {
@@ -1184,7 +1169,7 @@
   function sheetConfig() {
     return { url: String(lsGet('bre:sheetUrl', '') || ''), token: String(lsGet('bre:sheetToken', '') || '') };
   }
-  function sheetConfigured(cfg) { return !!(cfg && cfg.url && cfg.token); }
+  function sheetConfigured(cfg) { return false; /* External Google Sheets disabled for internal deployment. */ }
   function syncStatus() {
     var cfg = sheetConfig();
     var box = lsGet('bre:outbox', []) || [];
@@ -1195,6 +1180,7 @@
     };
   }
   async function sheetPost(cfg, body) {
+    throw new Error('External Google Sheets integration is disabled in internal mode');
     var res = await fetch(cfg.url, {
       method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(body), redirect: 'follow'
@@ -1244,6 +1230,7 @@
     return { sent: sent, failed: failed, remaining: (lsGet('bre:outbox', []) || []).length };
   }
   function sheetSendRow(row) {
+    return; /* Do not enqueue or transmit branch receipts to external Sheets. */
     if (MODE !== 'device') return;
     var cfg = sheetConfig();
     if (!sheetConfigured(cfg)) return;
