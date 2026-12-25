@@ -164,8 +164,32 @@
       enqueueWrite("إنزال التحويل " + err.accN + " للفرع", async () => {
         try {
           /* v100 — لو فيه إنزال مطابق بالفعل، منكتبش واحد تاني ونكمّل القفل */
-          const existingDispatch = await findExistingDispatch(err.accN, String(targetCode));
-          const saved = existingDispatch ? { id: existingDispatch.id } : await dbInsert("branch_dispatches", {
+          /* v217 — الإنزال وقفل سجل الخطأ في معاملة واحدة. لو سكربت القاعدة
+             لسه ما اتشغّلش، بنكمل بالطريقة القديمة ونقول للمستخدم أنهي سكربت. */
+          const atomicRes = await window.AlfaAtomic.call("errorDispatch", {
+            p_idem: window.AlfaAtomic.newIdemKey(),
+            p_error_id: err.id,
+            p_dispatch: {
+              transfer_id: transfer.id || null,
+              barcode_full: err.accN,
+              original_branch_code: originalBranchCode || null,
+              original_branch_name: originalBranchName || null,
+              target_branch_code: String(targetCode),
+              target_branch_name: targetBranchName,
+              branch_was_modified: String(targetCode) !== String(originalBranchCode),
+              dispatched_at: now,
+              notes: notes || null
+            }
+          });
+          if (atomicRes.missing) transferCaseIssue(window.AlfaAtomic.missingText("errorDispatch"));
+          let existingDispatch;
+          let saved;
+          if (atomicRes.ok && atomicRes.data) {
+            existingDispatch = atomicRes.data.reused ? { id: atomicRes.data.dispatch_id } : null;
+            saved = { id: atomicRes.data.dispatch_id };
+          } else {
+          existingDispatch = await findExistingDispatch(err.accN, String(targetCode));
+          saved = existingDispatch ? { id: existingDispatch.id } : await dbInsert("branch_dispatches", {
             id: uuid(),
             transfer_id: transfer.id || null,
             barcode_full: err.accN,
@@ -181,6 +205,7 @@
             updated_by: user.id || null,
             updated_at: now
           });
+          }
           if (!existingDispatch) state.dispatches.unshift({
             id: (saved && saved.id) || uuid(),
             transferId: transfer.id || null,
@@ -214,12 +239,14 @@
           } catch (historyError) {
             console.warn("[app] تعذر تسجيل حركة التحويل", historyError);
           }
-          await dbUpdate("transfer_errors", err.id, {
-            is_resolved: true,
-            resolved_at: now,
-            updated_by: user.id || null,
-            updated_at: now
-          });
+          if (!(atomicRes.ok && atomicRes.data)) {
+            await dbUpdate("transfer_errors", err.id, {
+              is_resolved: true,
+              resolved_at: now,
+              updated_by: user.id || null,
+              updated_at: now
+            });
+          }
           stateStore.update("errors.closedAfterDispatch", function () {
           err.resolved = true;
           err.resolvedAt = now;

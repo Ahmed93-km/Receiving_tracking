@@ -63,6 +63,41 @@
       const msg = String((error && error.message) || "");
       return (code === "PGRST204" || code === "42703") && new RegExp(column).test(msg);
     }
+
+    /* v217 — سجل العلاقات/الاستثناء اللي بيتكتب مع التحويل في نفس المعاملة */
+    function atomicChildPayload(status, extra, transfer, transferRow, now) {
+      if (status === "pending_relations") {
+        return {
+          kind: "relations",
+          barcode_full: transfer.barcode,
+          branch_code: transferRow.branch_code,
+          branch_name: transfer.branchName || null,
+          code_year: transferRow.code_year,
+          code_month: transferRow.code_month,
+          rep_id: lookupIds.relationsReps[extra.relationsRep] || null,
+          rep_name: extra.relationsRep || null,
+          follow_up_notes: extra.relationsNotes || null,
+          case_status: "pending",
+          opened_at: now
+        };
+      }
+      if (status === "accepted_exception") {
+        return {
+          kind: "exception",
+          barcode_full: transfer.barcode,
+          branch_code: transferRow.branch_code,
+          branch_name: transfer.branchName || null,
+          code_year: transferRow.code_year,
+          code_month: transferRow.code_month,
+          granted_by_name: (extra.exceptionGrantedBy || "").trim() || null,
+          internal_responsible_name: extra.exceptionInternalResp || null,
+          exception_notes: (extra.exceptionNotes || "").trim() || null,
+          approved_at: now
+        };
+      }
+      return null;
+    }
+
     async function insertTransferRowSafely(transferRow) {
       for (let attempt = 0; attempt < 4; attempt++) {
         try {
@@ -277,10 +312,41 @@
       enqueueWrite("حفظ التحويل " + code, async () => {
         try {
           let id;
+          let atomicChildId = null;
+          /* v217 — معلق علاقات / مقبول كاستثناء: التحويل وسجله في معاملة واحدة.
+             لو سكربت القاعدة لسه ما اتشغّلش، بنكمل بالطريقة القديمة ونقول للمستخدم. */
+          if (status === "pending_relations" || status === "accepted_exception") {
+            try {
+              const atomicRes = await window.AlfaAtomic.call("receive", {
+                p_idem: window.AlfaAtomic.newIdemKey(),
+                p_transfer: transferRow,
+                p_child: atomicChildPayload(status, extra, transfer, transferRow, now)
+              });
+              if (atomicRes.ok && atomicRes.data) {
+                id = atomicRes.data.transfer_id;
+                atomicChildId = atomicRes.data.child_id;
+                transfer.atomicChildId = atomicChildId;
+              } else if (atomicRes.missing) {
+                const atomicMsg = window.AlfaAtomic.missingText("receive");
+                showWriteIssue("receiving", atomicMsg);
+                showToast(atomicMsg);
+              }
+            } catch (atomicError) {
+              /* الدالة موجودة ورفضت: مفيش كتابة حصلت، فبنعرض السبب ونخرج */
+              const rejection = receiptRule(atomicError, false, extra);
+              if (!field.value) { field.value = code; updateParsedPreview(); }
+              if (status === "accepted_exception") document.getElementById("panelException").classList.add("open");
+              if (status === "pending_relations") document.getElementById("panelRelations").classList.add("open");
+              receiptIssues(rejection || ("تعذر حفظ التحويل: " + pgErrorText(atomicError)));
+              return;
+            }
+          }
           try {
             let saved;
-            saved = await insertTransferRowSafely(transferRow);
-            id = isPositiveDbInteger(saved?.id) ? saved.id : await confirmedLifecycleTransferId(transfer, code);
+            if (!atomicChildId) {
+              saved = await insertTransferRowSafely(transferRow);
+              id = isPositiveDbInteger(saved?.id) ? saved.id : await confirmedLifecycleTransferId(transfer, code);
+            }
           } catch (saveError) {
             if (saveError && saveError.code === "23505") {
               const info = await readExistingReceipt(code).catch(function () { return null; });
@@ -390,7 +456,8 @@
         };
         enqueueWrite("حفظ معلق العلاقات " + code, async () => {
           let saved;
-          try { saved = await insertRelationsCaseWithRep({
+          if (transfer.atomicChildId) saved = { id: transfer.atomicChildId };
+          else try { saved = await insertRelationsCaseWithRep({
           id: relCase.id,
           transfer_id: transfer.id,
           barcode_full: code,
@@ -444,7 +511,8 @@
         };
         enqueueWrite("حفظ الاستثناء " + code, async () => {
           let saved;
-          try { saved = await dbInsert("transfer_exceptions", {
+          if (transfer.atomicChildId) saved = { id: transfer.atomicChildId };
+          else try { saved = await dbInsert("transfer_exceptions", {
           id: exception.id,
           transfer_id: transfer.id,
           barcode_full: code,
