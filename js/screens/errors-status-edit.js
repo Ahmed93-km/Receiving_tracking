@@ -167,7 +167,7 @@
           /* v217 — الإنزال وقفل سجل الخطأ في معاملة واحدة. لو سكربت القاعدة
              لسه ما اتشغّلش، بنكمل بالطريقة القديمة ونقول للمستخدم أنهي سكربت. */
           const atomicRes = await window.AlfaAtomic.call("errorDispatch", {
-            p_idem: window.AlfaAtomic.newIdemKey(),
+            p_idem: window.AlfaAtomic.keyFor("dispatch:" + err.accN + ":" + String(targetCode)),
             p_error_id: err.id,
             p_dispatch: {
               transfer_id: transfer.id || null,
@@ -185,6 +185,7 @@
           let existingDispatch;
           let saved;
           if (atomicRes.ok && atomicRes.data) {
+            window.AlfaAtomic.clearKey("dispatch:" + err.accN + ":" + String(targetCode));
             existingDispatch = atomicRes.data.reused ? { id: atomicRes.data.dispatch_id } : null;
             saved = { id: atomicRes.data.dispatch_id };
           } else {

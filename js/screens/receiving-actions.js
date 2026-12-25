@@ -318,7 +318,7 @@
           if (status === "pending_relations" || status === "accepted_exception") {
             try {
               const atomicRes = await window.AlfaAtomic.call("receive", {
-                p_idem: window.AlfaAtomic.newIdemKey(),
+                p_idem: window.AlfaAtomic.keyFor("receive:" + code),
                 p_transfer: transferRow,
                 p_child: atomicChildPayload(status, extra, transfer, transferRow, now)
               });
@@ -326,6 +326,7 @@
                 id = atomicRes.data.transfer_id;
                 atomicChildId = atomicRes.data.child_id;
                 transfer.atomicChildId = atomicChildId;
+                window.AlfaAtomic.clearKey("receive:" + code);
               } else if (atomicRes.missing) {
                 const atomicMsg = window.AlfaAtomic.missingText("receive");
                 showWriteIssue("receiving", atomicMsg);
