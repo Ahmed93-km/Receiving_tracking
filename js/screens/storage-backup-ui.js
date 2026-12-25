@@ -15,6 +15,26 @@
     return { restoreSelected: !!(typeof selectedRestoreBackup !== 'undefined' && selectedRestoreBackup) };
   });
 
+    /* v216 — الحالة والدوال دي كانت في app.js الأصلي واتنسيت في النقل؛
+       مستخدمة في الملف ده بس (المعاينة، التحميل، والحذف). */
+    let cleanupSelection = [];
+    let cleanupExported = false;
+    /* v66 — النسخة الاحتياطية الكاملة اللي اتحملت في الجلسة دي. الحذف ما يبدأش من غيرها.
+       العلم بيرجع فاضي مع إعادة تحميل الصفحة، فالشرط بيتحقق في كل جلسة عمل. */
+    let sessionBackupTakenAt = null;
+    function cleanupBackupNoteText() {
+      return sessionBackupTakenAt
+        ? "نسخة احتياطية كاملة اتحملت في الجلسة دي (" + formatTimestamp(sessionBackupTakenAt.toISOString()) + "). التنظيف مسموح."
+        : "مفيش نسخة احتياطية كاملة في الجلسة دي. نزّل نسخة من صفحة «النسخ الاحتياطي» قبل التنظيف — الحذف مش هيشتغل قبلها.";
+    }
+    function renderCleanupBackupNote() {
+      const el = document.getElementById("cleanupBackupNote");
+      if (!el) return;
+      el.textContent = cleanupBackupNoteText();
+      el.style.color = sessionBackupTakenAt ? "var(--muted)" : "var(--warning)";
+    }
+
+
 
     /* حدود الخطة المعروضة في لوحة Supabase */
     const PLAN_LIMITS = {
