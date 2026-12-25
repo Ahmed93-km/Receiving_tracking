@@ -1,0 +1,1 @@
+Extracted cash present/missing matching into js/cash-matcher.js. Uses existing AlfaCodes.buildIndex and filesForCode; branch validation, folder scanning, state and UI remain in main. No SQL changes. Browser integration pending.

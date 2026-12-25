@@ -1,0 +1,1 @@
+Phase 9: extracted Work Volume report HTML renderer to js/work-volume-report-ui.js. Preserved existing markup, filter event name, branch options, summary, and totals. Main app owns permissions, state, and report refresh. No SQL. Requires browser integration testing.

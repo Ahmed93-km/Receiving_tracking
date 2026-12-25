@@ -3,23 +3,40 @@
 (function () {
   var KEY = "alfa_decisions";
 
-  function load() { try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { return []; } }
-  /* v160 — كل قرار كان بيتحفظ بكل الخانات (~470 حرف) والحد 5000، يعني لحد 2.3 ميجا
-     من أصل 5 ميجا المتاحة للمتصفح. الخانات الفاضية والمكررة بتتشال، والحد بقى 1200
-     قرار (يساوي شغل كام يوم فرع كامل) — القرارات لسه بتفضل على الجهاز بعد التحميل. */
   var CAP = 1200;
+  // Only operational reference and decision metadata are retained locally.
   function compact(rec) {
-    var out = {};
-    Object.keys(rec).forEach(function (k) {
-      var v = rec[k];
-      if (v === "" || v === null || v === undefined) return;
-      if (k === "patientName" && rec.codeName === v) return;
-      if (k === "amountTotal" && Number(rec.amountCash || 0) + Number(rec.amountAjel || 0) === Number(v)) return;
-      out[k] = v;
-    });
-    return out;
+    if (!rec || typeof rec !== "object") return null;
+    var code = String(rec.code || "").replace(/\D/g, "");
+    if (!code) return null;
+    var day = String(rec.day || "").slice(0, 10);
+    return {
+      id: day + ":" + code,
+      code: code,
+      day: day,
+      at: String(rec.at || "").slice(0, 40),
+      status: String(rec.status || "").slice(0, 40),
+      note: String(rec.note || "").slice(0, 240)
+    };
   }
-  function save(list) { try { localStorage.setItem(KEY, JSON.stringify(list.slice(-CAP).map(compact))); } catch (e) {} }
+  function load() {
+    try {
+      var list = JSON.parse(localStorage.getItem(KEY) || "[]");
+      return Array.isArray(list) ? list.map(compact).filter(Boolean).slice(-CAP) : [];
+    } catch (e) { return []; }
+  }
+  function save(list) {
+    try { localStorage.setItem(KEY, JSON.stringify((list || []).map(compact).filter(Boolean).slice(-CAP))); }
+    catch (e) { console.warn('[ALFA_TRIAL_DECISIONS_STORAGE_FAILED]'); }
+  }
+  // One-time cleanup of legacy full records in the current browser.
+  try {
+    var legacy = localStorage.getItem(KEY);
+    if (legacy !== null) {
+      var cleaned = JSON.stringify(load());
+      if (legacy !== cleaned) localStorage.setItem(KEY, cleaned);
+    }
+  } catch (e) { console.warn('[ALFA_TRIAL_DECISIONS_MIGRATION_FAILED]'); }
   function reviewer() {
     try { return (window.state && state.currentUser && state.currentUser.fullName) || "نسخة تجريبية"; } catch (e) { return "نسخة تجريبية"; }
   }
@@ -60,6 +77,7 @@
   }
 
   function upsert(rec) {
+    rec = compact(rec);
     if (!rec) return;
     var list = load();
     var i = -1;
@@ -71,9 +89,11 @@
   function hook() {
     if (typeof window.cashDecide !== "function" || window.cashDecide.__rec) return false;
     var orig = window.cashDecide;
-    var wrapped = function (code, state, reason) {
-      var out = orig.apply(this, arguments);
-      try { upsert(record(code, state, reason)); } catch (e) { console.warn("record failed", e); }
+    var wrapped = async function (code, state, reason) {
+      var out = await orig.apply(this, arguments);
+      if (out === true) {
+        try { upsert(record(code, state, reason)); } catch (e) { console.warn("record failed", e); }
+      }
       return out;
     };
     wrapped.__rec = true;

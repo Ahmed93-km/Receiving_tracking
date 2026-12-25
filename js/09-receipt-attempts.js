@@ -19,6 +19,32 @@
   function digitsOf(v) { return String(v == null ? "" : v).replace(/\D/g, ""); }
   /* v145 — الكود الواحد = سطر واحد في سجل الاستلام. النسخ القديمة اللي اتكتبت
      لنفس الكود بتتدمج في الأحدث، والخانات الفاضية بتتملي من الأقدم. */
+  // Minimal local record: no patient, payer, contract, amount, branch or reviewer data.
+  function compactAttempt(a) {
+    if (!a || typeof a !== "object") return null;
+    var code = digitsOf(a.code);
+    if (!code) return null;
+    return {
+      id: String(a.id || "").slice(0, 80),
+      code: code,
+      status: String(a.status || "").slice(0, 80),
+      note: String(a.note || "").slice(0, 240),
+      at: String(a.at || "").slice(0, 60)
+    };
+  }
+  // Migrate old browser records once, including records that are no longer shown.
+  function minimizeExistingStorage() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (raw === null) return;
+      var old = JSON.parse(raw);
+      if (!Array.isArray(old)) return;
+      var clean = old.map(compactAttempt).filter(Boolean).slice(-60);
+      var encoded = JSON.stringify(clean);
+      if (raw !== encoded) localStorage.setItem(KEY, encoded);
+    } catch (e) { console.warn('[ALFA_ATTEMPT_MINIMIZE_FAILED]'); }
+  }
+  minimizeExistingStorage();
   function load() {
     var list;
     try { list = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { list = []; }
@@ -67,7 +93,8 @@
      فمفيش لازمة نحتفظ بـ500. بنحتفظ بآخر 60 من السطور اللي لسه بتظهر. */
   function save(l) {
     try {
-      var keep = l.filter(function (a) { return a && !hasTransferRow(a.code); }).slice(-60);
+      var keep = l.filter(function (a) { return a && !hasTransferRow(a.code); })
+        .map(compactAttempt).filter(Boolean).slice(-60);
       localStorage.setItem(KEY, JSON.stringify(keep));
     } catch (e) {}
   }

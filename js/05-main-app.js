@@ -6147,20 +6147,9 @@
       };
     }
 
-    const NO_REPORT_CODE_MONTH = "missing";
-    function reportRowCodeMonth(row) {
-      const rawYear = String(row.codeYear ?? row.year ?? "").trim();
-      const rawMonth = String(row.codeMonth ?? row.month ?? "").trim();
-      if (!/^(?:[0-9]{1,2}|[0-9]{4})$/.test(rawYear) || !/^[0-9]{1,2}$/.test(rawMonth) || Number(rawMonth) < 1 || Number(rawMonth) > 12) return NO_REPORT_CODE_MONTH;
-      const year = rawYear.length <= 2 ? 2000 + Number(rawYear) : Number(rawYear);
-      if (year < 1000) return NO_REPORT_CODE_MONTH;
-      return `${year}-${rawMonth.padStart(2, "0")}`;
-    }
-
-    function reportCodeMonthLabel(value) {
-      if (value === NO_REPORT_CODE_MONTH) return "شهر الكود غير مسجّل";
-      return value.replace(/^(\d{4})-(\d{2})$/, "$2 / $1");
-    }
+    const NO_REPORT_CODE_MONTH = window.AlfaReportCodeMonth.MISSING;
+    const reportRowCodeMonth = window.AlfaReportCodeMonth.rowCodeMonth;
+    const reportCodeMonthLabel = window.AlfaReportCodeMonth.label;
 
     function reportCodeMonthValue() {
       return document.getElementById("reportCodeMonth")?.value || "";
@@ -6190,169 +6179,30 @@
     }
 
     function reportStages(reportKey) {
-      const spec = reportSpec(reportKey);
-      const showArchived = reportShowArchived();
-      const q = reportSearchText().toLowerCase();
-      const matchesSearch = (r) => !q || spec.haystack(r).map((v) => String(v == null ? "" : v)).join(" ").toLowerCase().indexOf(q) !== -1;
-      const inScope = spec.source;
-      const base = showArchived ? inScope : inScope.filter((r) => !r.archived);
-      const codeMonth = reportKey === "r_workvolume" ? "" : reportCodeMonthValue();
-      const monthsMatch = r => !codeMonth || reportRowCodeMonth(r) === codeMonth;
-      const inMonth = base.filter(monthsMatch);
-      const inPeriod = inMonth.filter((r) => isWithinReportPeriod(r.createdAt));
-      const statusValue = reportStatusFilterValue(reportKey);
-      const inStatus = statusValue ? inPeriod.filter((r) => reportStatusKey(reportKey, r) === statusValue) : inPeriod;
-      const matched = inStatus.filter(matchesSearch);
-      const archivedExcluded = showArchived ? 0
-        : inScope.filter((r) => r.archived && monthsMatch(r) && isWithinReportPeriod(r.createdAt) && (!statusValue || reportStatusKey(reportKey, r) === statusValue) && matchesSearch(r)).length;
-      return {
-        rows: matched,
-        stats: {
-          inScope: inScope.length,
-          base: base.length,
-          inPeriod: inPeriod.length,
-          matched: matched.length,
-          codeMonth,
-          inMonth: inMonth.length,
-          outsideCodeMonth: base.length - inMonth.length,
-          missingCodeMonth: base.filter(r => reportRowCodeMonth(r) === NO_REPORT_CODE_MONTH).length,
-          outsidePeriod: inMonth.length - inPeriod.length,
-          outsideStatus: inPeriod.length - inStatus.length,
-          outsideSearch: inStatus.length - matched.length,
-          statusLabel: statusValue ? reportStatusLabel(reportKey, statusValue) : "",
-          archivedExcluded: archivedExcluded,
-          showArchived: showArchived,
-          query: reportSearchText(),
-          ownOnly: myDataScope() !== "all"
-        }
-      };
+      return window.AlfaReportFilters.filter({
+        reportKey: reportKey,
+        spec: reportSpec(reportKey),
+        showArchived: reportShowArchived(),
+        searchText: reportSearchText(),
+        codeMonthValue: reportCodeMonthValue(),
+        statusValue: reportStatusFilterValue(reportKey),
+        withinPeriod: isWithinReportPeriod,
+        statusKey: reportStatusKey,
+        statusLabel: reportStatusLabel,
+        rowCodeMonth: reportRowCodeMonth,
+        missingMonth: NO_REPORT_CODE_MONTH,
+        ownOnly: myDataScope() !== "all"
+      });
     }
 
     function getFilteredReportData(reportKey) {
-      const stage = reportStages(reportKey);
-      const stats = stage.stats;
-      const rows = stage.rows;
-
-      if (reportKey === "r_barcode") {
-        return {
-          title: "1) تقرير حالة كل باركود",
-          /* v163 — اسم المريض والشركة جنب الكود، بنفس تعبئة العرض اللي في السجل */
-          headers: ["الكود", "اسم المريض", "الشركة", "الفرع", "السنة", "الشهر", "الحالة", "المراجع", "التاريخ والوقت"],
-          rows: rows.map((t) => {
-            const prof = transferDisplayProfile(t);
-            return [
-              t.barcode,
-              prof.patientName || "-",
-              prof.contract || "-",
-              t.branchName || "-",
-              t.year,
-              t.month,
-              (STATUS_LABELS[t.status] || { text: t.status }).text,
-              t.receivedByName,
-              t.createdAtText
-            ];
-          }),
-          rawItems: rows,
-          stats: stats
-        };
-      }
-
-      if (reportKey === "r_errors") {
-        const byBranch = Object.create(null);
-        rows.forEach((e) => {
-          const g = byBranch[e.branch] || (byBranch[e.branch] = { total: 0, open: 0, resolved: 0 });
-          g.total += 1;
-          if (e.resolved) g.resolved += 1; else g.open += 1;
-        });
-        const ranked = Object.entries(byBranch).sort((a, b) => b[1].total - a[1].total);
-        return {
-          title: "2) تقرير أخطاء الفروع وتحليل الأداء",
-          headers: ["الترتيب", "الفرع", "عدد الأخطاء", "معلق", "تم الحل"],
-          rows: ranked.map(([br, g], idx) => [String(idx + 1), br, String(g.total), String(g.open), String(g.resolved)]),
-          rawItems: ranked,
-          details: rows,
-          /* v78 — تفاصيل الأخطاء بقت جزء من بيانات التقرير نفسه، مش الجدول اللي
-             تحت على الشاشة بس. الصفوف دي هي نفس الصفوف اللي الملخص بيتحسب منها
-             (rows)، فالأرقام والتفاصيل ما يقدروش يختلفوا في أي تصدير. */
-          detailsSection: {
-            title: "تفاصيل الأخطاء",
-            headers: ["الكود", "الفرع", "المريض", "الشركة", "نوع الخطأ", "الحالة", "وقت التسجيل", "وقت الحل"],
-            rows: rows.map((e) => [
-              e.accN,
-              e.branch || "-",
-              e.patientName || "-",
-              e.contract || "-",
-              e.mistake || "-",
-              e.resolved ? "تم الحل" : "معلق",
-              e.createdAtText || "-",
-              e.resolved ? (formatTimestamp(e.resolvedAt) || "-") : "-"
-            ])
-          },
-          stats: stats
-        };
-      }
-
-      if (reportKey === "r_relations") {
-        return {
-          title: "3) تقرير تحويلات العلاقات العامة",
-          headers: ["الكود", "الفرع", "مسؤول العلاقات", "الشروط / الملاحظات", "الحالة", "وقت الفتح", "وقت الاستلام للفرز"],
-          rows: rows.map((r) => [
-            r.barcode,
-            r.branchName || "-",
-            r.repName,
-            r.notes || "-",
-            r.status === "received_for_sorting" ? "تم الاستلام / الفرز" : "معلق علاقات",
-            r.openedAtText,
-            r.receivedAtText || "-"
-          ]),
-          rawItems: rows,
-          stats: stats
-        };
-      }
-
-      if (reportKey === "r_workvolume") {
-        const branchFilter = String(workVolumeState.branchFilter || "");
-        const scoped = branchFilter ? rows.filter((r) => r.branchCode === branchFilter) : rows;
-        const agg = workVolumeAggregate(scoped);
-        const daySet = Object.create(null);
-        scoped.forEach(function (r) { if (r.day) daySet[r.day] = true; });
-        const totals = agg.reduce(function (acc, g) {
-          acc.branches += 1;
-          acc.cash += g.cash;
-          acc.ajel += g.ajel;
-          acc.total += g.total;
-          return acc;
-        }, { branches: 0, cash: 0, ajel: 0, total: 0 });
-        totals.days = Object.keys(daySet).length;
-        totals.avg = totals.days ? Math.round((totals.total / totals.days) * 10) / 10 : 0;
-        const bodyRows = agg.map(function (g, idx) {
-          return [idx + 1, g.branchName, g.branchCode, g.cash, g.ajel, g.total, g.days, g.avg];
-        });
-        return {
-          title: "5) تقرير حجم عمل الفروع (نقدي / آجل من ملفات Work amount)",
-          headers: ["الترتيب", "الفرع", "كود الفرع", "عدد النقدي", "عدد الآجل", "الإجمالي", "أيام العمل", "متوسط اليوم"],
-          rows: bodyRows.concat(bodyRows.length ? [["", "الإجمالي", totals.branches + " فرع", totals.cash, totals.ajel, totals.total, totals.days, totals.avg]] : []),
-          rawItems: agg,
-          totals: totals,
-          stats: stats
-        };
-      }
-
-      return {
-        title: "4) تقرير الاستثناءات والمسؤولين",
-        headers: ["الكود", "الفرع", "مانح الاستثناء", "المسؤول داخل الشركة", "الشروط / الملاحظات", "المراجع", "التاريخ"],
-        rows: rows.map((x) => [
-          x.barcode,
-          x.branchName || "-",
-          x.grantedBy,
-          x.internalResp,
-          x.notes || "-",
-          x.approvedByName,
-          x.approvedAtText
-        ]),
-        rawItems: rows,
-        stats: stats
-      };
+      return window.AlfaReportData.prepare(reportKey, reportStages(reportKey), {
+        transferDisplayProfile: transferDisplayProfile,
+        STATUS_LABELS: STATUS_LABELS,
+        formatTimestamp: formatTimestamp,
+        workVolumeAggregate: workVolumeAggregate,
+        branchFilter: workVolumeState.branchFilter
+      });
     }
 
     /* ============================================================
@@ -6377,16 +6227,7 @@
       branchFilter: ""
     };
 
-    function workVolumeHash(text) {
-      let h1 = 0x811c9dc5, h2 = 0x01000193;
-      const s = String(text || "");
-      for (let i = 0; i < s.length; i++) {
-        const c = s.charCodeAt(i);
-        h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
-        h2 = Math.imul(h2 + c + i, 2654435761) >>> 0;
-      }
-      return h1.toString(16).padStart(8, "0") + h2.toString(16).padStart(8, "0");
-    }
+    const workVolumeHash = window.AlfaPureUtils.workVolumeHash;
 
     /* شركة الكود من صف التقرير نفسه (نفس قاعدة شاشة المراجعة) */
     function workVolumeIsExcluded(report, code) {
@@ -6403,103 +6244,23 @@
     }
 
     /* أعداد التقرير لكل (فرع + يوم) — نقدي و آجل، من غير المستثنى */
-    function workVolumeCountsOfReport(report, fileName) {
-      if (!report || !Array.isArray(report.codes)) return [];
-      try { cashParseExcluded(); } catch (e) {}
-      const dayOf = Object.create(null);
-      (report.rows || []).forEach(function (r) {
-        const k = cashDigits(r.accNo || "");
-        if (k && !dayOf[k] && r.day) dayOf[k] = String(r.day).slice(0, 10);
-      });
-      const fallbackDay = (report.dayMin && report.dayMin.iso)
-        ? String(report.dayMin.iso).slice(0, 10)
-        : ((report.dayMax && report.dayMax.iso) ? String(report.dayMax.iso).slice(0, 10) : todayCairoStr());
-      const buckets = Object.create(null);
-      const bump = function (code, kind) {
-        const digits = cashDigits(code);
-        if (!digits) return;
-        const br = workVolumeBranchOf(code);
-        if (!br) return;
-        const day = dayOf[digits] || fallbackDay;
-        const key = br + "|" + day;
-        const b = buckets[key] || (buckets[key] = { branch: br, day: day, cash: 0, ajel: 0, codes: [] });
-        if (kind === "ajel") b.ajel += 1; else b.cash += 1;
-        b.codes.push(digits + (kind === "ajel" ? "a" : "c"));
-      };
-      (report.codes || []).forEach(function (code) {
-        if (workVolumeIsExcluded(report, code)) return;
-        bump(code, "cash");
-      });
-      (report.ajelCodes || []).forEach(function (code) {
-        if (workVolumeIsExcluded(report, code)) return;
-        bump(code, "ajel");
-      });
-      return Object.keys(buckets).map(function (k) {
-        const b = buckets[k];
-        const sig = b.codes.slice().sort().join(",");
-        return {
-          branch_code: b.branch,
-          work_day: b.day,
-          cash_count: b.cash,
-          ajel_count: b.ajel,
-          file_name: String(fileName || "").slice(0, 200),
-          fingerprint: "wv1|" + b.branch + "|" + b.day + "|" + workVolumeHash(sig) + "|" + sig.length
-        };
-      }).filter(function (r) { return (r.cash_count + r.ajel_count) > 0; });
-    }
+    const workVolumeCalculations = window.AlfaWorkVolumeCalculations.create({
+      parseExcluded: cashParseExcluded, digits: cashDigits,
+      today: todayCairoStr, branchOf: workVolumeBranchOf,
+      isExcluded: workVolumeIsExcluded, hash: workVolumeHash
+    });
+    const workVolumeCountsOfReport = workVolumeCalculations.countsOfReport;
 
-    function workVolumeQueueRead() {
-      try { return JSON.parse(localStorage.getItem(WORK_VOLUME_QUEUE_KEY) || "[]") || []; } catch (e) { return []; }
-    }
 
-    function workVolumeQueueWrite(list) {
-      // Never silently discard old unsent work. Preserve all rows or report storage failure.
-      try {
-        localStorage.setItem(WORK_VOLUME_QUEUE_KEY, JSON.stringify(list || []));
-        return true;
-      } catch (e) {
-        console.error('[ALFA_WORK_VOLUME_QUEUE_WRITE_FAILED]', e);
-        if (window.AlfaDiagnostics && typeof window.AlfaDiagnostics.report === 'function') {
-          try { window.AlfaDiagnostics.report('WORK_VOLUME_QUEUE_WRITE_FAILED', { stage: 'local_queue' }); } catch (_) {}
-        }
-        return false;
-      }
-    }
-
-    function workVolumeQueuePush(rows) {
-      const q = workVolumeQueueRead();
-      const seen = Object.create(null);
-      q.forEach(function (r) { if (r && r.fingerprint) seen[r.fingerprint] = true; });
-      (rows || []).forEach(function (r) {
-        if (!r || !r.fingerprint || seen[r.fingerprint]) return;
-        seen[r.fingerprint] = true;
-        q.push(r);
-      });
-      workVolumeQueueWrite(q);
-    }
-
-    async function workVolumeSend(rows) {
-      if (!rows || !rows.length) return true;
-      try {
-        const res = await sb.rpc(WORK_VOLUME_RPC, { p_rows: rows });
-        if (res && res.error) throw res.error;
-        return true;
-      } catch (e) {
-        return false;
-      }
-    }
-
-    async function workVolumeFlushQueue() {
-      const q = workVolumeQueueRead();
-      if (!q.length) return;
-      const ok = await workVolumeSend(q);
-      if (ok) {
-        // Only remove entries from this successful snapshot; retain entries added while RPC was pending.
-        const sent = new Set(q.map(function (r) { return r && r.fingerprint; }).filter(Boolean));
-        const current = workVolumeQueueRead();
-        workVolumeQueueWrite(current.filter(function (r) { return !r || !sent.has(r.fingerprint); }));
-      }
-    }
+    const workVolumeService = window.AlfaWorkVolumeService.create({
+      sb: sb, rpcName: WORK_VOLUME_RPC, queueKey: WORK_VOLUME_QUEUE_KEY,
+      storage: window.localStorage
+    });
+    const workVolumeQueueRead = workVolumeService.queueRead;
+    const workVolumeQueueWrite = workVolumeService.queueWrite;
+    const workVolumeQueuePush = workVolumeService.queuePush;
+    const workVolumeSend = workVolumeService.send;
+    const workVolumeFlushQueue = workVolumeService.flushQueue;
 
     /* بيتنادى بعد ما التقرير يتقري — أعداد بس، من غير أي مبلغ */
     async function workVolumeRecordReport(report, fileName) {
@@ -6528,25 +6289,17 @@
       return role === "admin" || role === "supervisor";
     }
 
+    const workVolumeRepository = window.AlfaWorkVolumeRepository.create({
+      db: sb, table: WORK_VOLUME_TABLE, maxRows: WORK_VOLUME_MAX_ROWS
+    });
+
     async function workVolumeLoad(force) {
       if (workVolumeState.loading) return;
       if (workVolumeState.loaded && !force) return;
       workVolumeState.loading = true;
       workVolumeState.error = "";
-      const out = [];
       try {
-        const pageSize = 1000;
-        for (let from = 0; from < WORK_VOLUME_MAX_ROWS; from += pageSize) {
-          const res = await sb.from(WORK_VOLUME_TABLE)
-            .select("id,branch_code,work_day,cash_count,ajel_count,file_name")
-            .order("work_day", { ascending: false })
-            .order("id", { ascending: false })
-            .range(from, from + pageSize - 1);
-          if (res.error) throw res.error;
-          const batch = res.data || [];
-          batch.forEach(function (r) { out.push(r); });
-          if (batch.length < pageSize) break;
-        }
+        const out = await workVolumeRepository.loadRows();
         workVolumeState.rows = out;
         workVolumeState.loaded = true;
       } catch (e) {
@@ -6561,76 +6314,15 @@
       try { renderReports(); } catch (e) {}
     }
 
-    function workVolumeBranchName(code) {
-      const list = (typeof BRANCHES !== "undefined" && Array.isArray(BRANCHES)) ? BRANCHES : [];
-      const b = list.find(function (x) { return String(x.code) === String(code); });
-      const name = b ? String(b.name || "").trim() : "";
-      return name || (code ? "غير معروف" : "-");
-    }
-
-    function workVolumeBranchLabel(code) {
-      const padded = (typeof formatBranch3 === "function") ? formatBranch3(code) : String(code);
-      return padded + " — " + workVolumeBranchName(code);
-    }
-
-    function workVolumeReportRows() {
-      return (workVolumeState.rows || []).map(function (r) {
-        const code = String(r.branch_code || "");
-        const day = String(r.work_day || "").slice(0, 10);
-        return {
-          branchCode: code,
-          branchName: workVolumeBranchName(code),
-          day: day,
-          cash: Number(r.cash_count || 0) || 0,
-          ajel: Number(r.ajel_count || 0) || 0,
-          fileName: String(r.file_name || ""),
-          createdAt: day ? (day + "T12:00:00+02:00") : "",
-          archived: false
-        };
-      });
-    }
-
-    function workVolumeAggregate(rows) {
-      const map = Object.create(null);
-      (rows || []).forEach(function (r) {
-        const key = r.branchCode || "-";
-        const g = map[key] || (map[key] = { branchCode: key, branchName: r.branchName || key, cash: 0, ajel: 0, days: Object.create(null) });
-        g.cash += Number(r.cash || 0);
-        g.ajel += Number(r.ajel || 0);
-        if (r.day) g.days[r.day] = true;
-      });
-      const list = Object.keys(map).map(function (k) {
-        const g = map[k];
-        const days = Object.keys(g.days).length;
-        const total = g.cash + g.ajel;
-        return {
-          branchCode: g.branchCode,
-          branchName: g.branchName,
-          cash: g.cash,
-          ajel: g.ajel,
-          total: total,
-          days: days,
-          avg: days ? Math.round((total / days) * 10) / 10 : 0
-        };
-      });
-      list.sort(function (a, b) {
-        return (b.total - a.total) || String(a.branchCode).localeCompare(String(b.branchCode));
-      });
-      return list;
-    }
-
-    function workVolumeBranchOptions() {
-      const seen = Object.create(null);
-      const list = [];
-      (workVolumeState.rows || []).forEach(function (r) {
-        const code = String(r.branch_code || "");
-        if (!code || seen[code]) return;
-        seen[code] = true;
-        list.push({ code: code, label: workVolumeBranchLabel(code) });
-      });
-      list.sort(function (a, b) { return Number(a.code) - Number(b.code); });
-      return list;
-    }
+    const workVolumeViewModel = window.AlfaWorkVolumeViewModel.create({
+      getBranches: function () { return (typeof BRANCHES !== "undefined") ? BRANCHES : []; },
+      formatBranch: function (code) { return (typeof formatBranch3 === "function") ? formatBranch3(code) : String(code); }
+    });
+    const workVolumeBranchName = workVolumeViewModel.branchName;
+    const workVolumeBranchLabel = workVolumeViewModel.branchLabel;
+    function workVolumeReportRows() { return workVolumeViewModel.reportRows(workVolumeState.rows); }
+    const workVolumeAggregate = workVolumeCalculations.aggregate;
+    function workVolumeBranchOptions() { return workVolumeViewModel.branchOptions(workVolumeState.rows); }
 
     window.alfaWorkVolumeAllowed = function () { return workVolumeAllowed(); };
 
@@ -6640,40 +6332,10 @@
     };
 
     function workVolumePanelHtml(data) {
-      const options = ['<option value="">كل الفروع</option>'].concat(
-        workVolumeBranchOptions().map(function (b) {
-          const sel = String(workVolumeState.branchFilter) === String(b.code) ? " selected" : "";
-          return '<option value="' + escapeHtml(b.code) + '"' + sel + ">" + escapeHtml(b.label) + "</option>";
-        })
-      ).join("");
-      const rowsHtml = data.rawItems.length
-        ? data.rawItems.map(function (g, idx) {
-            return `<tr><td>${idx + 1}</td><td>${escapeHtml(g.branchName)}</td><td>${escapeHtml(g.branchCode)}</td><td>${g.cash}</td><td>${g.ajel}</td><td><strong>${g.total}</strong></td><td>${g.days}</td><td>${g.avg}</td></tr>`;
-          }).join("")
-        : `<tr><td class="report-empty" colspan="8" style="text-align:center; color:var(--muted); line-height:26px; padding:18px 8px;">
-             <div style="font-weight:700; color:var(--text);">${escapeHtml(reportEmptyHeadline())}</div>
-             <div style="font-size:12px;">الأعداد بتتحسب من ملفات Work amount اللي بتترفع في شاشة «مراجعة النقدي». ارفع ملف اليوم وهتلاقي الفروع هنا.</div>
-           </td></tr>`;
-      const totals = data.totals;
-      const foot = (totals && totals.total) ? `<tfoot><tr style="font-weight:700; background:var(--surface-2, #f3f6fa);"><td></td><td>الإجمالي</td><td>${totals.branches} فرع</td><td>${totals.cash}</td><td>${totals.ajel}</td><td>${totals.total}</td><td>${totals.days}</td><td>${totals.avg}</td></tr></tfoot>` : "";
-      return `
-        <div class="wv-toolbar" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin-bottom:10px;">
-          <label style="display:flex; align-items:center; gap:6px; font-weight:700; font-size:12px;">
-            <span>الفرع</span>
-            <select id="wvBranchFilter" data-onchange="workVolumeSetBranch(this.value)" style="min-width:220px;">${options}</select>
-          </label>
-          <span style="font-size:11.5px; color:var(--muted); line-height:1.7;">
-            العدد من ملفات Work amount اللي بترفع في «مراجعة النقدي» — أكواد الشركات المستثناة مش داخلة، ومفيش مبالغ.
-            «أيام العمل» = عدد الأيام اللي فيها ملف مرفوع للفرع في الفترة، ومتوسط اليوم = الإجمالي ÷ أيام العمل.
-          </span>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>الترتيب</th><th>الفرع</th><th>كود الفرع</th><th>عدد النقدي</th><th>عدد الآجل</th><th>الإجمالي</th><th>أيام العمل</th><th>متوسط اليوم</th></tr></thead>
-            <tbody>${rowsHtml}</tbody>
-            ${foot}
-          </table>
-        </div>`;
+      return window.AlfaWorkVolumeReportUI.render(
+        data, workVolumeBranchOptions(), workVolumeState.branchFilter,
+        escapeHtml, reportEmptyHeadline
+      );
     }
 
     /* الجملة اللي بتقول الفترة، أو «مفيش بيانات» لو مفيش فترة */
@@ -6890,28 +6552,28 @@
       return `all_${todayCairoStr()}`;
     }
 
-    function downloadFileBlob(filename, content, mimeType) {
-      const blob = new Blob([content], { type: mimeType });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
-    }
 
-    function formatCsvRow(arr) {
-      return arr.map((v) => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",");
-    }
 
     /* v78 — أقسام التصدير: القسم الأول هو التقرير زي ما هو، وأي قسم إضافي
        بيتبع نفس الفلاتر بالظبط (نفس الصفوف المفلترة)، عشان الأرقام والتفاصيل
        ما يختلفوش في الملف اللي بيطلع. */
-    function reportSections(dataset) {
-      const sections = [{ title: dataset.title, headers: dataset.headers, rows: dataset.rows }];
-      if (dataset.detailsSection && dataset.detailsSection.rows.length) sections.push(dataset.detailsSection);
-      return sections;
-    }
+    const reportSections = window.AlfaReportData.sections;
+
+    const reportExportEngine = window.AlfaReportExportEngines.create({
+      escapeHtml: escapeHtml,
+      reportDateAndCodeMonthText: reportDateAndCodeMonthText,
+      reportSections: reportSections,
+      state: state,
+      showToast: showToast,
+      addAuditLog: addAuditLog,
+      saveState: saveState,
+      getPeriodLabelText: getPeriodLabelText,
+      nowFormatted: nowFormatted
+    });
+    const downloadFileBlob = reportExportEngine.downloadFileBlob;
+    const formatCsvRow = reportExportEngine.formatCsvRow;
+    const buildExcelHtmlTable = reportExportEngine.buildExcelHtmlTable;
+    const openPdfPrintView = reportExportEngine.openPdfPrintView;
 
     function exportCurrentReportCsv() {
       const data = getFilteredReportData(activeReportTab);
@@ -6954,44 +6616,6 @@
       showToast("تم تصدير جميع التقارير بصيغة CSV");
     }
 
-    function buildExcelHtmlTable(datasetList) {
-      const periodText = escapeHtml(reportDateAndCodeMonthText());
-      const sectionsHtml = datasetList
-        .flatMap((d) => reportSections(d))
-        .map((sec) => {
-          const ths = sec.headers.map((h) => `<th style="background:#0f4c81;color:#ffffff;border:1px solid #cbd5e1;padding:8px;">${escapeHtml(h)}</th>`).join("");
-          const trs = sec.rows.length
-            ? sec.rows
-                .map(
-                  (row) =>
-                    `<tr>${row.map((cell) => `<td style="border:1px solid #cbd5e1;padding:7px;text-align:right;">${escapeHtml(cell)}</td>`).join("")}</tr>`
-                )
-                .join("")
-            : `<tr><td colspan="${sec.headers.length}" style="border:1px solid #cbd5e1;padding:8px;text-align:center;">لا توجد بيانات مطابقة للفلاتر المحددة</td></tr>`;
-
-          return `
-            <h3 style="margin:18px 0 8px;color:#0f4c81;font-family:Cairo,Tahoma,sans-serif;">${escapeHtml(sec.title)}</h3>
-            <table style="border-collapse:collapse;width:100%;font-family:Cairo,Tahoma,sans-serif;font-size:12px;">
-              <thead><tr>${ths}</tr></thead>
-              <tbody>${trs}</tbody>
-            </table>
-          `;
-        })
-        .join("");
-
-      return `
-        <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40" dir="rtl" lang="ar">
-        <head>
-          <meta http-equiv="content-type" content="text/html; charset=UTF-8" />
-        </head>
-        <body dir="rtl">
-          <h2 style="color:#0f4c81;font-family:Cairo,Tahoma,sans-serif;">${escapeHtml(state.ui.appTitle)}</h2>
-          <p style="font-weight:bold;font-family:Cairo,Tahoma,sans-serif;">${periodText}</p>
-          ${sectionsHtml}
-        </body>
-        </html>
-      `;
-    }
 
     function exportCurrentReportExcel() {
       const data = getFilteredReportData(activeReportTab);
@@ -7011,93 +6635,6 @@
       showToast("تم تصدير جميع التقارير بصيغة Excel (.xls)");
     }
 
-    function openPdfPrintView(datasetList, docTitle) {
-      const periodText = escapeHtml(reportDateAndCodeMonthText());
-      const sectionsHtml = datasetList
-        .flatMap((d) => reportSections(d))
-        .map((sec) => {
-          const ths = sec.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join("");
-          const trs = sec.rows.length
-            ? sec.rows
-                .map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`)
-                .join("")
-            : `<tr><td colspan="${sec.headers.length}" style="text-align:center;color:#64748b;">لا توجد بيانات مطابقة للفلاتر المحددة</td></tr>`;
-
-          return `
-            <div class="report-block">
-              <h3>${escapeHtml(sec.title)} <span class="count-badge">(${sec.rows.length} سجل)</span></h3>
-              <table>
-                <thead><tr>${ths}</tr></thead>
-                <tbody>${trs}</tbody>
-              </table>
-            </div>
-          `;
-        })
-        .join("");
-
-      const printWindow = window.open("", "_blank", "width=980,height=720");
-      if (!printWindow) {
-        showToast("يرجى السماح بالنوافذ المنبثقة (Pop-ups) لتصدير PDF");
-        return;
-      }
-
-      printWindow.document.open();
-      printWindow.document.write(`
-        <!DOCTYPE html>
-        <html lang="ar" dir="rtl">
-        <head>
-          <meta charset="UTF-8" />
-          <title>${escapeHtml(docTitle)}</title>
-          <link rel="stylesheet" href="vendor/fonts.css" />
-          <style>
-            * { box-sizing: border-box; font-family: 'Cairo', sans-serif; }
-            body { margin: 24px; color: #0f172a; background: #fff; direction: rtl; }
-            .header { border-bottom: 3px solid #0f4c81; padding-bottom: 12px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
-            .header h1 { font-size: 20px; color: #0f4c81; margin: 0; }
-            .meta { font-size: 13px; color: #334155; font-weight: 700; }
-            .report-block { margin-bottom: 24px; page-break-inside: avoid; }
-            .report-block h3 { font-size: 15px; color: #0f4c81; margin-bottom: 8px; }
-            .count-badge { font-size: 12px; color: #64748b; font-weight: 600; }
-            table { width: 100%; border-collapse: collapse; font-size: 12px; }
-            th, td { border: 1px solid #cbd5e1; padding: 7px 9px; text-align: right; }
-            th { background: #f1f5f9; font-weight: 800; color: #0f172a; }
-            .print-actions { margin-bottom: 16px; display: flex; gap: 10px; }
-            .print-btn { background: #0f4c81; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; font-weight: 700; cursor: pointer; }
-            @media print {
-              .print-actions { display: none; }
-              body { margin: 10px; }
-            }
-          </style>
-        </head>
-        <body>
-          <div class="print-actions">
-            <button class="print-btn" data-onclick="window.print()">حفظ كـ PDF / طباعة</button>
-          </div>
-          <div class="header">
-            <div>
-              <h1>${escapeHtml(state.ui.appTitle)} — ${escapeHtml(docTitle)}</h1>
-              <div class="meta">${escapeHtml(state.ui.companyName)}</div>
-            </div>
-            <div class="meta">
-              <div>${periodText}</div>
-              <div>تاريخ الإصدار: ${escapeHtml(nowFormatted())}</div>
-            </div>
-          </div>
-          ${sectionsHtml}
-        </body>
-        </html>
-      `);
-      printWindow.document.close();
-      setTimeout(() => {
-        try {
-          printWindow.focus();
-          printWindow.print();
-        } catch {}
-      }, 300);
-
-      addAuditLog("التقارير", `تصدير/طباعة ${docTitle} PDF`, "-", getPeriodLabelText());
-      saveState();
-    }
 
     function exportCurrentReportPdf() {
       const data = getFilteredReportData(activeReportTab);
@@ -10109,9 +9646,7 @@
       treeIsBranchFolder: false
     };
 
-    function cashDigits(value) {
-      return String(value == null ? "" : value).replace(/[^0-9]/g, "");
-    }
+    const cashDigits = window.AlfaPureUtils.cashDigits;
 
     function cashByCode(code) {
       const r = cashState.report;
@@ -10203,16 +9738,11 @@
     /* v139 — الاستثناء على «الشركة» (payer) اللي في عمود «الشركة»:
        ليها كود زي 500111 واسم زي «قائمه 2025»، والخانة بتقبل الاتنين.
        فرع الكود (72 / 197) مبقاش له علاقة بالاستثناء. */
-    function cashNormPayerName(value) {
-      let s = String(value == null ? "" : value);
-      if (window.AlfaCore && typeof window.AlfaCore.toAsciiDigits === "function") {
-        s = window.AlfaCore.toAsciiDigits(s);
-      }
-      s = s.replace(/[\u0640]/g, "").replace(/[\u064B-\u0652\u0670]/g, "");
-      s = s.replace(/[\u0623\u0625\u0622]/g, "\u0627").replace(/\u0649/g, "\u064A").replace(/\u0629/g, "\u0647");
-      s = s.replace(/\s+/g, " ").trim().toLowerCase();
-      return s;
-    }
+
+    const cashExclusions = window.AlfaCashExclusions.create({ digits: cashDigits });
+    const cashNormPayerName = cashExclusions.normPayerName;
+    const cashExcludedLineParts = cashExclusions.lineParts;
+    function cashExcludedLines() { return cashExclusions.excludedLines(cashState.excludedText); }
 
     /* شركة الكود: الكود والاسم من صف التقرير نفسه */
     function cashPayerOf(code) {
@@ -10243,41 +9773,14 @@
     }
 
     /* سطور الخانة زي ما هي (كود شركة أو اسم شركة) */
-    function cashExcludedLines() {
-      return String(cashState.excludedText || "")
-        .split(/\r?\n/)
-        .map(function (line) { return String(line).replace(/\s+/g, " ").trim(); })
-        .filter(Boolean);
-    }
 
     /* v148 — قاعدة السطر واحدة في التحليل وفي الملاحظة:
        الأرقام كود بس لو هي في أول السطر. «قائمه 2025» سطر اسم كامل،
        مش كود 2025 + اسم «قائمه» (ده كان بيطابق شركة بالغلط في الملاحظة
        وهو مش مستثنى فعلًا). */
-    const CASH_EXCLUDED_LEAD_CODE = /^([0-9\u0660-\u0669\u06F0-\u06F9]+)(?![0-9\u0660-\u0669\u06F0-\u06F9])/;
-    function cashExcludedLineParts(line) {
-      const text = String(line == null ? "" : line).replace(/\s+/g, " ").trim();
-      const lead = text.match(CASH_EXCLUDED_LEAD_CODE);
-      const codePart = lead ? lead[1] : "";
-      const digits = codePart ? cashDigits(codePart).replace(/^0+/, "") : "";
-      const rest = codePart ? text.slice(codePart.length).replace(/^[\s\-–—:·•]+/, "").trim() : text;
-      const nameSource = codePart ? rest : text;
-      const parts = nameSource.split(/[·•,،;؛\|]+/).map(function (x) { return cashNormPayerName(x); }).filter(Boolean);
-      return { text: text, codePart: codePart, digits: digits, rest: rest, parts: parts };
-    }
 
     function cashParseExcluded() {
-      const map = {};
-      cashExcludedLines().forEach(function (line) {
-        const p = cashExcludedLineParts(line);
-        if (p.digits) map["id:" + p.digits] = true;
-        const nameKey = cashNormPayerName(p.rest);
-        if (nameKey) map["name:" + nameKey] = true;
-        p.parts.forEach(function (k) {
-          if (k) map["name:" + k] = true;
-        });
-      });
-      cashState.excluded = map;
+      cashState.excluded = cashExclusions.parseExcluded(cashState.excludedText);
       cashState.excludedSig = String(cashState.excludedText || "");
     }
 
@@ -10326,32 +9829,13 @@
       return "";
     }
 
+    const cashFileReader = window.AlfaCashFileReader.create({ branchFromDigits: cashBranchFromDigits });
+    const cashCodeFromFileName = cashFileReader.codeFromFileName;
+    const cashParseOneReport = cashFileReader.parseOneReport;
+
     /* v128 — قراءة كود من اسم الملف بأكتر من شكل:
        فرع-فترة-تسلسل (197-26-12-00125 أو 197261200125)،
        أو التسلسل الأول والفرع في الآخر (00125-12-26-197). */
-    function cashCodeFromFileName(name) {
-      const base = String(name || "").replace(/\.[^.]+$/, "");
-      const runs = base.match(/\d+/g) || [];
-      if (!runs.length) return { branch: "", digits: "" };
-      const concat = runs.join("");
-      let br = cashBranchFromDigits(concat);
-      if (br) return { branch: br, digits: concat };
-      if (runs.length >= 3) {
-        const api = window.AlfaCodes;
-        const last = String(runs[runs.length - 1]).replace(/^0+/, "");
-        const knownLast = api && api.BRANCHES && api.BRANCHES[last];
-        if (knownLast) {
-          const seq = runs[0];
-          const mm = runs.length >= 4 ? runs[runs.length - 3] : runs[1];
-          const yy = runs.length >= 4 ? runs[runs.length - 2] : runs[2];
-          const rebuilt = last + yy + mm + seq;
-          br = cashBranchFromDigits(rebuilt);
-          if (br) return { branch: br, digits: rebuilt };
-        }
-      }
-      return { branch: "", digits: concat };
-    }
-
     /* اسم فولدر زي «72 أكتوبر…» أو «197 الشروق…»: بنجرب الأرقام اللي في أوله
        على قايمة الفروع، ولو مش معروفة بنقص رقم ونعيد. */
     function cashBranchFromLabel(name) {
@@ -11608,16 +11092,12 @@
       /* المطابقة بمحرّك الإضافة v1.9 نفسه: codes.js بيفهرس الأرقام الموصولة
          في اسم الملف، فـ 197-26-12-00125.jpg و 197261200125.jpg و
          197 26 12 00125 (1).jpg كلهم يتطابقوا مع نفس الكود. */
-      const index = window.AlfaCodes.buildIndex(cashState.files);
-      const present = [];
-      const missing = [];
-      cashCodes().forEach(function (code) {
-        const d = cashDigits(code);
-        const files = window.AlfaCodes.filesForCode(index, d);
-        if (files && files.length) present.push({ code: d, files: files });
-        else missing.push(d);
+      cashState.match = window.AlfaCashMatcher.match({
+        files: cashState.files,
+        codes: cashCodes(),
+        digits: cashDigits,
+        codeApi: window.AlfaCodes
       });
-      cashState.match = { present: present, missing: missing };
       cashState.reviewIdx = -1;
       /* v120 — شاشة المراجعة تبدأ من أول كود لسه ما اتقررش */
       cashState.presentIdx = null;
@@ -11692,23 +11172,28 @@
       return list[cashState.reviewIdx];
     }
 
-    function cashDecide(code, decisionState, reason) {
-      const d = cashDigits(code);
-      if (!d) return;
-      /* v171 — الرفض مبيتقفش على النص: فاضي = رفض من غير ملاحظة (زي الأول) */
-      cashState.decisions[d] = {
-        state: decisionState,
-        reason: decisionState === "rejected" ? String(reason).trim() : "",
-        at: nowIso()
-      };
-      const list = cashReviewList();
-      let next = cashState.reviewIdx + 1;
-      if (next >= list.length) {
-        next = list.findIndex(function (item) { return !cashState.decisions[cashDigits(item.code)]; });
-      }
-      cashState.reviewIdx = next < 0 ? cashState.reviewIdx : next;
+    async function cashDecide(code, decisionState, reason) {
+      const draft = window.AlfaCashDecisions.prepare({
+        code: code, state: decisionState, reason: reason,
+        digits: cashDigits, decisions: cashState.decisions,
+        reviewList: cashReviewList(), reviewIdx: cashState.reviewIdx,
+        now: nowIso
+      });
+      if (!draft) return;
+      const d = draft.code;
+      const previousDecision = cashState.decisions[d];
+      cashState.decisions[d] = draft.decision;
+      cashState.reviewIdx = draft.nextIndex;
       /* v111 — القرار بيتحفظ على الجهاز عشان يفضل بعد إعادة التحميل (نفس اليوم بس) */
-      cashPersistDecisions();
+      const saved = await cashPersistDecisions();
+      if (!saved) {
+        if (previousDecision) cashState.decisions[d] = previousDecision;
+        else delete cashState.decisions[d];
+        renderCashScreen();
+        showToast("فشل حفظ قرار النقدي على الجهاز. لم يتم تأكيد القرار، حاول مرة أخرى.");
+        console.error('[ALFA_CASH_IDB_SAVE_FAILED]');
+        return false;
+      }
       /* v114 — عدّاد المراجع: كل كود بيتحسب مرة واحدة في اليوم لكل فرع،
          ومفيش أي سطر في الداتابيز لكل كود. التفريغ بيحصل على دفعات. */
       try { reviewCountDecision(code); } catch (e) { /* العدّاد ما يمنعش القرار */ }
@@ -11720,14 +11205,12 @@
       renderCashScreen();
       if (decisionState === "ok") showToast("اتسجل مستند صحيح نقدي — " + cashDisplayCode(d));
       else showToast("اترفض — " + cashDisplayCode(d));
+      return true;
     }
 
     /* ---------------- ٣) الرسم ---------------- */
 
-    function cashMoney(n) {
-      const v = Number(n || 0);
-      return v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    }
+    const cashMoney = window.AlfaPureUtils.cashMoney;
 
     function cashFact(label, value) {
       return '<div class="cash-fact">' + escapeHtml(label) + "<b>" + escapeHtml(String(value)) + "</b></div>";
@@ -12025,178 +11508,29 @@
       el.innerHTML = "";
     }
 
-    function cashRenderResults() {
-      const counters = document.getElementById("cashCounters");
-      const note = document.getElementById("cashResultNote");
-      const invalidNote = document.getElementById("cashInvalidNote");
-      const ajelNote = document.getElementById("cashAjelNote");
-      const body = document.getElementById("cashIssuesBody");
-      const presentBody = document.getElementById("cashPresentBody");
-      const presentPill = document.getElementById("cashPresentPill");
-      if (!body || !presentBody) return;
-      const r = cashState.report;
-      const m = cashState.match;
-
-      if (!r) {
-        if (counters) counters.innerHTML = "";
-        if (note) note.textContent = "";
-        if (invalidNote) invalidNote.textContent = "";
-        if (ajelNote) ajelNote.textContent = "";
-        body.innerHTML = '<tr><td colspan="6" class="cash-empty">لسه مفيش تقرير.</td></tr>';
-        presentBody.innerHTML = '<tr><td colspan="6" class="cash-empty">لسه مفيش مطابقة.</td></tr>';
-        if (presentPill) presentPill.textContent = "0";
-        cashSyncPushControls();
-        cashPaintDoneBanner();
-        return;
-      }
-
-      const excludedCount = cashCodesAll().filter(function (c) { return cashIsExcluded(c); }).length;
-      const present = cashReviewList().length;
-      const missing = m ? Object.keys(cashMissingSet()).length : 0;
-      const rejected = cashReviewList().filter(function (it) {
-        const dec = cashDecision(it.code);
-        return dec && dec.state === "rejected";
-      }).length;
-      const okCount = cashReviewList().filter(function (it) {
-        const dec = cashDecision(it.code);
-        return dec && dec.state === "ok";
-      }).length;
-
-      if (counters) {
-        counters.innerHTML =
-          '<span>موجود: ' + present + "</span>" +
-          '<span class="cash-miss">ناقص: ' + missing + "</span>" +
-          '<span class="cash-bad">مرفوض: ' + rejected + "</span>" +
-          '<span class="cash-ok">صحيح نقدي: ' + okCount + "</span>" +
-          (excludedCount ? '<span class="cash-mini">مستثنى: ' + excludedCount + "</span>" : "");
-      }
-      /* v169 — مفيش سطر شرح تحت العدّادات */
-      if (note) note.textContent = "";
-      if (invalidNote) {
-        const invalid = Number((r.stats || {}).invalidCodeRows || 0);
-        invalidNote.textContent = invalid ? ("مش كود صحيح: " + invalid + " صف في التقرير (اتشال من المطابقة)") : "";
-        invalidNote.className = invalid ? "cash-note cash-miss" : "cash-note";
-      }
-      if (ajelNote) {
-        const ajel = (r.ajelCodes || []).length;
-        ajelNote.innerHTML = ajel
-          ? ("آجل: " + ajel + " كود بإجمالي " + cashMoney((r.totals || {}).payer) +
-             " — الآجل ملوش مراجعة مستندات هنا، مكانه شاشة استلام التحويلات. " +
-             '<button type="button" class="btn-light" style="padding:3px 9px;font-size:11px;" data-onclick="cashOpenReceivingForBranch(\'' +
-             escapeHtml(cashReportBranchOf({ report: r }).code) + '\')">افتح شاشة الاستلام على الفرع ده</button>')
-          : "";
-        ajelNote.className = "cash-note";
-      }
-
-      const rows = cashIssueRows();
-      body.innerHTML = rows.length
-        ? rows.map(function (row) {
-          const pushed = cashRowPushed(row);
-          const picked = !pushed && cashIsSelected(row.digits);
-          const failed = cashState.pushFailed[row.digits];
-          /* v133 — خانة الملاحظات فاضية للنواقص، والمرفوض فيها سبب الرفض */
-          let noteCell = row.missing
-            ? '<td><button type="button" class="btn-light" style="padding:3px 8px;font-size:11px;" data-onclick="cashShowDiagnostics(\'' + escapeHtml(row.digits) + '\')">ليه؟</button></td>'
-            : "<td>" + escapeHtml(row.note) + "</td>";
-          if (pushed) {
-            noteCell = noteCell.replace("</td>",
-              ' <span class="badge b-green">اتضاف للأخطاء</span></td>');
-          } else if (failed) {
-            noteCell = noteCell.replace("</td>",
-              ' <span class="badge b-red" title="' + escapeHtml(failed) + '">متحفظش</span></td>');
-          }
-          return '<tr class="' + (pushed ? "cash-pushed" : "") + '">' +
-            '<td class="cash-tick">' + (pushed ? "" :
-              '<input type="checkbox" data-cash-pick="' + escapeHtml(row.digits) + '"' +
-              (picked ? " checked" : "") + ' aria-label="تحديد ' + escapeHtml(row.code) + '" />') + "</td>" +
-            "<td><b>" + escapeHtml(row.branch) + "</b></td>" +
-            '<td dir="ltr" style="text-align:center;">' + escapeHtml(row.code) + "</td>" +
-            "<td>" + escapeHtml(row.name) + "</td>" +
-            "<td>" + escapeHtml(row.payer) + "</td>" +
-            noteCell +
-            "</tr>";
-        }).join("")
-        : '<tr><td colspan="6" class="cash-empty">مفيش نواقص ولا مرفوض.</td></tr>';
-
-      cashSyncPushControls();
-
-      const list = cashReviewList();
-      if (presentPill) presentPill.textContent = String(list.length);
-      presentBody.innerHTML = list.length
-        ? list.map(function (item, idx) {
-          const info = cashByCode(item.code) || {};
-          const dec = cashDecision(item.code);
-          const badge = !dec
-            ? '<span class="badge b-gray">لسه</span>'
-            : (dec.state === "ok"
-              ? '<span class="badge b-green">مستند صحيح نقدي</span>'
-              : '<span class="badge b-red">مرفوض</span>');
-          const files = item.files || [];
-          const first = files[0] ? files[0].name : "";
-          const selDigits = cashDigits(item.code);
-          const isSel = cashPreviewIsSelected(selDigits);
-          return '<tr class="cash-sel-row' + (isSel ? " is-sel" : "") + '" data-cash-sel="' + escapeHtml(selDigits) + '">' +
-            '<td dir="ltr" style="text-align:center;">' + escapeHtml(cashDisplayCode(item.code)) + "</td>" +
-            "<td>" + escapeHtml(info.name || "") + "</td>" +
-            "<td>" + escapeHtml(info.payer || "") + "</td>" +
-            "<td>" + badge + (dec && dec.state === "rejected" && dec.reason ? '<div class="cash-mini">' + escapeHtml(dec.reason) + "</div>" : "") + "</td>" +
-            /* v109 — القرار بقى من هنا: قبول أو رفض بسبب، من غير ما نروح لكارت المراجعة */
-            '<td class="cash-row-act">' +
-              '<button type="button" class="btn-accent cash-mini-btn" data-onclick="cashRowApprove(\'' + escapeHtml(String(item.code).replace(/'/g, "\\'")) + '\')">قبول</button>' +
-              '<button type="button" class="btn-danger cash-mini-btn" data-onclick="cashRowRejectOpen(\'' + escapeHtml(String(item.code).replace(/'/g, "\\'")) + '\')">رفض</button>' +
-            "</td>" +
-            "</tr>" + cashRowRejectRow(item);
-        }).join("")
-        : '<tr><td colspan="5" class="cash-empty">مفيش أكواد ليها مستند لسه.</td></tr>';
-
-      cashBindRowRejectInput();
-      /* v118 — لوحة المعاينة بتترسم مع الجدول، والكود المختار هو اللي بيتعرض */
-      cashPreviewPaint();
-      cashPaintDoneBanner();
-    }
-
-    /* ---------------- ٤) المراجعة ---------------- */
-
-    window.cashOpenReview = function (idx) {
-      cashState.reviewIdx = Number(idx) || 0;
-      renderCashScreen();
-      const card = document.getElementById("cashReviewCard");
-      if (card && card.scrollIntoView) card.scrollIntoView({ behavior: "smooth", block: "start" });
-    };
-
-    window.cashPrev = function () {
-      const list = cashReviewList();
-      if (!list.length) return;
-      cashState.reviewIdx = (cashState.reviewIdx - 1 + list.length) % list.length;
-      renderCashScreen();
-    };
-
-    window.cashNext = function () {
-      const list = cashReviewList();
-      if (!list.length) return;
-      cashState.reviewIdx = (cashState.reviewIdx + 1) % list.length;
-      renderCashScreen();
-    };
-
-    window.cashApprove = function () {
-      const item = cashReviewCurrent();
-      if (!item) return;
-      cashDecide(item.code, "ok", "");
-    };
-
-    window.cashReject = function () {
-      const item = cashReviewCurrent();
-      if (!item) return;
-      const input = document.getElementById("cashRejectReason");
-      cashDecide(item.code, "rejected", input ? input.value : "");
-    };
-
-    window.cashPickFile = function (name) {
-      const item = cashReviewCurrent();
-      if (!item) return;
-      const file = (item.files || []).find(function (f) { return f.name === name; });
-      if (file) cashLoadPreview(file, true);
-    };
+    const cashResultsUI = window.AlfaCashResultsUI.create({
+      cashState: cashState,
+      cashCodesAll: cashCodesAll,
+      cashIsExcluded: cashIsExcluded,
+      cashReviewList: cashReviewList,
+      cashMissingSet: cashMissingSet,
+      cashDecision: cashDecision,
+      cashIssueRows: cashIssueRows,
+      cashRowPushed: cashRowPushed,
+      cashByCode: cashByCode,
+      cashDisplayCode: cashDisplayCode,
+      cashMoney: cashMoney,
+      cashDigits: cashDigits,
+      cashReportBranchOf: cashReportBranchOf,
+      cashSyncPushControls: cashSyncPushControls,
+      cashPaintDoneBanner: cashPaintDoneBanner,
+      cashBindRowRejectInput: cashBindRowRejectInput,
+      cashIsSelected: cashIsSelected,
+      escapeHtml: escapeHtml,
+      cashReviewCurrent: cashReviewCurrent,
+      cashLoadPreview: cashLoadPreview
+    });
+    const cashRenderResults = cashResultsUI.renderResults;
 
     function cashReleasePreview() {
       if (cashState.objectUrl) {
@@ -12237,82 +11571,15 @@
       }
     }
 
-    function cashRenderReview() {
-      const panel = document.getElementById("cashReviewPanel");
-      const pill = document.getElementById("cashReviewPill");
-      if (!panel) return;
-      const list = cashReviewList();
-      if (!list.length) {
-        if (pill) pill.textContent = "0 / 0";
-        panel.innerHTML = '<div class="cash-empty">مفيش أكواد ليها مستند لسه. اختَر التقرير والفولدر واعمل مطابقة.</div>';
-        return;
-      }
-      const item = cashReviewCurrent();
-      const idx = Math.max(0, cashState.reviewIdx);
-      const info = cashByCode(item.code) || {};
-      const row = cashRowOf(item.code) || {};
-      const dec = cashDecision(item.code);
-      const done = list.filter(function (x) { return Boolean(cashDecision(x.code)); }).length;
-      if (pill) pill.textContent = done + " / " + list.length;
-
-      const files = item.files || [];
-      const fileList = files.length > 1
-        ? '<ul class="cash-filelist">' + files.map(function (f) {
-          return '<li><button type="button" data-onclick="cashPickFile(\'' + escapeHtml(String(f.name).replace(/'/g, "\\'")) + '\')">' + escapeHtml(f.name) + "</button></li>";
-        }).join("") + "</ul>"
-        : (files[0] ? '<p class="cash-mini" style="margin-top:6px;">الملف: ' + escapeHtml(cashFileLabel(files[0].name)) + "</p>" : "");
-
-      const reasons = (state.lookups && state.lookups.mistakes ? state.lookups.mistakes : []);
-      const datalist = '<datalist id="cashReasonsDatalist">' + reasons.map(function (r) {
-        return '<option value="' + escapeHtml(r) + '"></option>';
-      }).join("") + "</datalist>";
-
-      const meta = [];
-      meta.push("الاسم: " + (info.name || "—"));
-      meta.push("الشركة: " + (info.payer || "—"));
-      if (info.contract) meta.push("التعاقد: " + info.contract);
-      meta.push("نقدي: " + cashMoney(row.cash) + (Number(row.payer || 0) ? " · آجل: " + cashMoney(row.payer) : "") + (Number(row.rowCount || 1) > 1 ? " (الكود في " + (row.rowCount === 2 ? "سطرين" : row.rowCount + " سطور") + ")" : ""));
-      if (row.day) meta.push("تاريخ التسجيل: " + row.day);
-
-      panel.innerHTML =
-        '<div class="cash-review-grid">' +
-          '<div>' +
-            '<div class="cash-preview" id="cashPreviewBox"><span class="cash-mini">بفتح الملف…</span></div>' +
-            fileList +
-          "</div>" +
-          "<div>" +
-            '<div class="cash-code-big">' + escapeHtml(cashDisplayCode(item.code)) + "</div>" +
-            '<p class="cash-note" style="margin-top:6px;">' + meta.map(escapeHtml).join("<br>") + "</p>" +
-            (dec ? '<p class="cash-note">القرار الحالي: <b>' +
-              (dec.state === "ok" ? "مستند صحيح نقدي" : "مرفوض — " + escapeHtml(dec.reason || "")) + "</b></p>" : "") +
-            '<div class="cash-review-actions">' +
-              '<button type="button" class="btn-accent" data-onclick="cashApprove()">مستند صحيح نقدي</button>' +
-            "</div>" +
-            '<div class="field" style="margin-top:10px;">' +
-              '<label for="cashRejectReason">سبب الرفض (لو هترفض)</label>' +
-              '<input type="text" id="cashRejectReason" list="cashReasonsDatalist" placeholder="اكتب سبب الرفض اللي هيظهر في شيت الأخطاء" value="' + escapeHtml(cashState.reasonDraft || "") + '" />' +
-            "</div>" +
-            datalist +
-            '<div class="cash-review-actions">' +
-              '<button type="button" class="btn-danger" data-onclick="cashReject()">رفض الكود</button>' +
-            "</div>" +
-            '<div class="cash-review-actions">' +
-              '<button type="button" class="btn-light" data-onclick="cashPrev()">السابق</button>' +
-              '<button type="button" class="btn-light" data-onclick="cashNext()">التالي</button>' +
-              '<span class="cash-mini">' + (idx + 1) + " من " + list.length + "</span>" +
-            "</div>" +
-          "</div>" +
-        "</div>";
-
-      const reasonEl = document.getElementById("cashRejectReason");
-      if (reasonEl && !reasonEl.dataset.bound) {
-        reasonEl.dataset.bound = "1";
-        reasonEl.addEventListener("input", function () { cashState.reasonDraft = reasonEl.value; });
-      }
-      /* v109 — الكارت ده مخفي، فمفيش لزوم نفتح معاينة جواه مع كل رسم */
-      const reviewCardEl = document.getElementById("cashReviewCard");
-      if (files[0] && reviewCardEl && !reviewCardEl.hidden) cashLoadPreview(files[0], false);
-    }
+    const cashReviewUI = window.AlfaCashReviewUI.create({
+      cashState: cashState, state: state,
+      cashReviewList: cashReviewList, cashReviewCurrent: cashReviewCurrent,
+      cashByCode: cashByCode, cashRowOf: cashRowOf,
+      cashDecision: cashDecision, cashFileLabel: cashFileLabel,
+      cashMoney: cashMoney, cashDisplayCode: cashDisplayCode,
+      escapeHtml: escapeHtml, cashLoadPreview: cashLoadPreview
+    });
+    const cashRenderReview = cashReviewUI.renderReview;
 
     /* ---------------- ٥) مطابقة سجل الاستلام ---------------- */
 
@@ -14458,34 +13725,21 @@
       try { return String(todayCairoStr() || ""); } catch (e) { return ""; }
     }
 
+    const cashDecisionStore = window.AlfaCashDecisionStore.create({
+      put: cashIdbPut, all: cashIdbAll, remove: cashIdbDelete,
+      store: CASH_IDB_DECISIONS, day: cashTodayKey,
+      now: nowIso, digits: cashDigits
+    });
     async function cashPersistDecisions() {
-      const day = cashTodayKey();
-      if (!day) return;
-      try {
-        await cashIdbPut(CASH_IDB_DECISIONS, { day: day, decisions: cashState.decisions || {}, savedAt: nowIso() });
-      } catch (e) {}
+      return cashDecisionStore.save(cashState.decisions || {});
     }
 
     /* قرارات نفس اليوم بس. أي قرار ليوم فات بيتشال، ومش بيترجع كأنه جديد. */
     async function cashRestoreDecisions() {
-      let rows = [];
-      try { rows = await cashIdbAll(CASH_IDB_DECISIONS); } catch (e) { return; }
-      const day = cashTodayKey();
-      for (let i = 0; i < rows.length; i++) {
-        if (rows[i].day !== day) { try { await cashIdbDelete(CASH_IDB_DECISIONS, rows[i].day); } catch (e) {} }
-      }
-      const today = rows.find(function (r) { return r.day === day; });
-      if (!today || !today.decisions) return;
-      const known = {};
-      (cashState.reports || []).forEach(function (rep) {
-        (((rep.report || {}).codes) || []).forEach(function (c) { known[cashDigits(c)] = true; });
-      });
-      const next = {};
-      Object.keys(today.decisions).forEach(function (k) {
-        if (known[k]) next[k] = today.decisions[k];
-      });
-      cashState.decisions = next;
-      cashRestoredDecisionCount = Object.keys(next).length;
+      const result = await cashDecisionStore.restore(cashState.reports || []);
+      if (!result) return;
+      cashState.decisions = result.decisions;
+      cashRestoredDecisionCount = result.count;
     }
 
     /* v113 — الوعد بيتسجل عشان أي رفع تقرير يستنى الرجوع من الجهاز يخلص
@@ -14576,26 +13830,6 @@
       if (n === 1) return one;
       if (n === 2) return two;
       return n + " " + many;
-    }
-
-    async function cashParseOneReport(file) {
-      if (!file) return { ok: false, error: "ملف غير صالح" };
-      if (!window.AlfaReport || typeof window.AlfaReport.readReport !== "function") {
-        return { ok: false, fatal: true, error: "محرّك قراءة التقرير مش محمّل في الصفحة. أعد تحميل الصفحة وجرّب تاني." };
-      }
-      if (typeof XLSX === "undefined") {
-        return { ok: false, fatal: true, error: "قارئ ملفات إكسل مش محمّل (مكتبة Excel من الشبكة). تحقق من الاتصال وأعد تحميل الصفحة." };
-      }
-      try {
-        const buf = await file.arrayBuffer();
-        const parsed = window.AlfaReport.readReport(buf, window.XLSX);
-        if (!parsed || !parsed.ok) {
-          return { ok: false, error: (parsed && parsed.error) || "مش قادر أقرا التقرير ده." };
-        }
-        return { ok: true, parsed: parsed, buffer: buf };
-      } catch (e) {
-        return { ok: false, error: "تعذر قراءة الملف: " + ((e && e.message) ? e.message : String(e)) };
-      }
     }
 
     /* v175 — اختيار ملف التقرير بمقبض ملف، عشان يتفضل محفوظ على الجهاز */
@@ -15377,11 +14611,13 @@
       setTimeout(function () { try { cashOneFocusApprove(); } catch (e) {} }, 120);
     }
 
-    function cashOneDecide(state, reason) {
+    async function cashOneDecide(state, reason) {
       const cur = cashPreviewCurrent();
-      if (!cur) return;
-      cashDecide(cur.code, state, reason || "");
+      if (!cur) return false;
+      const saved = await cashDecide(cur.code, state, reason || "");
+      if (saved !== true) return false;
       cashOneAfterDecision();
+      return true;
     }
 
     function cashOneOpenReject() {
@@ -15455,7 +14691,7 @@
          ويضغط «أضف إلى أخطاء الفروع» بنفسه. (v172 كان بيضيف على طول،
          وv190 كان بيرجع على شاشة الاستلام بعدها.)
          المستند اللي بعده والفوكس على «موافق» بيتظبطوا جوه cashOneDecide. */
-      cashOneDecide("rejected", reason);
+      await cashOneDecide("rejected", reason);
     }
 
     /* ============================================================

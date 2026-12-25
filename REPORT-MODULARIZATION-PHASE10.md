@@ -1,0 +1,1 @@
+Phase 10: pure report code month parsing and labeling extracted from main to js/report-code-month.js. Report filtering, UI, data loading, and permissions remain unchanged. No SQL modified. Browser integration test pending.
