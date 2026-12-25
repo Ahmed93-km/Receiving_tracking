@@ -14,6 +14,10 @@
 
     const CONFIG_PLACEHOLDERS = ["PASTE_PROJECT_URL", "PASTE_PUBLISHABLE_KEY"];
 
+    /* الأدوات النقية بتتقرا هنا في أول الملف: بلوك حجم الشغل (حوالين سطر 6247)
+       بيستخدم cashDigits وقت التحميل قبل قسم النقدي اللي كان معرّفها. */
+    const cashDigits = window.AlfaPureUtils.cashDigits;
+
     function configIsMissing() {
       const url = String(SUPABASE_URL || "").trim();
       const key = String(SUPABASE_KEY || "").trim();
@@ -6252,8 +6256,16 @@
     const workVolumeCountsOfReport = workVolumeCalculations.countsOfReport;
 
 
+    /* الخدمة والمستودع بيتبنوا مرة واحدة وقت التحميل، وsb بيتعمل بعدهم في boot().
+       لو اتبعت sb نفسه هنا بيتحفظ null للأبد والنداء بيفشل من غير صوت،
+       فبنبعت غلاف بينفّذ النداء على sb وقت الاستخدام. */
+    const workVolumeDb = {
+      rpc: function (name, args) { return sb.rpc(name, args); },
+      from: function (table) { return sb.from(table); }
+    };
+
     const workVolumeService = window.AlfaWorkVolumeService.create({
-      sb: sb, rpcName: WORK_VOLUME_RPC, queueKey: WORK_VOLUME_QUEUE_KEY,
+      sb: workVolumeDb, rpcName: WORK_VOLUME_RPC, queueKey: WORK_VOLUME_QUEUE_KEY,
       storage: window.localStorage
     });
     const workVolumeQueueRead = workVolumeService.queueRead;
@@ -6290,7 +6302,7 @@
     }
 
     const workVolumeRepository = window.AlfaWorkVolumeRepository.create({
-      db: sb, table: WORK_VOLUME_TABLE, maxRows: WORK_VOLUME_MAX_ROWS
+      db: workVolumeDb, table: WORK_VOLUME_TABLE, maxRows: WORK_VOLUME_MAX_ROWS
     });
 
     async function workVolumeLoad(force) {
@@ -9645,8 +9657,6 @@
       subfolderCount: 0,
       treeIsBranchFolder: false
     };
-
-    const cashDigits = window.AlfaPureUtils.cashDigits;
 
     function cashByCode(code) {
       const r = cashState.report;
