@@ -400,4 +400,195 @@
   /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
   root.renderDispatchTable = renderDispatchTable;
   root.renderLifecycle = renderLifecycle;
-})(window);
+
+    /* v216 — شاشة الإنزال: اتقسمت من bindEvents زي ما هي، بنفس الترتيب. */
+    function bindDispatchScreenEvents() {
+      const dispatchBarcodeInput = document.getElementById("dispatchBarcodeInput");
+      dispatchBarcodeInput.addEventListener("input", guard(handleDispatchCodeDetection));
+      dispatchBarcodeInput.addEventListener("change", guard(handleDispatchCodeDetection));
+      dispatchBarcodeInput.addEventListener("keydown", guard((e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          handleDispatchCodeDetection();
+          showToast("تم قراءة الكود وإظهار اسم الفرع");
+        }
+      }));
+      document.getElementById("dispatchTargetBranch").addEventListener("change", guard(() => {
+        const targetSelect = document.getElementById("dispatchTargetBranch");
+        const chosenObj = BRANCHES.find((b) => String(b.code) === String(targetSelect.value));
+        const selectedEl = document.getElementById("dispatchSelectedBranch");
+        if (selectedEl) selectedEl.textContent = chosenObj ? `${formatBranch3(chosenObj.code)} - ${chosenObj.name}` : "-";
+        // مهم: لا يتم تعديل dispatchBranchCodeQuick لأنه يمثل الفرع الأصلي فقط.
+      }));
+      const dispatchButton = document.getElementById("btnExecuteDispatch");
+      let dispatchConfirmedFor = "";
+      const openDispatchConfirm = function (code, targetBranchName, notes) {
+        const linked = state.transfers.find(function (t) { return t.barcode === code && !t.archived; });
+        const statusText = linked ? ((STATUS_LABELS[linked.status] || {}).text || linked.status) : "-";
+        const receivedAt = linked ? (formatTimestamp(linked.createdAt) || "-") : "-";
+        const who = linked ? String(linked.receivedByName || "").trim() : "";
+        document.getElementById("dispatchConfirmBody").innerHTML = [
+          "الكود " + code + " استلمته قبل كده — الحالة الحالية: " + statusText + ".",
+          lastMovementText(code),
+          "الاستلام السابق: " + statusText + " بتاريخ " + receivedAt + (who ? " بواسطة " + who : "") + ".",
+          "هيتنزل للفرع: " + (targetBranchName || "-") + "."
+        ].filter(Boolean).map(escapeHtml).join("<br>");
+        document.getElementById("dispatchConfirmReason").value = "";
+        document.getElementById("dispatchConfirmReason").placeholder = notes ? ("اختياري — ملاحظات الشاشة: " + notes) : "اختياري...";
+        document.getElementById("dispatchConfirmModal").classList.add("open");
+        dispatchConfirmedFor = code + "|" + String(targetBranchName || "");
+      };
+      window.confirmDispatchModal = guard(function () {
+        const reason = String(document.getElementById("dispatchConfirmReason").value || "").trim();
+        if (reason) {
+          const field = document.getElementById("dispatchNotesInput");
+          const prev = String(field.value || "").trim();
+          field.value = prev ? (prev + " | " + reason) : reason;
+        }
+        document.getElementById("dispatchConfirmModal").classList.remove("open");
+        const btn = document.getElementById("btnExecuteDispatch");
+        if (btn) btn.click();
+      });
+      window.cancelDispatchModal = guard(function () {
+        document.getElementById("dispatchConfirmModal").classList.remove("open");
+        dispatchConfirmedFor = "";
+      });
+      const dispatchIssue = (message) => {
+        const notice = document.getElementById("dispatchWriteIssue");
+        notice.textContent = message; notice.hidden = !message;
+      };
+      dispatchBarcodeInput.addEventListener("input", guard(() => dispatchIssue("")));
+      dispatchButton.addEventListener("click", guard(() => {
+        if (dispatchButton.disabled) return;
+        dispatchIssue("");
+        if (!hasPerm("dispatch.create")) { dispatchIssue("ليس لديك صلاحية إنزال التحويلات."); return; }
+        const targetCodeRaw = String(document.getElementById("dispatchTargetBranch").value || "");
+        const targetObj = BRANCHES.find((b) => String(b.code) === targetCodeRaw);
+        const targetCode = targetObj ? targetObj.code : targetCodeRaw;
+        const code = document.getElementById("dispatchBarcodeInput").value.trim();
+        const patientName = document.getElementById("dispatchPatientName").value.trim();
+        const contractName = document.getElementById("dispatchContractName").value.trim();
+        const notes = document.getElementById("dispatchNotesInput").value.trim();
+
+        if (!code) {
+          showToast("أدخل كود التحويل المراد إنزاله");
+          return;
+        }
+
+        const parsed = parseCode(code);
+        if (!parsed.valid) { showToast(parsed.error || "تعذر قراءة الكود"); return; }
+        const originalDisplay = document.getElementById("dispatchBranchCodeQuick");
+        const originalBranchCode = String(parsed.branchCode);
+        const originalBranchObj = BRANCHES.find(b => String(b.code) === originalBranchCode);
+        if (!originalBranchObj) { showToast("الفرع الأصلي المستخرج من الكود غير موجود في قائمة الفروع"); return; }
+        if (String(targetCode) !== String(originalBranchCode) && !requirePerm("dispatch.change_branch", "ليس لديك صلاحية تغيير الفرع المستهدف")) { return; }
+        const originalBranchName = originalBranchObj.name;
+        const user = getCurrentUser();
+        const now = nowIso();
+        const targetBranchName = targetObj ? `${targetObj.name} (${formatBranch3(targetObj.code)})` : `فرع ${formatBranch3(targetCode)}`;
+        const linkedTransfer = state.transfers.find((t) => t.barcode === code && !t.archived) || null;
+        if (!linkedTransfer) { dispatchIssue("الإنزال يحتاج تحويل موجود في سجل الاستلام وغير مؤرشف. لم يتم التسجيل."); return; }
+        if (!["cancelled","pending_error","pending_relations"].includes(linkedTransfer.status)) {
+          dispatchIssue("الإنزال متاح للتحويل الملغي أو معلق الخطأ أو معلق العلاقات فقط. لم يتم تسجيل الإنزال."); return;
+        }
+        if (!targetObj) { dispatchIssue("اختر الفرع المستهدف قبل الإنزال."); document.getElementById("dispatchTargetBranch").focus(); return; }
+        if (dispatchConfirmedFor !== code + "|" + String(targetBranchName || "")) {
+          openDispatchConfirm(code, targetBranchName, notes);
+          return;
+        }
+        dispatchConfirmedFor = "";
+
+        const dispatch = {
+          id: uuid(),
+          barcode: code,
+          patientName: patientName || "-",
+          contractName: contractName || "-",
+          originalBranchCode: originalBranchCode,
+          originalBranchName: originalBranchName,
+          targetBranchCode: targetCode,
+          targetBranchName,
+          notes,
+          dispatchedBy: user.id,
+          dispatchedByName: user.fullName,
+          createdAt: now,
+          dispatchedAtText: nowFormatted(),
+          archived: false,
+          transferId: linkedTransfer ? linkedTransfer.id : null
+        };
+        dispatchButton.disabled = true;
+        enqueueWrite("حفظ إنزال التحويل " + code, async () => {
+          try {
+          /* v146 — نفس الكود لنفس الفرع مايتسجلش مرتين (مثلاً لو الكود اتسجل من
+             «تم التحويل» في شاشة الأخطاء وجه هنا جاهز). بنقولها صريحة بدل ما نكرر. */
+          const already = await findExistingDispatch(code, String(targetCode));
+          if (already) {
+            dispatchIssue("الكود " + code + " مسجل إنزاله للفرع ده قبل كده — مفيش سطر جديد اتسجل. السطر القديم في سجل الإنزال تحت.");
+            saveState();
+            renderAll();
+            return;
+          }
+          const saved = await dbInsert("branch_dispatches", {
+          id: dispatch.id,
+          transfer_id: dispatch.transferId,
+          barcode_full: code,
+          original_branch_code: originalBranchCode,
+          original_branch_name: originalBranchName,
+          target_branch_code: String(targetCode),
+          target_branch_name: targetBranchName,
+          branch_was_modified: String(targetCode) !== String(originalBranchCode),
+          dispatched_by: user.id || null,
+          dispatched_at: now,
+          notes: notes || null,
+          is_archived: false,
+          updated_by: user.id || null,
+          updated_at: now
+          });
+          dispatch.id = saved.id;
+          state.dispatches.unshift(dispatch);
+
+        addLifecycleEvent(
+          code,
+          "DISPATCHED_TO_BRANCH",
+          "إنزال التحويل إلى الفرع",
+          `الفرع: ${targetBranchName}${patientName ? " | المريض: " + patientName : ""}${contractName ? " | الشركة: " + contractName : ""}`,
+          targetBranchName
+        );
+        addAuditLog("الإنزال", "إنزال تحويل لفرع", code, targetBranchName);
+
+        document.getElementById("dispatchBarcodeInput").value = "";
+        document.getElementById("dispatchBranchCodeQuick").value = "";
+        document.getElementById("dispatchBranchCodeQuick").dataset.code = "";
+        document.getElementById("dispatchBranchCodeQuick").dataset.name = "";
+        document.getElementById("dispatchTargetBranch").value = "";
+        const dispatchScanned = document.getElementById("dispatchScannedBranch"); if (dispatchScanned) dispatchScanned.textContent = "-";
+        const dispatchSelected = document.getElementById("dispatchSelectedBranch"); if (dispatchSelected) dispatchSelected.textContent = "-";
+        document.getElementById("dispatchPatientName").value = "";
+        document.getElementById("dispatchContractName").value = "";
+        document.getElementById("dispatchNotesInput").value = "";
+        saveState();
+        renderAll();
+        showToast("تم تسجيل إنزال التحويل للفرع");
+          } catch (error) {
+            const definitive = error?.code && !/^(?:08|PGRST5)/.test(String(error.code));
+            dispatchIssue((definitive ? "لم يتم تسجيل الإنزال. " : "تعذّر تأكيد تسجيل الإنزال؛ حدّث السجل قبل تكرار المحاولة. ") + pgErrorText(error));
+          } finally { dispatchButton.disabled = false; }
+        });
+      }));
+    }
+
+  root.bindDispatchScreenEvents = bindDispatchScreenEvents;
+  
+  /* ===== v216 — أزرار قايمة الإنزال (تحديد الكل والتسليم) =====
+     اتنقلت من bindEvents في js/core/05-main-app.js زي ما هي، بنفس الترتيب. */
+  function bindDispatchListEvents() {
+      const dispAll = document.getElementById("dispSelectAll");
+      if (dispAll) dispAll.addEventListener("change", guard(function () {
+        document.querySelectorAll("#dispatchTableBody input.disp-tick").forEach(function (el) { el.checked = dispAll.checked; });
+      }));
+      const btnDeliver = document.getElementById("btnDeliverDispatches");
+      if (btnDeliver) btnDeliver.addEventListener("click", guard(function () { window.deliverSelectedDispatches(); }));
+      const btnDelivered = document.getElementById("btnDispatchDelivered");
+      if (btnDelivered) btnDelivered.addEventListener("click", guard(function () { window.toggleDispatchDeliveredPanel(); }));
+  }
+  root.bindDispatchListEvents = bindDispatchListEvents;
+  })(window);

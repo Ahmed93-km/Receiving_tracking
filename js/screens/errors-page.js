@@ -470,4 +470,202 @@
       }));
   }
   root.bindErrorsFormEvents = bindErrorsFormEvents;
+  
+    /* v216 — شاشة الأخطاء ونافذة الحالة: اتقسمت من bindEvents زي ما هي، بنفس الترتيب. */
+    function bindErrorsScreenEvents() {
+      document.getElementById("modalNewStatus").addEventListener("change", guard(syncModalConditionalFields));
+      document.getElementById("btnCloseStatusModal").addEventListener("click", guard(closeStatusEditModal));
+      document.getElementById("btnConfirmStatusModal").addEventListener("click", guard(confirmStatusModal));
+      document.querySelectorAll("[data-archive-view]").forEach(btn => btn.addEventListener("click", guard(() => {
+        const kind = btn.dataset.archiveView;
+        if (operationalArchiveShown.has(kind)) operationalArchiveShown.delete(kind); else operationalArchiveShown.add(kind);
+        /* v202 — سجل الأرشيف بيقرا سطور مؤرشفة مش موجودة في شريحة اليوم، فبنجيبها
+           لما اللوحة تتفتح، مرة واحدة، وبعدها نرسم. */
+        if (kind === "transfer" && operationalArchiveShown.has(kind)) {
+          ensureScreenData(true).then(function () { renderOperationalArchives(); }).catch(function () { renderOperationalArchives(); });
+        } else {
+          renderOperationalArchives();
+        }
+      })));
+      document.getElementById("btnAddErrorRow").addEventListener("click", guard(async () => {
+        if (!requirePerm("errors.add", "ليس لديك صلاحية تسجيل الأخطاء")) {
+          return;
+        }
+        const bCodeRaw = String(document.getElementById("errBranchSelect").value || "");
+        const bObj = BRANCHES.find((b) => String(b.code) === bCodeRaw);
+        if (!bObj) { showToast("اختر فرع الخطأ قبل الحفظ."); document.getElementById("errBranchSelect").focus(); return; }
+        const bCode = Number(bObj.code);
+        const branch = `${bObj.name} (${formatBranch3(bCode)})`;
+        const accN = document.getElementById("errAccN").value.trim();
+        const patientName = document.getElementById("errPatientName").value.trim();
+        const contract = document.getElementById("errContract").value.trim();
+        const mistakeTyped = document.getElementById("errMistakeSelect").value.trim();
+        const notes = document.getElementById("errNotes").value.trim();
+        /* v179 — الحفظ ده جاي من «معلق خطأ» في شاشة الاستلام؟ (بنرجعله بعد الحفظ) */
+        const fromReceiving = Boolean(pendingErrorDraft && pendingErrorDraft.code === accN);
+
+        /* v90 — اسم المريض بقى اختياري. التعاقد و Acc.N ونوع الخطأ لسه إجباريين. */
+        if (!accN || !contract) {
+          showToast("أكمل حقلي Acc.N و Contract");
+          return;
+        }
+        if (!mistakeTyped) {
+          showToast("اكتب أو اختر نوع الخطأ");
+          document.getElementById("errMistakeSelect").focus();
+          return;
+        }
+        // The error description can be typed freely; suggestions are optional.
+        // Do not add user-entered descriptions to the global error catalog.
+        const mistake = mistakeTyped;
+
+        const user = getCurrentUser();
+        const now = nowIso();
+        const linkedTransfer = state.transfers.find((t) => t.barcode === accN && !t.archived) || null;
+        const parsedCode = parseCode(accN);
+
+        const errorRecord = {
+          id: uuid(),
+          branchCode: bCode,
+          branch,
+          accN,
+          codeYear: parsedCode.valid ? parsedCode.year : null,
+          codeMonth: parsedCode.valid ? parsedCode.month : null,
+          patientName,
+          contract,
+          mistake,
+          notes,
+          resolved: false,
+          deliveredStatus: "معلق",
+          createdBy: user.id,
+          createdByName: user.fullName,
+          createdAt: now,
+          archived: false,
+          transferId: linkedTransfer ? linkedTransfer.id : null
+        };
+        const createButton = document.getElementById("btnAddErrorRow");
+        createButton.disabled = true;
+        showWriteIssue("errors", "");
+        enqueueWrite("حفظ سجل الخطأ " + accN, async () => {
+          try {
+          if(pendingErrorDraft && pendingErrorDraft.code===accN && !linkedTransfer){
+            const d=pendingErrorDraft;
+            if(d.actorId!==user.id||!hasPerm('transfer.receive'))throw new Error('صلاحية الاستلام مطلوبة');
+            if(String(d.parsed.branchCode)!==String(bCode))throw new Error('فرع الخطأ لا يطابق فرع التحويل');
+            /* v93 — دالة القاعدة بتستقبل السنة بخانتين (0..99)، وparseCode بيرجّع
+               السنة كاملة (2026). قبل كده كان بيتبعت 2026 فالطلب بيترفض
+               بـ«الباركود أو الفترة غير صحيح». بنحوّلها لخانتين هنا. */
+            const rpcYear=Number(String(d.parsed.year).slice(-2));
+            const rpcMonth=Number(d.parsed.month);
+            const rpcSeq=String(d.parsed.seq==null?"":d.parsed.seq);
+            if(!d.parsed.valid||!(rpcYear>=0&&rpcYear<=99)||!(rpcMonth>=1&&rpcMonth<=12)||!/^[0-9]+$/.test(rpcSeq)){
+              throw new Error('تعذر قراءة فترة الكود '+accN+' — راجع الكود أو سجّل الخطأ من غير استلام');
+            }
+            const res=await sb.rpc('alfa_receive_pending_error',{
+              p_barcode:accN,p_method:d.method,p_branch:Number(d.parsed.branchCode),
+              p_branch_name:d.parsed.rawBranchName,p_year:rpcYear,
+              p_month:rpcMonth,p_seq:rpcSeq,
+              p_patient:patientName,p_contract:contract,p_mistake:mistake,p_required:notes
+            });
+            if(res.error)throw res.error;
+            pendingErrorDraft=null;
+            await loadEverything();
+            ['errAccN','errPatientName','errContract','errMistakeSelect','errNotes'].forEach(id=>document.getElementById(id).value='');
+            /* v145 — نفس القاعدة: السطر الجديد يبان في الشيت فورًا */
+            const errFilterAfterRpc = document.getElementById('filterErrorBranch');
+            if (errFilterAfterRpc && errFilterAfterRpc.value && String(errFilterAfterRpc.value) !== String(bCode)) errFilterAfterRpc.value = '';
+            renderAll();
+            if (fromReceiving) { errorSavedBackToReceiving(accN); return; }
+            showToast('تم تسجيل الاستلام والخطأ معًا');return;
+          }
+          const saved = await dbInsert("transfer_errors", {
+          id: errorRecord.id,
+          transfer_id: errorRecord.transferId,
+          is_manual_entry: !linkedTransfer,
+          branch_code: bCode,
+          branch,
+          acc_n: accN,
+          patient_name: patientName,
+          contract,
+          contract_id: lookupIds.contracts[contract] || null,
+          mistake,
+          error_catalog_id: lookupIds.mistakes[mistake] || null,
+          notes: notes || null,
+          code_year: parsedCode.valid ? parsedCode.year : null,
+          code_month: parsedCode.valid ? parsedCode.month : null,
+          is_resolved: false,
+          created_by: user.id || null,
+          created_at: now,
+          updated_by: user.id || null,
+          updated_at: now,
+          is_archived: false
+          });
+          errorRecord.id = saved.id;
+          stateStore.update("errors.errorSaved", function () { state.errors.unshift(errorRecord); });
+
+        addLifecycleEvent(accN, "ERROR_LOGGED", "تسجيل خطأ على الكود", `${mistake} | ${notes}`, branch);
+        addAuditLog("الأخطاء", "إضافة سجل خطأ", accN, branch);
+
+        document.getElementById("errAccN").value = "";
+        document.getElementById("errBranchSelect").value = "";
+        errorBranchContext = {code:"",source:""};
+        document.getElementById("errPatientName").value = "";
+        document.getElementById("errContract").value = "";
+        document.getElementById("errNotes").value = "";
+        document.getElementById("errMistakeSelect").value = "";
+        setErrMistakeHint("");
+
+        /* v145 — السطر الجديد يبان في الشيت فورًا: لو فلتر فرع تاني مخبّيه، بيتشال */
+        const errFilterSel = document.getElementById("filterErrorBranch");
+        if (errFilterSel && errFilterSel.value && String(errFilterSel.value) !== String(bCode)) errFilterSel.value = "";
+
+        saveState();
+        renderAll();
+        if (fromReceiving) { errorSavedBackToReceiving(accN); return; }
+        showToast("تمت إضافة الخطأ إلى شيت أخطاء الفرع");
+          } catch (error) { showWriteIssue("errors", writeIssueText("تسجيل الخطأ",error)); }
+          finally { createButton.disabled = false; }
+        });
+      }));
+      function errorSavedBackToReceiving(code) {
+        pendingErrorDraft = null;
+        activeScreen = "receiving";
+        renderAll();
+        try { focusBarcodeField(true); } catch (e) {}
+        showToast("اتسجل الخطأ — " + String(code || ""));
+      }
+      ["errMistakeSelect", "errNotes", "errContract", "errPatientName", "errAccN"].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (!el || el.dataset.enterSave === "1") return;
+        el.dataset.enterSave = "1";
+        el.addEventListener("keydown", guard(function (ev) {
+          if (ev.key !== "Enter") return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          const btn = document.getElementById("btnAddErrorRow");
+          if (btn && !btn.disabled) btn.click();
+        }));
+      });
+      document.getElementById("errMistakeSelect").addEventListener("input", guard(updateMistakeHint));
+      document.getElementById("filterErrorBranch").addEventListener("change", guard(renderErrorsTable));
+      document.getElementById("btnPrintBranchErrors").addEventListener("click", guard(() => {
+        if (requirePerm("errors.export_sheet", "ليس لديك صلاحية طباعة شيت الأخطاء")) printSelectedBranchErrors();
+      }));
+      document.getElementById("btnCopyErrorsForMail").addEventListener("click", guard(() => {
+        if (requirePerm("errors.copy", "ليس لديك صلاحية نسخ الجدول")) copySelectedBranchErrorsForMail();
+      }));
+      document.getElementById("btnExport6ColSheet").addEventListener("click", guard(() => {
+        if (requirePerm("errors.export_branch", "ليس لديك صلاحية تصدير شيت الأخطاء")) export6ColSheetCsv();
+      }));
+    }
+
+  root.bindErrorsScreenEvents = bindErrorsScreenEvents;
+  
+  /* ===== v216 — زر سجل دورة الحياة =====
+     اتنقلت من bindEvents في js/core/05-main-app.js زي ما هي، بنفس الترتيب. */
+  function bindLifecycleEvents() {
+    document.getElementById("btnShowLifecycle").addEventListener("click", guard(() => {
+      renderLifecycle(document.getElementById("lifecycleSearchInput").value);
+    }));
+  }
+  root.bindLifecycleEvents = bindLifecycleEvents;
   })(window);

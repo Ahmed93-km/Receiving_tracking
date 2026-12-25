@@ -670,4 +670,35 @@
   root.renderStorageStats = renderStorageStats;
   root.restoreFullBackup = guard(restoreFullBackup);
   root.setStorageText = setStorageText;
-})(window);
+
+    /* v216 — النسخ الاحتياطي والتنظيف: اتقسمت من bindEvents زي ما هي، بنفس الترتيب. */
+    function bindAdminStorageEvents() {
+      document.getElementById("btnDownloadFullBackup").addEventListener("click", guard(() => {
+        if (requirePerm("admin.backup_download", "ليس لديك صلاحية النسخ الاحتياطي")) downloadFullBackup();
+      }));
+      document.getElementById("restoreBackupFile").addEventListener("change", guard((e)=>chooseRestoreBackup(e.target.files[0])));
+      document.getElementById("btnRestoreFullBackup").addEventListener("click", guard(() => {
+        if (requirePerm("admin.backup_restore", "ليس لديك صلاحية استرداد النسخة")) restoreFullBackup();
+      }));
+      document.getElementById("btnPreviewCleanup").addEventListener("click", guard(() => {
+        if (requirePerm("admin.cleanup_preview", "ليس لديك صلاحية تنظيف البيانات")) previewCleanup();
+      }));
+      document.getElementById("btnExportCleanup").addEventListener("click", guard(() => {
+        if (requirePerm("admin.cleanup_preview", "ليس لديك صلاحية تنظيف البيانات")) exportCleanupBackup();
+      }));
+      document.getElementById("btnDeleteCleanup").addEventListener("click", guard(() => {
+        if (requirePerm("admin.cleanup", "ليس لديك صلاحية حذف البيانات")) deleteCleanupData();
+      }));
+      document.querySelectorAll("[data-admintab]").forEach((btn) => {
+        btn.addEventListener("click", guard(() => {
+          document.querySelectorAll("[data-admintab]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          document.querySelectorAll(".adm-panel").forEach((p) => (p.style.display = "none"));
+          document.getElementById(btn.dataset.admintab).style.display = "block";
+          applyAdminTabAccess();
+        }));
+      });
+    }
+
+  root.bindAdminStorageEvents = bindAdminStorageEvents;
+  })(window);

@@ -1685,4 +1685,73 @@
       document.querySelectorAll(".modal-backdrop .action-bar").forEach(installActionBarArrows);
   }
   root.bindReceivingEntryEvents = bindReceivingEntryEvents;
+  
+    /* v216 — شاشة الاستلام وأزرارها: اتقسمت من bindEvents زي ما هي، بنفس الترتيب. */
+    function bindReceivingScreenEvents() {
+      document.getElementById("btnReceiveOnBehalf").addEventListener("click", guard(window.openReceiveOnBehalf));
+      document.getElementById("btnConfirmReceiveOnBehalf").addEventListener("click", guard(window.confirmReceiveOnBehalf));
+      document.getElementById("btnCancelReceiveOnBehalf").addEventListener("click", guard(window.closeReceiveOnBehalf));
+      document.getElementById("btnValidSorting").addEventListener("click", guard(() => confirmAndAddTransfer("delivered_to_sorting")));
+      document.getElementById("btnMarkError").addEventListener("click", guard(() => confirmAndAddTransfer("pending_error")));
+      document.getElementById("btnMarkRelations").addEventListener("click", guard(() => {
+        const bad = receiptCodeIssue(document.getElementById("barcodeInput").value.trim());
+        if (bad) { receiptIssues({barcodeInput:bad}); return; }
+        document.getElementById("panelException").classList.remove("open");
+        document.getElementById("panelRelations").classList.add("open");
+        receiptIssue("relRepSelect", "");
+        updateRelationsRepHint("relRepSelect");
+      }));
+      document.getElementById("btnCancelRelationsPanel").addEventListener("click", guard(() => {
+        document.getElementById("panelRelations").classList.remove("open");
+        focusBarcodeField(true);
+      }));
+      document.getElementById("btnAcceptException").addEventListener("click", guard(() => {
+        const bad = receiptCodeIssue(document.getElementById("barcodeInput").value.trim());
+        if (bad) { receiptIssues({barcodeInput:bad}); return; }
+        document.getElementById("panelRelations").classList.remove("open");
+        document.getElementById("panelException").classList.add("open");
+      }));
+      document.getElementById("btnCancelExceptionPanel").addEventListener("click", guard(() => {
+        document.getElementById("panelException").classList.remove("open");
+        focusBarcodeField(true);
+      }));
+      document.getElementById("btnConfirmReAdd").addEventListener("click", guard(() => { submitReAdd(); }));
+      document.getElementById("btnCancelReAdd").addEventListener("click", guard(() => {
+        closeReAddPanel();
+        focusBarcodeField(true);
+      }));
+      document.getElementById("btnSaveRelations").addEventListener("click", guard(() => {
+        const rep = resolveRelationsRepName(document.getElementById("relRepSelect").value);
+        const notes = document.getElementById("relNotesInput").value.trim();
+        confirmAndAddTransfer("pending_relations", { relationsRep: rep, relationsNotes: notes });
+      }));
+      ["relRepSelect", "modalRelRep"].forEach((id) => {
+        const field = document.getElementById(id);
+        if (field) field.addEventListener("input", guard(() => updateRelationsRepHint(id)));
+      });
+      document.getElementById("btnSaveException").addEventListener("click", guard(() => {
+        const grantedBy = document.getElementById("excGrantedBy").value.trim();
+        const internalResp = document.getElementById("excInternalResp").value.trim();
+        const notes = document.getElementById("excNotes").value.trim();
+        confirmAndAddTransfer("accepted_exception", {
+          exceptionGrantedBy: grantedBy,
+          exceptionInternalResp: internalResp,
+          exceptionNotes: notes
+        });
+      }));
+      document.getElementById("searchTransfersInput").addEventListener("input", guard(renderTransfersTable));
+      const timelineBtn = document.getElementById("btnCodeTimeline");
+      timelineBtn.addEventListener("mousedown", guard((e) => e.preventDefault()));
+      timelineBtn.addEventListener("click", guard(() => window.openCodeTimeline()));
+      const slipBtn = document.getElementById("btnPrintSlip");
+      if (slipBtn) {
+        /* mousedown بيتمنع عشان الفوكس يفضل في خانة الكود زي «تاريخ الكود» */
+        slipBtn.addEventListener("mousedown", guard((e) => e.preventDefault()));
+        slipBtn.addEventListener("click", guard(() => window.printCodeSlip()));
+      }
+      document.getElementById("btnCloseCodeTimeline").addEventListener("click", guard(() => window.closeCodeTimeline()));
+      document.getElementById("searchRelationsInput").addEventListener("input", guard(renderRelationsTable));
+    }
+
+  root.bindReceivingScreenEvents = bindReceivingScreenEvents;
   })(window);
