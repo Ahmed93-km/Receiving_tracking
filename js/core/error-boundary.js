@@ -71,7 +71,9 @@
     var screen = meta.screen;
     if (typeof screen === 'function') { try { screen = screen(); } catch (e) { screen = ''; } }
     var entry = {
-      file: String(meta.file || where.file || 'unknown').slice(0, 60),
+      /* مكان الخطأ الحقيقي من الستاك أهم من ملف المدخل: لو الفشل جوه ملف تاني
+         (دالة في 05-main-app.js اتنادت من ملف مستقل) السجل يقول الملف الصح */
+      file: String(where.file || meta.file || 'unknown').slice(0, 60),
       fn: String(meta.fn || where.fn || 'anonymous').slice(0, 60),
       screen: String(screen || '').slice(0, 40),
       line: where.line,
