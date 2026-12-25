@@ -561,4 +561,165 @@
   root.canWriteLookup = canWriteLookup;
   root.publishSavedLookup = publishSavedLookup;
   root.pendingLookupCreates = pendingLookupCreates;
-})(window);
+
+    /* v216 — لوحة الإدارة: اتقسمت من bindEvents زي ما هي، بنفس الترتيب. */
+    function bindAdminPanelEvents() {
+      document.getElementById("btnSaveUiConfig").addEventListener("click", guard(() => {
+        if (!requirePerm("admin.manage_ui", "ليس لديك صلاحية تعديل إعدادات الواجهة")) return;
+        state.ui.appTitle = document.getElementById("cfgAppTitle").value.trim() || "نظام استلام ومتابعة التحويلات";
+        state.ui.companyName = document.getElementById("cfgCompanyName").value.trim() || "إدارة المراجعة والفرز";
+        state.ui.primaryColor = document.getElementById("cfgPrimaryColor").value || "#0f4c81";
+        state.ui.bannerActive = document.getElementById("cfgBannerActive").value === "true";
+        state.ui.bannerText = document.getElementById("cfgBannerText").value.trim();
+        const actor = getCurrentUser();
+        const patch = {
+          app_title: state.ui.appTitle,
+          company_name: state.ui.companyName,
+          primary_color: state.ui.primaryColor,
+          theme_mode: state.ui.darkMode ? "dark" : "light",
+          announcement_banner: state.ui.bannerText || null,
+          is_banner_active: state.ui.bannerActive,
+          updated_by: actor.id || null,
+          updated_at: nowIso()
+        };
+        const saveButton = document.getElementById("btnSaveUiConfig");
+        if (saveButton.disabled) return;
+        saveButton.disabled = true;
+        showWriteIssue("admin", "");
+        enqueueWrite("حفظ إعدادات الواجهة", async () => {
+          try {
+            if (uiSettingsId) { await dbUpdate("ui_settings", uiSettingsId, patch); }
+            else { const created = await dbInsert("ui_settings", patch); uiSettingsId = created.id; }
+          } catch (error) {
+            showWriteIssue("admin", writeIssueText("حفظ إعدادات الواجهة", error));
+            return;
+          } finally { saveButton.disabled = false; }
+          addAuditLog("الإدارة", "تحديث إعدادات الواجهة", "-", "-");
+          saveState();
+          showToast("تم حفظ إعدادات الواجهة");
+        });
+        applyUiTheme();
+      }));
+      document.getElementById("lookupTypeSelect").addEventListener("change", guard(syncBranchLookupFields));
+      syncBranchLookupFields();
+      document.getElementById("lookupImportType").addEventListener("change", guard(syncBranchLookupFields));
+      document.getElementById("btnImportLookupExcel").addEventListener("click", guard(importLookupExcel));
+      document.getElementById("btnAddLookupItem").addEventListener("click", guard(() => {
+        const type=document.getElementById("lookupTypeSelect").value;
+        if (!canWriteLookup(type)) { showToast("ليس لديك صلاحية إضافة عناصر لهذه القائمة"); return; }
+        const field=document.getElementById("lookupValueInput"), val=field.value.trim();
+        if (!val) return;
+        const codeField=document.getElementById("lookupBranchCodeInput"), code=codeField.value.trim();
+        let spec, key=type+":"+(type==="branch" ? code : val);
+        if (pendingLookupCreates.has(key)) return;
+        if (type==="branch") {
+          if (!/^[1-9]\d{0,2}$/.test(code)) { showToast("كود الفرع يجب أن يكون من رقم إلى 3 أرقام وألا يبدأ بصفر"); return; }
+          if (lookupAdminList("branch").some(b=>String(b.code)===String(code))) { showToast("كود الفرع مستخدم بالفعل"); return; }
+          spec={table:"branches",row:{id:uuid(),branch_code:code,branch_name:val,is_active:true}};
+        } else {
+          spec=lookupSpec(type,val);
+          if (!spec) return;
+          if (lookupAdminList(type).some(x=>x.value===val)) { showToast("القيمة دي موجودة بالفعل في القائمة"); return; }
+          spec.value=val;
+        }
+        pendingLookupCreates.add(key);
+        enqueueWrite("إضافة عنصر للقائمة المرجعية",async()=>{
+          try {
+            const saved=await dbInsert(spec.table,spec.row);
+            publishSavedLookup(spec,saved);
+            /* v153 — العنصر الجديد يظهر في قائمة الإدارة على طول */
+            lookupAdminList(type).push({ id: (saved && saved.id) || spec.row.id,
+              value: type === "branch" ? spec.row.branch_name : spec.value,
+              code: type === "branch" ? String(spec.row.branch_code) : "", active: true });
+            addAuditLog("الإدارة","إضافة عنصر للقائمة",type==="branch"?code:"-",val);
+            if (field.value.trim()===val) field.value="";
+            if (type==="branch" && codeField.value.trim()===code) codeField.value="";
+            saveState(); renderAll(); showToast("تمت إضافة السجل بعد تأكيد الحفظ");
+          } finally { pendingLookupCreates.delete(key); }
+        });
+      }));
+      document.getElementById("btnCreateUser").addEventListener("click", guard(async () => {
+        if (!isActiveAdmin()) {
+          setNewUserMessage("err", "إضافة المستخدمين متاحة لمدير النظام النشط فقط.");
+          return;
+        }
+        const fullName = document.getElementById("newUserFullName").value.trim();
+        const username = document.getElementById("newUserUsername").value.trim().toLowerCase();
+        const email = document.getElementById("newUserEmail").value.trim().toLowerCase();
+        const password = document.getElementById("newUserPassword").value;
+        const role = document.getElementById("newUserRole").value;
+
+        if (!fullName) { setNewUserMessage("err", "اكتب اسم الموظف."); return; }
+        if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
+          setNewUserMessage("err", "اسم المستخدم لازم من 3 إلى 32 حرف إنجليزي صغير أو رقم أو . _ - بدون مسافات.");
+          return;
+        }
+        if (!email) { setNewUserMessage("err", "اكتب الإيميل، أو اكتب اسم المستخدم في خانة الإيميل."); return; }
+        if (password.length < 8) { setNewUserMessage("err", "كلمة المرور لازم 8 أحرف على الأقل."); return; }
+
+        const btn = document.getElementById("btnCreateUser");
+        btn.disabled = true;
+        setNewUserMessage("info", "جارٍ إنشاء الحساب على Supabase...");
+        try {
+          const result = await callAdminUserFunction({
+            full_name: fullName,
+            username: username,
+            email: email,
+            password: password,
+            role: role
+          });
+          const created = result.user;
+          state.users.push({
+            id: created.id,
+            username: created.username,
+            fullName: created.full_name,
+            role: created.role,
+            roleId: created.role_id,
+            active: true,
+            dataScope: created.role === "admin" || created.role === "supervisor" ? "all" : "own",
+            permissions: permsForRoleId(created.role_id, created.role)
+          });
+          profileNames[created.id] = created.full_name;
+          addAuditLog("الإدارة", "إضافة مستخدم جديد", "-", `${created.full_name} (${created.role})`);
+          saveState();
+          renderAll();
+          document.getElementById("newUserFullName").value = "";
+          document.getElementById("newUserUsername").value = "";
+          document.getElementById("newUserEmail").value = "";
+          document.getElementById("newUserPassword").value = "";
+          setNewUserMessage("ok", "تم إنشاء المستخدم " + created.full_name + " بحساب دخول على Supabase. يدخل بالإيميل " +
+            created.email + " أو باسم المستخدم " + created.username + " مع كلمة المرور التي كتبتها.");
+          showToast("تمت إضافة المستخدم");
+        } catch (e) {
+          setNewUserMessage("err", (e && e.message) || "تعذر إنشاء المستخدم.");
+        } finally {
+          btn.disabled = false;
+        }
+      }));
+      const changePasswordBtn = document.getElementById("btnChangePassword");
+      if (changePasswordBtn) changePasswordBtn.addEventListener("click", guard(() => { window.openPasswordModal(); }));
+      const savePasswordBtn = document.getElementById("btnSavePassword");
+      if (savePasswordBtn) savePasswordBtn.addEventListener("click", guard(() => { window.savePasswordModal(); }));
+      const cancelPasswordBtn = document.getElementById("btnCancelPassword");
+      if (cancelPasswordBtn) cancelPasswordBtn.addEventListener("click", guard(() => { window.closePasswordModal(); }));
+      const saveErrorEditBtn = document.getElementById("btnSaveErrorEdit");
+      if (saveErrorEditBtn) saveErrorEditBtn.addEventListener("click", guard(() => { window.saveErrorEdit(); }));
+      const cancelErrorEditBtn = document.getElementById("btnCancelErrorEdit");
+      if (cancelErrorEditBtn) cancelErrorEditBtn.addEventListener("click", guard(() => { window.closeErrorEditModal(); }));
+      const confirmResolveBtn = document.getElementById("btnConfirmResolve");
+      if (confirmResolveBtn) confirmResolveBtn.addEventListener("click", guard(() => { window.confirmErrorResolved(); }));
+      const cancelResolveBtn = document.getElementById("btnCancelResolve");
+      if (cancelResolveBtn) cancelResolveBtn.addEventListener("click", guard(() => { window.closeResolveConfirm(); }));
+      const confirmTransferCaseBtn = document.getElementById("btnConfirmTransferCase");
+      if (confirmTransferCaseBtn) confirmTransferCaseBtn.addEventListener("click", guard(() => { window.confirmTransferCase(); }));
+      const cancelTransferCaseBtn = document.getElementById("btnCancelTransferCase");
+      if (cancelTransferCaseBtn) cancelTransferCaseBtn.addEventListener("click", guard(() => { window.closeTransferCaseModal(); }));
+      document.getElementById("btnRefreshMonitor").addEventListener("click", guard(renderAdminPanels));
+      const refreshStorageBtn = document.getElementById("btnRefreshStorage");
+      if (refreshStorageBtn) refreshStorageBtn.addEventListener("click", guard(() => { loadStorageStats(); }));
+      document.getElementById("btnSavePermsModal").addEventListener("click", guard(saveUserPermsModal));
+      document.getElementById("btnCancelPermsModal").addEventListener("click", guard(closePermsModal));
+    }
+
+  root.bindAdminPanelEvents = bindAdminPanelEvents;
+  })(window);
