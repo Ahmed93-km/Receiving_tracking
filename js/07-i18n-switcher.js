@@ -8,6 +8,11 @@
    وأي حاجة المستخدم كتبها) مش في القاموس، فمبتتترجمش أبدًا.
    ============================================================ */
 (function () {
+  /* v216 — حارس الأخطاء: أي فشل في مدخل تنفيذ بيتسجل بالملف والدالة والسطر */
+  const guard = window.AlfaBoundary.scope('07-i18n-switcher.js', function () { try { return (typeof activeScreen !== 'undefined') ? activeScreen : ''; } catch (e) { return ''; } }, function () {
+    var a = document.activeElement;
+    return { focus: a ? (a.id || a.tagName || '') : '' };
+  });
   var LANG_KEY = "alfa_lang";
   var AR = /[\u0600-\u06FF]/;
   var SKIP_TAGS = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, CODE: 1, PRE: 0 };
@@ -209,18 +214,18 @@
     var box = document.getElementById("langSwitch");
     if (box && !box.dataset.bound) {
       box.dataset.bound = "1";
-      box.addEventListener("click", function (ev) {
+      box.addEventListener("click", guard(function (ev) {
         var btn = ev.target.closest ? ev.target.closest("[data-lang]") : null;
         if (!btn) return;
         apply(btn.getAttribute("data-lang"));
-      });
+      }));
     }
     if (saved === "en") apply("en");
     else { lang = "ar"; paintSwitch(); }
     /* أي رسم جديد بعد كده بيتترجم لوحده عن طريق المراقب */
   }
 
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", guard(boot));
   else boot();
 })();
 ;

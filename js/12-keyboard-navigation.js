@@ -12,6 +12,11 @@
      فكتابة سبب الرفض وتصحيحها مش بتتأثر.
    - التركيز بيبان بإطار برتقالي واضح (كلاس alfa-kbnav-focus). */
 (function () {
+  /* v216 — حارس الأخطاء: أي فشل في مدخل تنفيذ بيتسجل بالملف والدالة والسطر */
+  const guard = window.AlfaBoundary.scope('12-keyboard-navigation.js', function () { try { return (typeof activeScreen !== 'undefined') ? activeScreen : ''; } catch (e) { return ''; } }, function () {
+    var a = document.activeElement;
+    return { focus: a ? (a.id || a.tagName || '') : '' };
+  });
   if (window.__alfaKeyNavInstalled) return;
   window.__alfaKeyNavInstalled = true;
 
@@ -103,9 +108,9 @@
     try { el.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (e) {}
   }
 
-  document.addEventListener("blur", function (e) {
+  document.addEventListener("blur", guard(function (e) {
     if (e.target && e.target.classList) e.target.classList.remove(FOCUS_CLASS);
-  }, true);
+  }), true);
 
   function onKey(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -151,6 +156,6 @@
     focusButton(list[(cur + step + list.length) % list.length]);
   }
 
-  document.addEventListener("keydown", onKey, true);
+  document.addEventListener("keydown", guard(onKey), true);
 })();
 ;

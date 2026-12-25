@@ -6,6 +6,13 @@
    bindCashPreviewPanel، وباقي دوال الواجهة. الحالة الداخلية (cashPreviewState
    وغيرها) بتتقرا من بره زي الأول من غير نسخ. */
 (function (root) {
+  /* v216 — كل مدخل في الملف ده بيتلف بـguard: أي خطأ بيتسجل بمكانه. */
+  const guard = window.AlfaBoundary.scope('cash-preview-ui.js', 'cashreview', function () {
+    /* ملخص آمن: الكود اللي على الشاشة ونوع الملف المعروض، من غير أي مسار أو بيانات مريض */
+    var st = (typeof cashPreviewState !== 'undefined' && cashPreviewState) ? cashPreviewState : null;
+    return { code: st ? st.digits : '', fileIndex: st ? st.fileIdx : '', full: st ? st.full : '' };
+  });
+
   /* مفيش 'use strict' هنا عن قصد: الكود ده كان جوه سكربت عادي،
      وسيبه زي ما هو عشان الدلالات تفضل مطابقة. */
 
@@ -296,7 +303,7 @@
       img.style.height = "auto";
     }
 
-    window.cashRotateDoc = function (step) {
+    window.cashRotateDoc = guard(function (step) {
       const key = cashPreviewState.rotKey;
       if (!key) return;
       const map = cashRotMap();
@@ -307,7 +314,7 @@
       cashRotApply();
       /* الكيريت بيرجع لـ«موافق» زي ما كان: لوحة المفاتيح ما بتتغيّرش */
       try { cashOneFocusApprove(); } catch (e) { /* الشاشة مش مفتوحة */ }
-    };
+    });
 
     function cashPreviewZoomApply() {
       const img = document.getElementById("cashPreviewImg");
@@ -401,11 +408,11 @@
           '" data-cash-prev-file="' + i + '">' + escapeHtml(cashFileLabel(f.name)) + "</button>";
       }).join("");
       box.querySelectorAll("[data-cash-prev-file]").forEach(function (b) {
-        b.addEventListener("click", function () {
+        b.addEventListener("click", guard(function () {
           cashPreviewState.fileIdx = Number(b.dataset.cashPrevFile) || 0;
           cashPreviewState.key = "";
           cashPreviewPaint(true);
-        });
+        }));
       });
     }
 
@@ -419,9 +426,9 @@
           '<button type="button" class="btn-primary cash-mini-btn" id="cashPreviewPickAgain">اختَر فولدر المستندات تاني</button>' +
         "</div>";
       const btn = document.getElementById("cashPreviewPickAgain");
-      if (btn) btn.addEventListener("click", function () {
+      if (btn) btn.addEventListener("click", guard(function () {
         if (typeof cashPickFolder === "function") cashPickFolder();
-      });
+      }));
     }
 
     /* ============================================================
@@ -482,7 +489,7 @@
       if (!live) return;
       live.innerHTML = "";
       live.appendChild(canvas);
-      canvas.addEventListener("click", function () { cashPreviewZoomCycle(); });
+      canvas.addEventListener("click", guard(function () { cashPreviewZoomCycle(); }));
       const hint = document.getElementById("cashPreviewHint");
       if (hint) hint.textContent = "أول صفحة PDF · ← → تنقّل بين الزراير · Enter تنفيذ · F تكبير";
       cashPreviewZoomApply();
@@ -779,7 +786,7 @@
         live.innerHTML = '<img class="cash-preview-img" id="cashPreviewImg" alt="' + escapeHtml(entry.name) + '" src="' + url + '">';
         const img = document.getElementById("cashPreviewImg");
         if (img) {
-          img.addEventListener("click", function () { cashPreviewZoomCycle(); });
+          img.addEventListener("click", guard(function () { cashPreviewZoomCycle(); }));
         }
       }
       cashPreviewZoomApply();
@@ -846,99 +853,99 @@
     function bindCashPreviewPanel() {
       if (!window.__cashOneResizeBound) {
         window.__cashOneResizeBound = true;
-        window.addEventListener("resize", function () { cashOneFitViewport(); });
+        window.addEventListener("resize", guard(function () { cashOneFitViewport(); }));
       }
       const fullBtn = document.getElementById("cashPreviewFullBtn");
       if (fullBtn && !fullBtn.dataset.bound) {
         fullBtn.dataset.bound = "1";
-        fullBtn.addEventListener("click", function () { cashPreviewSetFull(!cashPreviewState.full); });
+        fullBtn.addEventListener("click", guard(function () { cashPreviewSetFull(!cashPreviewState.full); }));
       }
       /* v189 — لف المستند يمين/شمال 90 درجة */
       const rotRight = document.getElementById("cashPreviewRotRight");
       if (rotRight && !rotRight.dataset.bound) {
         rotRight.dataset.bound = "1";
-        rotRight.addEventListener("click", function () { window.cashRotateDoc(90); });
+        rotRight.addEventListener("click", guard(function () { window.cashRotateDoc(90); }));
       }
       const rotLeft = document.getElementById("cashPreviewRotLeft");
       if (rotLeft && !rotLeft.dataset.bound) {
         rotLeft.dataset.bound = "1";
-        rotLeft.addEventListener("click", function () { window.cashRotateDoc(-90); });
+        rotLeft.addEventListener("click", guard(function () { window.cashRotateDoc(-90); }));
       }
       const okBtn = document.getElementById("cashPreviewApprove");
       if (okBtn && !okBtn.dataset.bound) {
         okBtn.dataset.bound = "1";
-        okBtn.addEventListener("click", function () { cashOneDecide("ok", ""); });
+        okBtn.addEventListener("click", guard(function () { cashOneDecide("ok", ""); }));
       }
       const noBtn = document.getElementById("cashPreviewReject");
       if (noBtn && !noBtn.dataset.bound) {
         noBtn.dataset.bound = "1";
-        noBtn.addEventListener("click", function () { cashOneOpenReject(); });
+        noBtn.addEventListener("click", guard(function () { cashOneOpenReject(); }));
       }
       const prevBtn = document.getElementById("cashOnePrev");
       if (prevBtn && !prevBtn.dataset.bound) {
         prevBtn.dataset.bound = "1";
-        prevBtn.addEventListener("click", function () { cashPreviewStep(-1); });
+        prevBtn.addEventListener("click", guard(function () { cashPreviewStep(-1); }));
       }
       const nextBtn = document.getElementById("cashOneNext");
       if (nextBtn && !nextBtn.dataset.bound) {
         nextBtn.dataset.bound = "1";
-        nextBtn.addEventListener("click", function () { cashPreviewStep(1); });
+        nextBtn.addEventListener("click", guard(function () { cashPreviewStep(1); }));
       }
       const confBtn = document.getElementById("cashOneRejectConfirm");
       if (confBtn && !confBtn.dataset.bound) {
         confBtn.dataset.bound = "1";
-        confBtn.addEventListener("click", function () { cashOneConfirmReject(); });
+        confBtn.addEventListener("click", guard(function () { cashOneConfirmReject(); }));
       }
       const cancBtn = document.getElementById("cashOneRejectCancel");
       if (cancBtn && !cancBtn.dataset.bound) {
         cancBtn.dataset.bound = "1";
-        cancBtn.addEventListener("click", function () { cashOneCancelReject(); });
+        cancBtn.addEventListener("click", guard(function () { cashOneCancelReject(); }));
       }
       /* v171 — Enter في خانة السبب بيسجل الرفض، وEsc بيلغي ويسيب الكود من غير قرار */
       const reasonInput = document.getElementById("cashOneReason");
       if (reasonInput && !reasonInput.dataset.bound) {
         reasonInput.dataset.bound = "1";
-        reasonInput.addEventListener("keydown", function (ev) {
+        reasonInput.addEventListener("keydown", guard(function (ev) {
           if (ev.key === "Enter") { ev.preventDefault(); ev.stopPropagation(); cashOneEnterSave(ev); }
           else if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); cashOneCancelReject(); }
-        });
+        }));
         /* v173 — اختيار من قايمة الاقتراحات بيسجل على طول، من غير ضغطة تانية */
-        reasonInput.addEventListener("change", function () {
+        reasonInput.addEventListener("change", guard(function () {
           if (!cashPreviewState.rejectOpen) return;
           if (cashRejectSaving) return;
           if (!String(reasonInput.value || "").trim()) return;
           if (document.activeElement !== reasonInput) return;
           cashOneConfirmReject();
-        });
-        reasonInput.addEventListener("compositionend", function () {
+        }));
+        reasonInput.addEventListener("compositionend", guard(function () {
           if (cashRejectPendingEnter) { cashRejectPendingEnter = false; cashOneConfirmReject(); }
-        });
+        }));
       }
       const togBtn = document.getElementById("cashPresentToggle");
       if (togBtn && !togBtn.dataset.bound) {
         togBtn.dataset.bound = "1";
-        togBtn.addEventListener("click", function () { cashOneToggleList(); });
+        togBtn.addEventListener("click", guard(function () { cashOneToggleList(); }));
       }
       const tabBtn = document.getElementById("cashPreviewNewTab");
       if (tabBtn && !tabBtn.dataset.bound) {
         tabBtn.dataset.bound = "1";
-        tabBtn.addEventListener("click", function () {
+        tabBtn.addEventListener("click", guard(function () {
           if (cashPreviewState.url) window.open(cashPreviewState.url, "_blank", "noopener");
-        });
+        }));
       }
       const body = document.getElementById("cashPresentBody");
       if (body && !body.dataset.selBound) {
         body.dataset.selBound = "1";
-        body.addEventListener("click", function (ev) {
+        body.addEventListener("click", guard(function (ev) {
           const tr = ev.target.closest ? ev.target.closest("tr[data-cash-sel]") : null;
           if (!tr) return;
           if (ev.target.closest("button, input, a, select, textarea")) return;
           cashPreviewSelect(tr.dataset.cashSel);
-        });
+        }));
       }
       if (!document.body.dataset.cashPreviewKeys) {
         document.body.dataset.cashPreviewKeys = "1";
-        document.addEventListener("keydown", cashPreviewHandleKey);
+        document.addEventListener("keydown", guard(cashPreviewHandleKey));
       }
     }
 

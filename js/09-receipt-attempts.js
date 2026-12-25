@@ -1,11 +1,16 @@
 /* ===== app.js part 9 (from inline <script> #10) ===== */
 /* كل كود مااتقبلش بيتسجل في سجل الاستلام بنفس أعمدة سجل الموقع + سبب الرفض الحقيقي */
 (function () {
+  /* v216 — حارس الأخطاء: أي فشل في مدخل تنفيذ بيتسجل بالملف والدالة والسطر */
+  const guard = window.AlfaBoundary.scope('09-receipt-attempts.js', function () { try { return (typeof activeScreen !== 'undefined') ? activeScreen : ''; } catch (e) { return ''; } }, function () {
+    var a = document.activeElement;
+    return { focus: a ? (a.id || a.tagName || '') : '' };
+  });
   var KEY = "alfa_receipt_attempts";
   var lastSig = "";
   var lastAction = "";
 
-  document.addEventListener("click", function (ev) {
+  document.addEventListener("click", guard(function (ev) {
     var el = ev.target;
     for (var i = 0; i < 4 && el; i++) {
       if (el.tagName === "BUTTON") {
@@ -14,7 +19,7 @@
       }
       el = el.parentElement;
     }
-  }, true);
+  }), true);
 
   function digitsOf(v) { return String(v == null ? "" : v).replace(/\D/g, ""); }
   /* v145 — الكود الواحد = سطر واحد في سجل الاستلام. النسخ القديمة اللي اتكتبت

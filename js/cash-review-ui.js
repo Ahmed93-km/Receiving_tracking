@@ -1,5 +1,10 @@
 // Cash review panel rendering. UI markup and event wiring are preserved.
 (function (root) {
+  /* v216 — حارس الأخطاء: أي فشل في مدخل تنفيذ بيتسجل بالملف والدالة والسطر */
+  const guard = window.AlfaBoundary.scope('cash-review-ui.js', 'cashreview', function () {
+    var a = document.activeElement;
+    return { focus: a ? (a.id || a.tagName || '') : '' };
+  });
   'use strict';
   function create(deps) {
     const cashState = deps.cashState;
@@ -84,7 +89,7 @@
       const reasonEl = document.getElementById("cashRejectReason");
       if (reasonEl && !reasonEl.dataset.bound) {
         reasonEl.dataset.bound = "1";
-        reasonEl.addEventListener("input", function () { cashState.reasonDraft = reasonEl.value; });
+        reasonEl.addEventListener("input", guard(function () { cashState.reasonDraft = reasonEl.value; }));
       }
       /* v109 — الكارت ده مخفي، فمفيش لزوم نفتح معاينة جواه مع كل رسم */
       const reviewCardEl = document.getElementById("cashReviewCard");

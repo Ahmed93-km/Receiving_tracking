@@ -10,6 +10,16 @@
        ومايحاولش يتصل بأي مشروع تاني.
        ============================================================ */
     const SUPABASE_URL = (window.ALFA_CONFIG && window.ALFA_CONFIG.apiUrl) || "";
+
+    /* ===== v216 — حارس الأخطاء لملفات الشاشات (js/error-boundary.js) =====
+       بيلف مداخل التنفيذ بس: مستمعين الأزرار ودوال الـonclick اللي في index.html.
+       الشاشة بتتقرا وقت الخطأ عشان السجل يقول مكانه بالظبط. */
+    const boundGuard = window.AlfaBoundary.scope('05-main-app.js', function () {
+      return (typeof activeScreen !== 'undefined') ? activeScreen : '';
+    }, function () {
+      var a = document.activeElement;
+      return { focus: a ? (a.id || a.tagName || '') : '' };
+    });
     const SUPABASE_KEY = (window.ALFA_CONFIG && window.ALFA_CONFIG.apiKey) || "";
 
     const CONFIG_PLACEHOLDERS = ["PASTE_PROJECT_URL", "PASTE_PUBLISHABLE_KEY"];
@@ -830,7 +840,7 @@
 
     /* ---------------- شاشات الإقلاع ---------------- */
 
-    window.__bootSignOut = function () { doSignOut(); };
+    window.__bootSignOut = boundGuard(function () { doSignOut(); });
 
     async function doSignOut() {
       try { if (sb) await sb.auth.signOut(); } catch (e) { console.warn(e); }
@@ -890,7 +900,7 @@
 
       const loginForm = document.getElementById("bootLogin");
       if (loginForm) {
-        loginForm.addEventListener("submit", async function (ev) {
+        loginForm.addEventListener("submit", boundGuard(async function (ev) {
           ev.preventDefault();
           const username = String(document.getElementById("loginUsername").value || "").trim();
           const password = String(document.getElementById("loginPassword").value || "");
@@ -911,7 +921,7 @@
           } finally {
             if (btn) { btn.disabled = false; btn.textContent = "دخول"; }
           }
-        });
+        }));
       }
 
       showBootPanel("bootLoading");
@@ -1604,7 +1614,7 @@
 
     /* v151 — الحركة اللي بتتكتب من المخزن (تريجر الاستلام/الأرشفة/حل الخطأ)
        بتوصل هنا فورًا، عشان سجل النشاط يعرضها من غير ما الصفحة تتحدّث. */
-    window.addEventListener("alfa:audit-row", function (ev) {
+    window.addEventListener("alfa:audit-row", boundGuard(function (ev) {
       const r = ev && ev.detail;
       if (!r || !Array.isArray(state.auditLogs)) return;
       const d = r.new_data && typeof r.new_data === "object" ? r.new_data : {};
@@ -1618,8 +1628,8 @@
       if (state.auditLogs.some(function (x) { return sameId(x.id, entry.id); })) return;
       state.auditLogs.unshift(entry);
       try { if (activeScreen === "admin") renderAdminPanels(); } catch (e) {}
-    });
-    window.addEventListener("alfa:life-event", function (ev) {
+    }));
+    window.addEventListener("alfa:life-event", boundGuard(function (ev) {
       const r = ev && ev.detail;
       if (!r || !Array.isArray(state.lifecycle)) return;
       if (state.lifecycle.some(function (x) { return sameId(x.id, r.id); })) return;
@@ -1629,7 +1639,7 @@
         branchName: r.branch_name || "", actorName: r.actor_name || "", actorId: r.actor_id || "",
         createdAt: r.occurred_at || "", at: formatTimestamp(r.occurred_at)
       });
-    });
+    }));
 
     function buildArchiveList() {
       const list = [];
@@ -2213,7 +2223,7 @@
       if (!el) return;
       if (!window.__alfaLangBound) {
         window.__alfaLangBound = true;
-        document.addEventListener("alfa:lang", function () {
+        document.addEventListener("alfa:lang", boundGuard(function () {
           try { paintLogoLetter(); } catch (e) {}
           try {
             if (typeof loadEverything === "function") {
@@ -2224,7 +2234,7 @@
             }
           } catch (e) { /* تجاهل */ }
           try { renderAll(); } catch (e) {}
-        });
+        }));
       }
       const titleAr = String((state.ui && state.ui.appTitle) || "ت").trim();
       let letter = titleAr.charAt(0);
@@ -2265,7 +2275,7 @@
         .join("");
 
       sidebar.querySelectorAll(".nav-btn").forEach((btn) => {
-        btn.addEventListener("click", async () => {
+        btn.addEventListener("click", boundGuard(async () => {
           activeScreen = btn.dataset.nav;
           try { await ensureScreenData(); } catch (e) { console.warn("screen load", e); }
           /* v192 — كل مرة تدخل «متابعة المراجعين» بنقرا سجل الحركة من جديد،
@@ -2273,7 +2283,7 @@
           if (activeScreen === "reviewers") { reviewersCache.day = ""; reviewersCache.rows = null; }
           renderAll();
           if (activeScreen === "receiving") focusBarcodeField(true);
-        });
+        }));
       });
 
       document.querySelectorAll(".screen").forEach((sec) => {
@@ -2933,7 +2943,7 @@
     function installActionBarArrows(bar) {
       if (!bar || bar.dataset.arrowNav === "1") return;
       bar.dataset.arrowNav = "1";
-      bar.addEventListener("keydown", function (e) {
+      bar.addEventListener("keydown", boundGuard(function (e) {
         if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
         if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
         const buttons = actionBarButtons(bar);
@@ -2944,7 +2954,7 @@
         const step = e.key === "ArrowLeft" ? 1 : -1;
         const next = (current + step + buttons.length) % buttons.length;
         buttons[next].focus();
-      });
+      }));
     }
 
     function scheduleReceiptActionJump() {
@@ -4213,19 +4223,19 @@
       const excBtn = document.getElementById("btnExceptionsCompleted");
       if (excBtn && !excBtn.dataset.bound) {
         excBtn.dataset.bound = "1";
-        excBtn.addEventListener("click", function () {
+        excBtn.addEventListener("click", boundGuard(function () {
           exceptionsCompletedShown = !exceptionsCompletedShown;
           renderExceptionsTable();
-        });
+        }));
       }
       const relBtn = document.getElementById("btnRelationsReceived");
       if (relBtn && !relBtn.dataset.bound) {
         relBtn.dataset.bound = "1";
-        relBtn.addEventListener("click", function () {
+        relBtn.addEventListener("click", boundGuard(function () {
           relationsReceivedShown = !relationsReceivedShown;
           renderRelationsTable();
           renderRelationsReceived();
-        });
+        }));
       }
     }
 
@@ -4253,11 +4263,11 @@
               ? `<button type="button" class="btn-accent" data-restore-id="${escapeHtml(row.id)}" ${canRestoreArchived(entry) ? "" : "disabled"}>إخراج من الأرشيف</button>`
               : `<button type="button" class="btn-warning" data-archive-id="${escapeHtml(row.id)}" ${canArchiveRow(kind, row) ? "" : "disabled"}>أرشفة</button>`}</td></tr>`;
           }).join("") || '<tr><td colspan="4">مفيش سجلات مؤرشفة في نطاقك.</td></tr>'}</tbody></table></div>`;
-        panel.querySelectorAll("[data-archive-id]").forEach(b => b.addEventListener("click", () => archiveRecord(kind, b.dataset.archiveId)));
-        panel.querySelectorAll("[data-restore-id]").forEach(b => b.addEventListener("click", () => {
+        panel.querySelectorAll("[data-archive-id]").forEach(b => b.addEventListener("click", boundGuard(() => archiveRecord(kind, b.dataset.archiveId))));
+        panel.querySelectorAll("[data-restore-id]").forEach(b => b.addEventListener("click", boundGuard(() => {
           const entry = buildArchiveList().find(x => x.table === policy.table && sameId(x.rawId, b.dataset.restoreId));
           restoreArchiveEntry(entry);
-        }));
+        })));
       });
     }
 
@@ -4573,31 +4583,32 @@
         : "لا توجد أخطاء مسجلة";
       document.getElementById("errorsTableBody").innerHTML = body ||
         `<tr><td colspan="${errorsHasName ? 9 : 8}" style="text-align:center;color:var(--muted);">${escapeHtml(errorsEmpty)}</td></tr>`;
-      document.querySelectorAll("#errorsTableBody [data-error-archive]").forEach(b => b.addEventListener("click", () => archiveRecord("error", b.dataset.errorArchive)));
+      document.querySelectorAll("#errorsTableBody [data-error-archive]").forEach(b => b.addEventListener("click", boundGuard(() => archiveRecord("error", b.dataset.errorArchive))));
       /* v101 — ربط عمود التحديد بعد كل رسم: علامة السطر، وعلامة العنوان اللي
          بتحدد أو تشيل تحديد كل السطور الظاهرة. مفيش تخزين: الرسم الجديد بيبدأ
          والكل متحدد، فأي فلتر أو بحث بيرجّع السطور اللي بتظهر متحددة. */
       document.querySelectorAll("#errorsTableBody [data-error-tick]").forEach((box) => {
-        box.addEventListener("change", () => {
+        box.addEventListener("change", boundGuard(() => {
           const row = box.closest("tr");
           if (row) row.classList.toggle("err-unselected", !box.checked);
           syncErrorSelectAll();
-        });
+        }));
       });
       const selectAllBox = document.getElementById("errSelectAll");
       if (selectAllBox && !selectAllBox.dataset.bound) {
         selectAllBox.dataset.bound = "1";
-        selectAllBox.addEventListener("change", () => {
+        selectAllBox.addEventListener("change", boundGuard(() => {
           document.querySelectorAll("#errorsTableBody [data-error-tick]").forEach((box) => {
             box.checked = selectAllBox.checked;
             const row = box.closest("tr");
             if (row) row.classList.toggle("err-unselected", !box.checked);
           });
           syncErrorSelectAll();
-        });
+        }));
       }
       syncErrorSelectAll();
     }
+    window.renderErrorsTable = boundGuard(renderErrorsTable); /* v216: مدخل من index.html */
 
     /* v90 — اسم المريض بقى اختياري في تسجيل الأخطاء، فقاعدة الطباعة والنسخ
        والتصدير بقت واحدة: لو كل السطور المعروضة مفيهاش اسم، عمود اسم المريض
@@ -4840,7 +4851,7 @@
       const modal = document.getElementById("resolveConfirmModal");
       if (!modal || modal.dataset.keysBound) return;
       modal.dataset.keysBound = "1";
-      document.addEventListener("keydown", function (e) {
+      document.addEventListener("keydown", boundGuard(function (e) {
         if (!modal.classList.contains("open")) return;
         if (e.key === "Escape") { e.preventDefault(); window.closeResolveConfirm(); return; }
         if (e.key === "Enter") {
@@ -4859,10 +4870,10 @@
           if (e.shiftKey && document.activeElement === btns[0]) { e.preventDefault(); btns[btns.length - 1].focus(); }
           else if (!e.shiftKey && document.activeElement === btns[btns.length - 1]) { e.preventDefault(); btns[0].focus(); }
         }
-      });
-      modal.addEventListener("click", function (e) {
+      }));
+      modal.addEventListener("click", boundGuard(function (e) {
         if (e.target === modal) window.closeResolveConfirm();
-      });
+      }));
     }
 
     window.markErrorDeliveredAndArchive = function (id) {
@@ -4942,7 +4953,7 @@
       const modal = document.getElementById("transferCaseModal");
       if (!modal || modal.dataset.keysBound) return;
       modal.dataset.keysBound = "1";
-      document.addEventListener("keydown", function (e) {
+      document.addEventListener("keydown", boundGuard(function (e) {
         if (!modal.classList.contains("open")) return;
         if (e.key === "Escape") { e.preventDefault(); window.closeTransferCaseModal(); return; }
         if (e.key === "Enter") {
@@ -4960,10 +4971,10 @@
           if (e.shiftKey && document.activeElement === btns[0]) { e.preventDefault(); btns[btns.length - 1].focus(); }
           else if (!e.shiftKey && document.activeElement === btns[btns.length - 1]) { e.preventDefault(); btns[0].focus(); }
         }
-      });
-      modal.addEventListener("click", function (e) {
+      }));
+      modal.addEventListener("click", boundGuard(function (e) {
         if (e.target === modal) window.closeTransferCaseModal();
-      });
+      }));
     }
 
     window.openTransferCaseModal = function (id) {
@@ -7719,11 +7730,11 @@
       lastImportResult = { type: type, file: fileName || "-", rows: rows || [], at: nowFormatted() };
       renderImportResults();
     }
-    window.closeImportResults = function () {
+    window.closeImportResults = boundGuard(function () {
       lastImportResult = null;
       renderImportResults();
-    };
-    window.copyImportResults = function () {
+    });
+    window.copyImportResults = boundGuard(function () {
       if (!lastImportResult) { showToast("مفيش نتيجة استيراد على الشاشة"); return; }
       const lines = ["صف الشيت\tالكود\tالقيمة\tالنتيجة"];
       lastImportResult.rows.forEach(function (x) {
@@ -7738,7 +7749,7 @@
         }
       } catch (e) {}
       fallbackCopyImport(text, done);
-    };
+    });
     function fallbackCopyImport(text, done) {
       try {
         const ta = document.createElement("textarea");
@@ -7779,7 +7790,7 @@
         return `<tr><td>${escapeHtml(x.value || "-")}</td><td>${escapeHtml(x.code || "-")}</td><td>${badge}</td><td>${del}${toggle}</td></tr>`;
       }).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);">${showDisabled ? "مفيش عناصر في القائمة دي" : "مفيش عناصر مفعّلة — شوف «إظهار المعطّلة»"}</td></tr>`;
     }
-    window.renderLookupAdmin = renderLookupAdmin;
+    window.renderLookupAdmin = boundGuard(renderLookupAdmin);
 
     function syncParserBranches() {
       try {
@@ -7937,11 +7948,11 @@
        ويكتبها على نفس المتغيرات العامة. */
 
     function bindEvents() {
-      document.getElementById("signOutBtn").addEventListener("click", () => {
+      document.getElementById("signOutBtn").addEventListener("click", boundGuard(() => {
         doSignOut();
-      });
+      }));
 
-      document.getElementById("themeToggleBtn").addEventListener("click", () => {
+      document.getElementById("themeToggleBtn").addEventListener("click", boundGuard(() => {
         state.ui.darkMode = !state.ui.darkMode;
         saveState();
         applyUiTheme();
@@ -7952,10 +7963,10 @@
           const created = await dbInsert("ui_settings", patch);
           uiSettingsId = created.id;
         });
-      });
+      }));
 
       const bcInput = document.getElementById("barcodeInput");
-      bcInput.addEventListener("input", () => {
+      bcInput.addEventListener("input", boundGuard(() => {
         const now = Date.now();
         noteBarcodeBurst(now);
         updateParsedPreview();
@@ -7965,16 +7976,16 @@
         if (barcodeJumpTimer) { clearTimeout(barcodeJumpTimer); barcodeJumpTimer = null; }
         /* كود جديد في الخانة = اللوحة المفتوحة بقت لكود تاني */
         if (reAddTarget && bcInput.value.trim() !== reAddTarget.code) closeReAddPanel();
-      });
+      }));
       RECEIPT_FIELDS.forEach(id => {
         const field = document.getElementById(id);
-        ["input","change"].forEach(event => field.addEventListener(event, () => receiptIssue(id,"")));
+        ["input","change"].forEach(event => field.addEventListener(event, boundGuard(() => receiptIssue(id,""))));
       });
       /* v81 — إنتر في خانة الباركود:
          - لو جاي مع الماسح نفسه (في نفس لحظة الإدخال) ما بيقبلش حاجة، بينط بس
            على أزرار الحالة، عشان المسح لوحده ما يسجلش استلام من غير اختيار.
          - لو الكود مستقر (المستخدم هو اللي داس) بيقبل «تحويل صحيح» على طول. */
-      bcInput.addEventListener("keydown", (e) => {
+      bcInput.addEventListener("keydown", boundGuard((e) => {
         if (e.key !== "Enter") return;
         e.preventDefault();
         updateParsedPreview();
@@ -7987,13 +7998,13 @@
         if (barcodeJumpTimer) { clearTimeout(barcodeJumpTimer); barcodeJumpTimer = null; }
         jumpToReceiptActions();
         showToast("اختر الحالة بالأسهم، وبعدين إنتر ينفّذ اللي واقف عليه");
-      });
+      }));
 
       /* v81 — لو المسح غلط وقرر يمسح كود تاني وهو واقف على الأزرار:
          أول رقم بيرجّع التركيز للخانة ويكمّل فيه، بدل ما يضيع. */
       const receiptActions = document.querySelector("#screen-receiving .action-bar");
       if (receiptActions) {
-        receiptActions.addEventListener("keydown", (e) => {
+        receiptActions.addEventListener("keydown", boundGuard((e) => {
           if (e.ctrlKey || e.metaKey || e.altKey) return;
           if (!e.key || e.key.length !== 1 || !/[0-9]/.test(e.key)) return;
           e.preventDefault();
@@ -8009,7 +8020,7 @@
           noteBarcodeBurst(seededAt);
           updateParsedPreview();
           if (barcodeShouldJump()) scheduleReceiptActionJump();
-        });
+        }));
       }
 
       /* v83 — نفس التنقل بالأسهم في صف الحالة وصفوف اللوحات (الملاحظات/الاستثناءات) */
@@ -8021,96 +8032,96 @@
       document.querySelectorAll(".modal-backdrop .action-bar").forEach(installActionBarArrows);
 
       const errAccInput = document.getElementById("errAccN");
-      document.getElementById("errBranchSelect").addEventListener("change", () => {
+      document.getElementById("errBranchSelect").addEventListener("change", boundGuard(() => {
         errorBranchContext = {code:errAccInput.value.trim(), source:"manual"};
-      });
-      errAccInput.addEventListener("input", function () {
+      }));
+      errAccInput.addEventListener("input", boundGuard(function () {
         handleErrorCodeDetection();
         /* v112 — الكود اتغيّر: تعبئة الكود القديم تتشال قبل أي تعبئة جديدة */
         prefillErrorReportProfile(errAccInput.value);
-      });
-      errAccInput.addEventListener("change", function () {
+      }));
+      errAccInput.addEventListener("change", boundGuard(function () {
         handleErrorCodeDetection();
         prefillErrorReportProfile(errAccInput.value);
-      });
-      errAccInput.addEventListener("keydown", (e) => {
+      }));
+      errAccInput.addEventListener("keydown", boundGuard((e) => {
         if (e.key === "Enter") {
           e.preventDefault();
           handleErrorCodeDetection();
         }
-      });
+      }));
 
 
       const dispatchBarcodeInput = document.getElementById("dispatchBarcodeInput");
-      dispatchBarcodeInput.addEventListener("input", handleDispatchCodeDetection);
-      dispatchBarcodeInput.addEventListener("change", handleDispatchCodeDetection);
-      dispatchBarcodeInput.addEventListener("keydown", (e) => {
+      dispatchBarcodeInput.addEventListener("input", boundGuard(handleDispatchCodeDetection));
+      dispatchBarcodeInput.addEventListener("change", boundGuard(handleDispatchCodeDetection));
+      dispatchBarcodeInput.addEventListener("keydown", boundGuard((e) => {
         if (e.key === "Enter") {
           e.preventDefault();
           handleDispatchCodeDetection();
           showToast("تم قراءة الكود وإظهار اسم الفرع");
         }
-      });
-      document.getElementById("dispatchTargetBranch").addEventListener("change", () => {
+      }));
+      document.getElementById("dispatchTargetBranch").addEventListener("change", boundGuard(() => {
         const targetSelect = document.getElementById("dispatchTargetBranch");
         const chosenObj = BRANCHES.find((b) => String(b.code) === String(targetSelect.value));
         const selectedEl = document.getElementById("dispatchSelectedBranch");
         if (selectedEl) selectedEl.textContent = chosenObj ? `${formatBranch3(chosenObj.code)} - ${chosenObj.name}` : "-";
         // مهم: لا يتم تعديل dispatchBranchCodeQuick لأنه يمثل الفرع الأصلي فقط.
-      });
+      }));
 
-      document.getElementById("btnReceiveOnBehalf").addEventListener("click", window.openReceiveOnBehalf);
-      document.getElementById("btnConfirmReceiveOnBehalf").addEventListener("click", window.confirmReceiveOnBehalf);
-      document.getElementById("btnCancelReceiveOnBehalf").addEventListener("click", window.closeReceiveOnBehalf);
-      document.getElementById("btnValidSorting").addEventListener("click", () => confirmAndAddTransfer("delivered_to_sorting"));
-      document.getElementById("btnMarkError").addEventListener("click", () => confirmAndAddTransfer("pending_error"));
+      document.getElementById("btnReceiveOnBehalf").addEventListener("click", boundGuard(window.openReceiveOnBehalf));
+      document.getElementById("btnConfirmReceiveOnBehalf").addEventListener("click", boundGuard(window.confirmReceiveOnBehalf));
+      document.getElementById("btnCancelReceiveOnBehalf").addEventListener("click", boundGuard(window.closeReceiveOnBehalf));
+      document.getElementById("btnValidSorting").addEventListener("click", boundGuard(() => confirmAndAddTransfer("delivered_to_sorting")));
+      document.getElementById("btnMarkError").addEventListener("click", boundGuard(() => confirmAndAddTransfer("pending_error")));
 
-      document.getElementById("btnMarkRelations").addEventListener("click", () => {
+      document.getElementById("btnMarkRelations").addEventListener("click", boundGuard(() => {
         const bad = receiptCodeIssue(document.getElementById("barcodeInput").value.trim());
         if (bad) { receiptIssues({barcodeInput:bad}); return; }
         document.getElementById("panelException").classList.remove("open");
         document.getElementById("panelRelations").classList.add("open");
         receiptIssue("relRepSelect", "");
         updateRelationsRepHint("relRepSelect");
-      });
+      }));
 
-      document.getElementById("btnCancelRelationsPanel").addEventListener("click", () => {
+      document.getElementById("btnCancelRelationsPanel").addEventListener("click", boundGuard(() => {
         document.getElementById("panelRelations").classList.remove("open");
         focusBarcodeField(true);
-      });
+      }));
 
-      document.getElementById("btnAcceptException").addEventListener("click", () => {
+      document.getElementById("btnAcceptException").addEventListener("click", boundGuard(() => {
         const bad = receiptCodeIssue(document.getElementById("barcodeInput").value.trim());
         if (bad) { receiptIssues({barcodeInput:bad}); return; }
         document.getElementById("panelRelations").classList.remove("open");
         document.getElementById("panelException").classList.add("open");
-      });
+      }));
 
-      document.getElementById("btnCancelExceptionPanel").addEventListener("click", () => {
+      document.getElementById("btnCancelExceptionPanel").addEventListener("click", boundGuard(() => {
         document.getElementById("panelException").classList.remove("open");
         focusBarcodeField(true);
-      });
+      }));
 
       /* v84 — الإضافة التانية: السبب إجباري، ومفيش حفظ من غيره */
-      document.getElementById("btnConfirmReAdd").addEventListener("click", () => { submitReAdd(); });
-      document.getElementById("btnCancelReAdd").addEventListener("click", () => {
+      document.getElementById("btnConfirmReAdd").addEventListener("click", boundGuard(() => { submitReAdd(); }));
+      document.getElementById("btnCancelReAdd").addEventListener("click", boundGuard(() => {
         closeReAddPanel();
         focusBarcodeField(true);
-      });
+      }));
 
-      document.getElementById("btnSaveRelations").addEventListener("click", () => {
+      document.getElementById("btnSaveRelations").addEventListener("click", boundGuard(() => {
         const rep = resolveRelationsRepName(document.getElementById("relRepSelect").value);
         const notes = document.getElementById("relNotesInput").value.trim();
         confirmAndAddTransfer("pending_relations", { relationsRep: rep, relationsNotes: notes });
-      });
+      }));
 
       /* v82 — سطر توضيحي تحت خانة الاسم في اللوحة وفي نافذة تعديل الحالة */
       ["relRepSelect", "modalRelRep"].forEach((id) => {
         const field = document.getElementById(id);
-        if (field) field.addEventListener("input", () => updateRelationsRepHint(id));
+        if (field) field.addEventListener("input", boundGuard(() => updateRelationsRepHint(id)));
       });
 
-      document.getElementById("btnSaveException").addEventListener("click", () => {
+      document.getElementById("btnSaveException").addEventListener("click", boundGuard(() => {
         const grantedBy = document.getElementById("excGrantedBy").value.trim();
         const internalResp = document.getElementById("excInternalResp").value.trim();
         const notes = document.getElementById("excNotes").value.trim();
@@ -8119,13 +8130,13 @@
           exceptionInternalResp: internalResp,
           exceptionNotes: notes
         });
-      });
+      }));
 
-      document.getElementById("modalNewStatus").addEventListener("change", syncModalConditionalFields);
-      document.getElementById("btnCloseStatusModal").addEventListener("click", closeStatusEditModal);
-      document.getElementById("btnConfirmStatusModal").addEventListener("click", confirmStatusModal);
+      document.getElementById("modalNewStatus").addEventListener("change", boundGuard(syncModalConditionalFields));
+      document.getElementById("btnCloseStatusModal").addEventListener("click", boundGuard(closeStatusEditModal));
+      document.getElementById("btnConfirmStatusModal").addEventListener("click", boundGuard(confirmStatusModal));
 
-      document.querySelectorAll("[data-archive-view]").forEach(btn => btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-archive-view]").forEach(btn => btn.addEventListener("click", boundGuard(() => {
         const kind = btn.dataset.archiveView;
         if (operationalArchiveShown.has(kind)) operationalArchiveShown.delete(kind); else operationalArchiveShown.add(kind);
         /* v202 — سجل الأرشيف بيقرا سطور مؤرشفة مش موجودة في شريحة اليوم، فبنجيبها
@@ -8135,30 +8146,30 @@
         } else {
           renderOperationalArchives();
         }
-      }));
+      })));
       const dispAll = document.getElementById("dispSelectAll");
-      if (dispAll) dispAll.addEventListener("change", function () {
+      if (dispAll) dispAll.addEventListener("change", boundGuard(function () {
         document.querySelectorAll("#dispatchTableBody input.disp-tick").forEach(function (el) { el.checked = dispAll.checked; });
-      });
+      }));
       const btnDeliver = document.getElementById("btnDeliverDispatches");
-      if (btnDeliver) btnDeliver.addEventListener("click", function () { window.deliverSelectedDispatches(); });
+      if (btnDeliver) btnDeliver.addEventListener("click", boundGuard(function () { window.deliverSelectedDispatches(); }));
       const btnDelivered = document.getElementById("btnDispatchDelivered");
-      if (btnDelivered) btnDelivered.addEventListener("click", function () { window.toggleDispatchDeliveredPanel(); });
-      document.getElementById("searchTransfersInput").addEventListener("input", renderTransfersTable);
+      if (btnDelivered) btnDelivered.addEventListener("click", boundGuard(function () { window.toggleDispatchDeliveredPanel(); }));
+      document.getElementById("searchTransfersInput").addEventListener("input", boundGuard(renderTransfersTable));
       const timelineBtn = document.getElementById("btnCodeTimeline");
       /* mousedown بيتمنع عشان الفوكس يفضل في خانة الكود ومسار السكانر ميتأثرش */
-      timelineBtn.addEventListener("mousedown", (e) => e.preventDefault());
-      timelineBtn.addEventListener("click", () => window.openCodeTimeline());
+      timelineBtn.addEventListener("mousedown", boundGuard((e) => e.preventDefault()));
+      timelineBtn.addEventListener("click", boundGuard(() => window.openCodeTimeline()));
       const slipBtn = document.getElementById("btnPrintSlip");
       if (slipBtn) {
         /* mousedown بيتمنع عشان الفوكس يفضل في خانة الكود زي «تاريخ الكود» */
-        slipBtn.addEventListener("mousedown", (e) => e.preventDefault());
-        slipBtn.addEventListener("click", () => window.printCodeSlip());
+        slipBtn.addEventListener("mousedown", boundGuard((e) => e.preventDefault()));
+        slipBtn.addEventListener("click", boundGuard(() => window.printCodeSlip()));
       }
-      document.getElementById("btnCloseCodeTimeline").addEventListener("click", () => window.closeCodeTimeline());
-      document.getElementById("searchRelationsInput").addEventListener("input", renderRelationsTable);
+      document.getElementById("btnCloseCodeTimeline").addEventListener("click", boundGuard(() => window.closeCodeTimeline()));
+      document.getElementById("searchRelationsInput").addEventListener("input", boundGuard(renderRelationsTable));
 
-      document.getElementById("btnAddErrorRow").addEventListener("click", async () => {
+      document.getElementById("btnAddErrorRow").addEventListener("click", boundGuard(async () => {
         if (!requirePerm("errors.add", "ليس لديك صلاحية تسجيل الأخطاء")) {
           return;
         }
@@ -8296,7 +8307,7 @@
           } catch (error) { showWriteIssue("errors", writeIssueText("تسجيل الخطأ",error)); }
           finally { createButton.disabled = false; }
         });
-      });
+      }));
 
       /* v179 — بعد ما الخطأ يتسجل من مسار «معلق خطأ»: رجوع فوري لشاشة الاستلام
          برسالة صغيرة، والكيريت في خانة الباركود عشان يكمّل على طول. */
@@ -8313,26 +8324,26 @@
         const el = document.getElementById(id);
         if (!el || el.dataset.enterSave === "1") return;
         el.dataset.enterSave = "1";
-        el.addEventListener("keydown", function (ev) {
+        el.addEventListener("keydown", boundGuard(function (ev) {
           if (ev.key !== "Enter") return;
           ev.preventDefault();
           ev.stopPropagation();
           const btn = document.getElementById("btnAddErrorRow");
           if (btn && !btn.disabled) btn.click();
-        });
+        }));
       });
 
-      document.getElementById("errMistakeSelect").addEventListener("input", updateMistakeHint);
-      document.getElementById("filterErrorBranch").addEventListener("change", renderErrorsTable);
-      document.getElementById("btnPrintBranchErrors").addEventListener("click", () => {
+      document.getElementById("errMistakeSelect").addEventListener("input", boundGuard(updateMistakeHint));
+      document.getElementById("filterErrorBranch").addEventListener("change", boundGuard(renderErrorsTable));
+      document.getElementById("btnPrintBranchErrors").addEventListener("click", boundGuard(() => {
         if (requirePerm("errors.export_sheet", "ليس لديك صلاحية طباعة شيت الأخطاء")) printSelectedBranchErrors();
-      });
-      document.getElementById("btnCopyErrorsForMail").addEventListener("click", () => {
+      }));
+      document.getElementById("btnCopyErrorsForMail").addEventListener("click", boundGuard(() => {
         if (requirePerm("errors.copy", "ليس لديك صلاحية نسخ الجدول")) copySelectedBranchErrorsForMail();
-      });
-      document.getElementById("btnExport6ColSheet").addEventListener("click", () => {
+      }));
+      document.getElementById("btnExport6ColSheet").addEventListener("click", boundGuard(() => {
         if (requirePerm("errors.export_branch", "ليس لديك صلاحية تصدير شيت الأخطاء")) export6ColSheetCsv();
-      });
+      }));
 
       const dispatchButton = document.getElementById("btnExecuteDispatch");
       /* v151 — قبل الإنزال: رسالة إن الكود ده استلمته قبل كده + آخر حركة + تأكيد.
@@ -8354,7 +8365,7 @@
         document.getElementById("dispatchConfirmModal").classList.add("open");
         dispatchConfirmedFor = code + "|" + String(targetBranchName || "");
       };
-      window.confirmDispatchModal = function () {
+      window.confirmDispatchModal = boundGuard(function () {
         const reason = String(document.getElementById("dispatchConfirmReason").value || "").trim();
         if (reason) {
           const field = document.getElementById("dispatchNotesInput");
@@ -8364,17 +8375,17 @@
         document.getElementById("dispatchConfirmModal").classList.remove("open");
         const btn = document.getElementById("btnExecuteDispatch");
         if (btn) btn.click();
-      };
-      window.cancelDispatchModal = function () {
+      });
+      window.cancelDispatchModal = boundGuard(function () {
         document.getElementById("dispatchConfirmModal").classList.remove("open");
         dispatchConfirmedFor = "";
-      };
+      });
       const dispatchIssue = (message) => {
         const notice = document.getElementById("dispatchWriteIssue");
         notice.textContent = message; notice.hidden = !message;
       };
-      dispatchBarcodeInput.addEventListener("input", () => dispatchIssue(""));
-      dispatchButton.addEventListener("click", () => {
+      dispatchBarcodeInput.addEventListener("input", boundGuard(() => dispatchIssue("")));
+      dispatchButton.addEventListener("click", boundGuard(() => {
         if (dispatchButton.disabled) return;
         dispatchIssue("");
         if (!hasPerm("dispatch.create")) { dispatchIssue("ليس لديك صلاحية إنزال التحويلات."); return; }
@@ -8489,28 +8500,28 @@
             dispatchIssue((definitive ? "لم يتم تسجيل الإنزال. " : "تعذّر تأكيد تسجيل الإنزال؛ حدّث السجل قبل تكرار المحاولة. ") + pgErrorText(error));
           } finally { dispatchButton.disabled = false; }
         });
-      });
+      }));
 
       bindCashReviewEvents();
 
-      document.getElementById("btnShowLifecycle").addEventListener("click", () => {
+      document.getElementById("btnShowLifecycle").addEventListener("click", boundGuard(() => {
         renderLifecycle(document.getElementById("lifecycleSearchInput").value);
-      });
+      }));
 
       /* v202 — تغيير الفترة بيجيب شريحة الفترة الجديدة الأول، وبعدين يرسم */
       const onReportPeriodChange = async function () {
         try { await ensureScreenData(); } catch (e) { console.warn("period load", e); }
         renderReports();
       };
-      document.getElementById("reportDateFrom").addEventListener("change", onReportPeriodChange);
-      document.getElementById("reportDateTo").addEventListener("change", onReportPeriodChange);
-      document.getElementById("reportSearchInput").addEventListener("input", renderReports);
-      document.getElementById("reportCodeMonth").addEventListener("change", renderReports);
-      document.getElementById("reportShowArchived").addEventListener("change", renderReports);
-      document.getElementById("reportStatusFilter").addEventListener("change", renderReports);
+      document.getElementById("reportDateFrom").addEventListener("change", boundGuard(onReportPeriodChange));
+      document.getElementById("reportDateTo").addEventListener("change", boundGuard(onReportPeriodChange));
+      document.getElementById("reportSearchInput").addEventListener("input", boundGuard(renderReports));
+      document.getElementById("reportCodeMonth").addEventListener("change", boundGuard(renderReports));
+      document.getElementById("reportShowArchived").addEventListener("change", boundGuard(renderReports));
+      document.getElementById("reportStatusFilter").addEventListener("change", boundGuard(renderReports));
 
       document.querySelectorAll("[data-period]").forEach((btn) => {
-        btn.addEventListener("click", () => {
+        btn.addEventListener("click", boundGuard(() => {
           const mode = btn.dataset.period;
           const fromEl = document.getElementById("reportDateFrom");
           const toEl = document.getElementById("reportDateTo");
@@ -8530,75 +8541,75 @@
             toEl.value = "";
           }
           onReportPeriodChange();
-        });
+        }));
       });
 
       document.querySelectorAll(".report-export").forEach(menu => {
-        menu.addEventListener("toggle", () => {
+        menu.addEventListener("toggle", boundGuard(() => {
           if (menu.open) document.querySelectorAll(".report-export[open]").forEach(peer => { if (peer !== menu) peer.open = false; });
-        });
-        menu.querySelectorAll("button").forEach(button => button.addEventListener("click", () => { menu.open = false; }));
-        menu.addEventListener("keydown", event => {
+        }));
+        menu.querySelectorAll("button").forEach(button => button.addEventListener("click", boundGuard(() => { menu.open = false; })));
+        menu.addEventListener("keydown", boundGuard(event => {
           if (event.key === "Escape" && menu.open) { menu.open = false; menu.querySelector("summary").focus(); }
-        });
+        }));
       });
-      document.getElementById("btnExportCurrentCsv").addEventListener("click", () => {
+      document.getElementById("btnExportCurrentCsv").addEventListener("click", boundGuard(() => {
         if (requirePerm("reports.export", "ليس لديك صلاحية تصدير CSV")) exportCurrentReportCsv();
-      });
-      document.getElementById("btnExportCurrentExcel").addEventListener("click", () => {
+      }));
+      document.getElementById("btnExportCurrentExcel").addEventListener("click", boundGuard(() => {
         if (requirePerm("reports.export", "ليس لديك صلاحية تصدير Excel")) exportCurrentReportExcel();
-      });
-      document.getElementById("btnExportCurrentPdf").addEventListener("click", () => {
+      }));
+      document.getElementById("btnExportCurrentPdf").addEventListener("click", boundGuard(() => {
         if (requirePerm("reports.export", "ليس لديك صلاحية الطباعة")) exportCurrentReportPdf();
-      });
+      }));
 
-      document.getElementById("btnExportAllCsv").addEventListener("click", () => {
+      document.getElementById("btnExportAllCsv").addEventListener("click", boundGuard(() => {
         if (requirePerm("reports.export", "ليس لديك صلاحية تصدير CSV")) exportAllReportsCsv();
-      });
-      document.getElementById("btnExportAllExcel").addEventListener("click", () => {
+      }));
+      document.getElementById("btnExportAllExcel").addEventListener("click", boundGuard(() => {
         if (requirePerm("reports.export", "ليس لديك صلاحية تصدير Excel")) exportAllReportsExcel();
-      });
-      document.getElementById("btnExportAllPdf").addEventListener("click", () => {
+      }));
+      document.getElementById("btnExportAllPdf").addEventListener("click", boundGuard(() => {
         if (requirePerm("reports.export", "ليس لديك صلاحية الطباعة")) exportAllReportsPdf();
-      });
+      }));
 
       document.querySelectorAll("[data-report]").forEach((btn) => {
-        btn.addEventListener("click", () => {
+        btn.addEventListener("click", boundGuard(() => {
           document.querySelectorAll("[data-report]").forEach((b) => b.classList.remove("active"));
           btn.classList.add("active");
           activeReportTab = btn.dataset.report;
           renderReports();
-        });
+        }));
       });
 
-      document.getElementById("btnDownloadFullBackup").addEventListener("click", () => {
+      document.getElementById("btnDownloadFullBackup").addEventListener("click", boundGuard(() => {
         if (requirePerm("admin.backup_download", "ليس لديك صلاحية النسخ الاحتياطي")) downloadFullBackup();
-      });
-      document.getElementById("restoreBackupFile").addEventListener("change", (e)=>chooseRestoreBackup(e.target.files[0]));
-      document.getElementById("btnRestoreFullBackup").addEventListener("click", () => {
+      }));
+      document.getElementById("restoreBackupFile").addEventListener("change", boundGuard((e)=>chooseRestoreBackup(e.target.files[0])));
+      document.getElementById("btnRestoreFullBackup").addEventListener("click", boundGuard(() => {
         if (requirePerm("admin.backup_restore", "ليس لديك صلاحية استرداد النسخة")) restoreFullBackup();
-      });
-      document.getElementById("btnPreviewCleanup").addEventListener("click", () => {
+      }));
+      document.getElementById("btnPreviewCleanup").addEventListener("click", boundGuard(() => {
         if (requirePerm("admin.cleanup_preview", "ليس لديك صلاحية تنظيف البيانات")) previewCleanup();
-      });
-      document.getElementById("btnExportCleanup").addEventListener("click", () => {
+      }));
+      document.getElementById("btnExportCleanup").addEventListener("click", boundGuard(() => {
         if (requirePerm("admin.cleanup_preview", "ليس لديك صلاحية تنظيف البيانات")) exportCleanupBackup();
-      });
-      document.getElementById("btnDeleteCleanup").addEventListener("click", () => {
+      }));
+      document.getElementById("btnDeleteCleanup").addEventListener("click", boundGuard(() => {
         if (requirePerm("admin.cleanup", "ليس لديك صلاحية حذف البيانات")) deleteCleanupData();
-      });
+      }));
 
       document.querySelectorAll("[data-admintab]").forEach((btn) => {
-        btn.addEventListener("click", () => {
+        btn.addEventListener("click", boundGuard(() => {
           document.querySelectorAll("[data-admintab]").forEach((b) => b.classList.remove("active"));
           btn.classList.add("active");
           document.querySelectorAll(".adm-panel").forEach((p) => (p.style.display = "none"));
           document.getElementById(btn.dataset.admintab).style.display = "block";
           applyAdminTabAccess();
-        });
+        }));
       });
 
-      document.getElementById("btnSaveUiConfig").addEventListener("click", () => {
+      document.getElementById("btnSaveUiConfig").addEventListener("click", boundGuard(() => {
         if (!requirePerm("admin.manage_ui", "ليس لديك صلاحية تعديل إعدادات الواجهة")) return;
         state.ui.appTitle = document.getElementById("cfgAppTitle").value.trim() || "نظام استلام ومتابعة التحويلات";
         state.ui.companyName = document.getElementById("cfgCompanyName").value.trim() || "إدارة المراجعة والفرز";
@@ -8633,14 +8644,14 @@
           showToast("تم حفظ إعدادات الواجهة");
         });
         applyUiTheme();
-      });
+      }));
 
-      document.getElementById("lookupTypeSelect").addEventListener("change", syncBranchLookupFields);
+      document.getElementById("lookupTypeSelect").addEventListener("change", boundGuard(syncBranchLookupFields));
       syncBranchLookupFields();
-      document.getElementById("lookupImportType").addEventListener("change", syncBranchLookupFields);
-      document.getElementById("btnImportLookupExcel").addEventListener("click", importLookupExcel);
+      document.getElementById("lookupImportType").addEventListener("change", boundGuard(syncBranchLookupFields));
+      document.getElementById("btnImportLookupExcel").addEventListener("click", boundGuard(importLookupExcel));
 
-      document.getElementById("btnAddLookupItem").addEventListener("click", () => {
+      document.getElementById("btnAddLookupItem").addEventListener("click", boundGuard(() => {
         const type=document.getElementById("lookupTypeSelect").value;
         if (!canWriteLookup(type)) { showToast("ليس لديك صلاحية إضافة عناصر لهذه القائمة"); return; }
         const field=document.getElementById("lookupValueInput"), val=field.value.trim();
@@ -8673,9 +8684,9 @@
             saveState(); renderAll(); showToast("تمت إضافة السجل بعد تأكيد الحفظ");
           } finally { pendingLookupCreates.delete(key); }
         });
-      });
+      }));
 
-      document.getElementById("btnCreateUser").addEventListener("click", async () => {
+      document.getElementById("btnCreateUser").addEventListener("click", boundGuard(async () => {
         if (!isActiveAdmin()) {
           setNewUserMessage("err", "إضافة المستخدمين متاحة لمدير النظام النشط فقط.");
           return;
@@ -8732,33 +8743,33 @@
         } finally {
           btn.disabled = false;
         }
-      });
+      }));
 
       const changePasswordBtn = document.getElementById("btnChangePassword");
-      if (changePasswordBtn) changePasswordBtn.addEventListener("click", () => { window.openPasswordModal(); });
+      if (changePasswordBtn) changePasswordBtn.addEventListener("click", boundGuard(() => { window.openPasswordModal(); }));
       const savePasswordBtn = document.getElementById("btnSavePassword");
-      if (savePasswordBtn) savePasswordBtn.addEventListener("click", () => { window.savePasswordModal(); });
+      if (savePasswordBtn) savePasswordBtn.addEventListener("click", boundGuard(() => { window.savePasswordModal(); }));
       const cancelPasswordBtn = document.getElementById("btnCancelPassword");
-      if (cancelPasswordBtn) cancelPasswordBtn.addEventListener("click", () => { window.closePasswordModal(); });
+      if (cancelPasswordBtn) cancelPasswordBtn.addEventListener("click", boundGuard(() => { window.closePasswordModal(); }));
       const saveErrorEditBtn = document.getElementById("btnSaveErrorEdit");
-      if (saveErrorEditBtn) saveErrorEditBtn.addEventListener("click", () => { window.saveErrorEdit(); });
+      if (saveErrorEditBtn) saveErrorEditBtn.addEventListener("click", boundGuard(() => { window.saveErrorEdit(); }));
       const cancelErrorEditBtn = document.getElementById("btnCancelErrorEdit");
-      if (cancelErrorEditBtn) cancelErrorEditBtn.addEventListener("click", () => { window.closeErrorEditModal(); });
+      if (cancelErrorEditBtn) cancelErrorEditBtn.addEventListener("click", boundGuard(() => { window.closeErrorEditModal(); }));
       const confirmResolveBtn = document.getElementById("btnConfirmResolve");
-      if (confirmResolveBtn) confirmResolveBtn.addEventListener("click", () => { window.confirmErrorResolved(); });
+      if (confirmResolveBtn) confirmResolveBtn.addEventListener("click", boundGuard(() => { window.confirmErrorResolved(); }));
       const cancelResolveBtn = document.getElementById("btnCancelResolve");
-      if (cancelResolveBtn) cancelResolveBtn.addEventListener("click", () => { window.closeResolveConfirm(); });
+      if (cancelResolveBtn) cancelResolveBtn.addEventListener("click", boundGuard(() => { window.closeResolveConfirm(); }));
       /* v99 — النافذة دي كانت مربوطة بالكيبورد بس (Enter/Esc)، وزرار الماوس
          مكانش ليه أي مستمع فالدوسة مكانت بتعمل حاجة. اتصلحوا هنا. */
       const confirmTransferCaseBtn = document.getElementById("btnConfirmTransferCase");
-      if (confirmTransferCaseBtn) confirmTransferCaseBtn.addEventListener("click", () => { window.confirmTransferCase(); });
+      if (confirmTransferCaseBtn) confirmTransferCaseBtn.addEventListener("click", boundGuard(() => { window.confirmTransferCase(); }));
       const cancelTransferCaseBtn = document.getElementById("btnCancelTransferCase");
-      if (cancelTransferCaseBtn) cancelTransferCaseBtn.addEventListener("click", () => { window.closeTransferCaseModal(); });
-      document.getElementById("btnRefreshMonitor").addEventListener("click", renderAdminPanels);
+      if (cancelTransferCaseBtn) cancelTransferCaseBtn.addEventListener("click", boundGuard(() => { window.closeTransferCaseModal(); }));
+      document.getElementById("btnRefreshMonitor").addEventListener("click", boundGuard(renderAdminPanels));
       const refreshStorageBtn = document.getElementById("btnRefreshStorage");
-      if (refreshStorageBtn) refreshStorageBtn.addEventListener("click", () => { loadStorageStats(); });
-      document.getElementById("btnSavePermsModal").addEventListener("click", saveUserPermsModal);
-      document.getElementById("btnCancelPermsModal").addEventListener("click", closePermsModal);
+      if (refreshStorageBtn) refreshStorageBtn.addEventListener("click", boundGuard(() => { loadStorageStats(); }));
+      document.getElementById("btnSavePermsModal").addEventListener("click", boundGuard(saveUserPermsModal));
+      document.getElementById("btnCancelPermsModal").addEventListener("click", boundGuard(closePermsModal));
     }
 
 
@@ -8930,6 +8941,7 @@
           }).join("")
         : emptyRow;
     }
+    window.renderErrorLogTable = boundGuard(renderErrorLogTable); /* v216: مدخل من index.html */
 
     function renderExceptionsTable() {
       const body = document.getElementById("exceptionsTableBody");
@@ -8996,6 +9008,7 @@
           }).join("")
         : `<tr><td colspan="11" style="text-align:center;color:var(--muted);">لا توجد استثناءات مسجلة</td></tr>`;
     }
+    window.renderExceptionsTable = boundGuard(renderExceptionsTable); /* v216: مدخل من index.html */
 
     /* ============================================================
        v102 — مراجعة النقدي (Work amount) جوه البرنامج.
@@ -10204,7 +10217,7 @@
       const panel = document.getElementById("cashDiagPanel");
       if (panel) { panel.hidden = true; panel.innerHTML = ""; }
     };
-    window.cashCopyMissing = function () {
+    window.cashCopyMissing = boundGuard(function () {
       const list = cashMissingList();
       if (!list.length) { showToast("مفيش أكواد ناقصة في المطابقة الحالية"); return; }
       const text = list.join("\n");
@@ -10220,7 +10233,7 @@
         if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(done).catch(fallback); return; }
       } catch (e) {}
       fallback();
-    };
+    });
 
     /* v164 — فولدرات الأيام بتتلقى على أي عمق. شكله الحقيقي:
        main / «فرع ...» / «12-2026» / «16-12-2026» / صور بأسماء الأكواد.
@@ -11467,11 +11480,11 @@
           (x.message ? " " + escapeHtml(x.message) : "") + "</td></tr>";
       }).join("");
     }
-    window.closePushResults = function () {
+    window.closePushResults = boundGuard(function () {
       cashState.pushResult = null;
       renderPushResults();
-    };
-    window.copyPushResults = function () {
+    });
+    window.copyPushResults = boundGuard(function () {
       const r = cashState.pushResult;
       if (!r || !r.rows || !r.rows.length) { showToast("مفيش نتيجة إضافة على الشاشة"); return; }
       const lines = ["Acc.N	الاسم	الفرع	نوع الخطأ	النتيجة"];
@@ -11495,7 +11508,7 @@
         }
       } catch (e) {}
       fallback();
-    };
+    });
 
     window.cashToggleAllRows = function (on) {
       cashIssueRows().forEach(function (row) {
@@ -11802,72 +11815,72 @@
       if (pickBtn && fileInput) {
         /* v175 — بنختار بمقبض ملف (showOpenFilePicker) عشان الملف يفضل
            محفوظ؛ ولو المتصفح مش بيدعمه بنرجع للخانة القديمة */
-        pickBtn.addEventListener("click", function () { cashPickReport(); });
-        fileInput.addEventListener("change", function () {
+        pickBtn.addEventListener("click", boundGuard(function () { cashPickReport(); }));
+        fileInput.addEventListener("change", boundGuard(function () {
           /* v113 — كل الملفات المختارة مرة واحدة */
           const files = fileInput.files ? Array.prototype.slice.call(fileInput.files) : [];
           fileInput.value = "";
           cashOnReportFiles(files);
-        });
+        }));
       }
       const folderBtn = document.getElementById("cashPickFolderBtn");
-      if (folderBtn) folderBtn.addEventListener("click", cashPickFolder);
+      if (folderBtn) folderBtn.addEventListener("click", boundGuard(cashPickFolder));
       /* v168 — الفولدر المحفوظ: فتح بإذن المتصفح، أو مسحه */
       const remOpenBtn = document.getElementById("cashRememberedOpen");
-      if (remOpenBtn) remOpenBtn.addEventListener("click", function () { window.cashOpenRemembered(); });
+      if (remOpenBtn) remOpenBtn.addEventListener("click", boundGuard(function () { window.cashOpenRemembered(); }));
       const remForgetBtn = document.getElementById("cashRememberedForget");
-      if (remForgetBtn) remForgetBtn.addEventListener("click", function () { window.cashForgetRemembered(); });
+      if (remForgetBtn) remForgetBtn.addEventListener("click", boundGuard(function () { window.cashForgetRemembered(); }));
       /* v175 — آخر تقرير محفوظ: فتح بإذن المتصفح، أو مسحه */
       const repRemOpen = document.getElementById("cashReportRememberedOpen");
-      if (repRemOpen) repRemOpen.addEventListener("click", function () { window.cashOpenRememberedReport(); });
+      if (repRemOpen) repRemOpen.addEventListener("click", boundGuard(function () { window.cashOpenRememberedReport(); }));
       const repRemClear = document.getElementById("cashReportRememberedClear");
-      if (repRemClear) repRemClear.addEventListener("click", function () { window.cashForgetRememberedReport(); });
+      if (repRemClear) repRemClear.addEventListener("click", boundGuard(function () { window.cashForgetRememberedReport(); }));
       const branchSel = document.getElementById("cashBranchFolderSel");
       if (branchSel) {
-        branchSel.addEventListener("change", function () {
+        branchSel.addEventListener("change", boundGuard(function () {
           /* v168 — فولدر الفرع اتغيّر: النطاق والعدد يتقالوا قبل المطابقة */
           Promise.resolve(cashSelectBranchFolder(branchSel.value)).then(function () { return cashRefreshScope(); }).catch(function () {});
-        });
+        }));
       }
       const daySel = document.getElementById("cashDayFolderSel");
       if (daySel) {
-        daySel.addEventListener("change", function () {
+        daySel.addEventListener("change", boundGuard(function () {
           cashState.dayDirName = daySel.value || "";
           cashState.match = null;
           cashState.reviewIdx = -1;
           renderCashScreen();
           /* v168 — النطاق والعدد بيتحدثوا مع اليوم المختار */
           cashRefreshScope().catch(function () {});
-        });
+        }));
       }
       const runBtn = document.getElementById("cashRunMatchBtn");
-      if (runBtn) runBtn.addEventListener("click", cashRunMatch);
+      if (runBtn) runBtn.addEventListener("click", boundGuard(cashRunMatch));
       /* v169 — التفاصيل ورا «ليه؟» */
       const whyBtn = document.getElementById("cashWhyBtn");
-      if (whyBtn) whyBtn.addEventListener("click", function () { window.cashShowDiagnostics(""); });
+      if (whyBtn) whyBtn.addEventListener("click", boundGuard(function () { window.cashShowDiagnostics(""); }));
       /* v134 — تغيير الفرع بيعيد المطابقة على طول */
       const branchPickEl = document.getElementById("cashBranchPick");
       if (branchPickEl) {
-        branchPickEl.addEventListener("change", function () { cashBranchPickChange(branchPickEl.value); });
+        branchPickEl.addEventListener("change", boundGuard(function () { cashBranchPickChange(branchPickEl.value); }));
       }
       const branchAutoEl = document.getElementById("cashBranchAuto");
       if (branchAutoEl) {
-        branchAutoEl.addEventListener("click", function () { cashBranchPickChange(""); });
+        branchAutoEl.addEventListener("click", boundGuard(function () { cashBranchPickChange(""); }));
       }
       const excl = document.getElementById("cashExcluded");
       if (excl) {
-        excl.addEventListener("input", function () {
+        excl.addEventListener("input", boundGuard(function () {
           cashState.excludedText = excl.value;
           cashParseExcluded();
           cashState.match = null;
           cashState.reviewIdx = -1;
           cashRenderResults();
           cashRenderPlan();
-        });
+        }));
       }
       const startBtn = document.getElementById("cashStartReviewBtn");
       if (startBtn) {
-        startBtn.addEventListener("click", function () {
+        startBtn.addEventListener("click", boundGuard(function () {
           const list = cashReviewList();
           if (!list.length) { showToast("مفيش أكواد ليها مستند بعد المطابقة"); return; }
           const firstUndecided = list.findIndex(function (it) { return !cashDecision(it.code); });
@@ -11875,34 +11888,34 @@
           renderCashScreen();
           const card = document.getElementById("cashReviewCard");
           if (card && card.scrollIntoView) card.scrollIntoView({ behavior: "smooth", block: "start" });
-        });
+        }));
       }
       const pushBtn = document.getElementById("cashPushBtn");
-      if (pushBtn) pushBtn.addEventListener("click", cashPushToErrors);
+      if (pushBtn) pushBtn.addEventListener("click", boundGuard(cashPushToErrors));
       const selAll = document.getElementById("cashSelectAll");
-      if (selAll) selAll.addEventListener("change", function () { window.cashToggleAllRows(selAll.checked); });
+      if (selAll) selAll.addEventListener("change", boundGuard(function () { window.cashToggleAllRows(selAll.checked); }));
       const issuesBody = document.getElementById("cashIssuesBody");
       if (issuesBody) {
-        issuesBody.addEventListener("change", function (ev) {
+        issuesBody.addEventListener("change", boundGuard(function (ev) {
           const box = ev.target;
           if (!box || !box.getAttribute) return;
           const pick = box.getAttribute("data-cash-pick");
           if (pick) window.cashPickRow(pick, box.checked);
-        });
+        }));
       }
       const planBtn = document.getElementById("cashRefreshPlanBtn");
-      if (planBtn) planBtn.addEventListener("click", cashRenderPlan);
+      if (planBtn) planBtn.addEventListener("click", boundGuard(cashRenderPlan));
       const copyPlanBtn = document.getElementById("cashCopyPlanBtn");
-      if (copyPlanBtn) copyPlanBtn.addEventListener("click", cashCopyPlan);
+      if (copyPlanBtn) copyPlanBtn.addEventListener("click", boundGuard(cashCopyPlan));
       const missingToggle = document.getElementById("cashMissingAsErrors");
-      if (missingToggle) missingToggle.addEventListener("change", cashRenderPlan);
+      if (missingToggle) missingToggle.addEventListener("change", boundGuard(cashRenderPlan));
       const codeInput = document.getElementById("barcodeInput");
       if (codeInput) {
-        codeInput.addEventListener("input", renderCodeReportHint);
+        codeInput.addEventListener("input", boundGuard(renderCodeReportHint));
       }
 
       const ajelSel = document.getElementById("ajelBranchSel");
-      if (ajelSel) ajelSel.addEventListener("change", function () { cashSetAjelBranch(ajelSel.value); });
+      if (ajelSel) ajelSel.addEventListener("change", boundGuard(function () { cashSetAjelBranch(ajelSel.value); }));
       bindBranchCombo();
       /* v111 — التقارير المحفوظة على الجهاز بترجع أول ما الصفحة تفتح */
       bindCashSavedUi();
@@ -11918,7 +11931,7 @@
       bindCashExcluded();
       const repSel = document.getElementById("cashReportSel");
       if (repSel) {
-        repSel.addEventListener("change", function () {
+        repSel.addEventListener("change", boundGuard(function () {
           const idx = Number(repSel.value);
           const rep = (cashState.reports || [])[idx];
           if (!rep) return;
@@ -11932,7 +11945,7 @@
           if (br.code) cashState.ajelBranch = br.code;
           cashState.ajelWarning = null;
           renderCashScreen();
-        });
+        }));
       }
     }
 
@@ -12169,10 +12182,10 @@
       return cashState.ajelModal && cashState.ajelModal.showAll ? stats.rows : stats.missing;
     }
 
-    window.cashAjelOpenModal = function (showAll) {
+    window.cashAjelOpenModal = boundGuard(function (showAll) {
       cashState.ajelModal = { open: true, showAll: Boolean(showAll), branch: String(cashState.ajelBranch || "") };
       renderAjelPanel();
-    };
+    });
     /* v161 — «شوف الباقي» في بانر الانتقال بيفتح قايمة الفرع اللي سابه، مش الفرع الجديد */
     window.cashAjelWarnShowAll = function () {
       const warn = cashState.ajelWarning;
@@ -12181,18 +12194,18 @@
       renderAjelPanel();
     };
 
-    window.cashAjelCloseModal = function () {
+    window.cashAjelCloseModal = boundGuard(function () {
       cashState.ajelModal = { open: false, showAll: false, branch: "" };
       renderAjelPanel();
-    };
+    });
 
-    window.cashAjelToggleAll = function () {
+    window.cashAjelToggleAll = boundGuard(function () {
       const m = cashState.ajelModal || {};
       cashState.ajelModal = { open: true, showAll: !m.showAll };
       renderAjelPanel();
-    };
+    });
 
-    window.cashAjelAddToErrors = function () {
+    window.cashAjelAddToErrors = boundGuard(function () {
       const rows = cashAjelPending(cashState.ajelBranch);
       if (!rows.length) { cashAjelCloseModal(); return; }
       rows.forEach(function (row) { cashState.ajelDecisions[row.code] = "error"; });
@@ -12200,9 +12213,9 @@
       cashState.ajelModal = { open: false, showAll: false };
       renderCashScreen();
       showToast("اتحدد " + rows.length + " كود آجل — هيتضافوا لشيت أخطاء الفروع لما تضغط «أضف إلى أخطاء الفروع»");
-    };
+    });
 
-    window.cashAjelDismiss = function () {
+    window.cashAjelDismiss = boundGuard(function () {
       const rows = cashAjelPending(cashState.ajelBranch);
       if (!rows.length) { cashAjelCloseModal(); return; }
       rows.forEach(function (row) { cashState.ajelDecisions[row.code] = "dismissed"; });
@@ -12210,7 +12223,7 @@
       cashState.ajelModal = { open: false, showAll: false };
       renderCashScreen();
       showToast("اتلغى " + rows.length + " كود آجل من المتابعة");
-    };
+    });
 
     /* نفس القرارين بس لأكواد رسالة الانتقال (فرع تاني) */
     window.cashAjelWarnAdd = function () {
@@ -12780,11 +12793,11 @@
       if (els.input.dataset.branchComboBound === "1") return;
       els.input.dataset.branchComboBound = "1";
 
-      els.input.addEventListener("input", function () {
+      els.input.addEventListener("input", boundGuard(function () {
         cashBranchOpenList();
-      });
+      }));
 
-      els.input.addEventListener("keydown", function (e) {
+      els.input.addEventListener("keydown", boundGuard(function (e) {
         var key = e.key;
         if (key === "ArrowDown" || key === "ArrowUp") {
           e.preventDefault();
@@ -12815,23 +12828,23 @@
           cashBranchCancel();
           return;
         }
-      });
+      }));
 
-      els.input.addEventListener("blur", function () {
+      els.input.addEventListener("blur", boundGuard(function () {
         cashBranchCancel();
-      });
+      }));
 
       /* mousedown بيتنفذ قبل البلور، فالفوكس بيفضل في الخانة والاختيار بيلحق */
-      els.list.addEventListener("mousedown", function (e) { e.preventDefault(); });
-      els.list.addEventListener("click", function (e) {
+      els.list.addEventListener("mousedown", boundGuard(function (e) { e.preventDefault(); }));
+      els.list.addEventListener("click", boundGuard(function (e) {
         var li = e.target && e.target.closest ? e.target.closest("li[data-code]") : null;
         if (li) cashBranchPick(li.getAttribute("data-code"));
-      });
+      }));
 
-      document.addEventListener("mousedown", function (e) {
+      document.addEventListener("mousedown", boundGuard(function (e) {
         var combo = document.getElementById("ajelBranchCombo");
         if (combo && e.target && !combo.contains(e.target)) cashBranchCloseList();
-      });
+      }));
 
       cashBranchSyncInput();
     }
@@ -12896,7 +12909,7 @@
       const el = document.getElementById("cashRowRejectReason");
       if (!el || el.dataset.bound === "1") return;
       el.dataset.bound = "1";
-      el.addEventListener("input", function () { cashState.rowRejectDraft = el.value; });
+      el.addEventListener("input", boundGuard(function () { cashState.rowRejectDraft = el.value; }));
       if (cashState.rowRejectFocus) {
         cashState.rowRejectFocus = false;
         el.focus();
@@ -13230,7 +13243,7 @@
       const btn = document.getElementById("cashClearSavedBtn");
       if (btn && !btn.dataset.bound) {
         btn.dataset.bound = "1";
-        btn.addEventListener("click", function () { window.cashClearSavedReports(); });
+        btn.addEventListener("click", boundGuard(function () { window.cashClearSavedReports(); }));
       }
       cashUpdateSavedUi();
     }
@@ -13744,12 +13757,12 @@
       const btn = document.getElementById("cashExcludedSave");
       if (btn && !btn.dataset.bound) {
         btn.dataset.bound = "1";
-        btn.addEventListener("click", function () { cashExcludedSave(); });
+        btn.addEventListener("click", boundGuard(function () { cashExcludedSave(); }));
       }
       const box = document.getElementById("cashExcluded");
       if (box && !box.dataset.boundExcluded) {
         box.dataset.boundExcluded = "1";
-        box.addEventListener("input", function () {
+        box.addEventListener("input", boundGuard(function () {
           cashExcludedState.dirty = true;
           cashExcludedState.lastIssue = "";
           cashExcludedPaintCurrent();
@@ -13763,8 +13776,8 @@
           /* v131 — بعد ما يبطّل كتابة، بنشيل الكلام ونسيب الأكواد بس */
           if (box.__cleanTimer) clearTimeout(box.__cleanTimer);
           box.__cleanTimer = setTimeout(function () { cashExcludedApplyClean(true); cashExcludedRebuild(); }, 400);
-        });
-        box.addEventListener("blur", function () { cashExcludedApplyClean(true); cashExcludedRebuild(); });
+        }));
+        box.addEventListener("blur", boundGuard(function () { cashExcludedApplyClean(true); cashExcludedRebuild(); }));
       }
       cashExcludedPaintNote(cashExcludedState.note || "");
       /* v130 — بنجيب القايمة المحفوظة مرة واحدة أول ما الشاشة تفتح */
@@ -13826,15 +13839,15 @@
         lastShown = now;
         try { showToast("حصل خطأ في البرنامج: " + String(message || "غير معروف").slice(0, 140)); } catch (e) { /* ignore */ }
       }
-      window.addEventListener("error", function (ev) {
+      window.addEventListener("error", boundGuard(function (ev) {
         if (!ev || (!ev.error && !ev.message)) return; /* تحميل صورة أو سكربت مش خطأ كود */
         console.error("[app] uncaught", ev.error || ev.message);
         surface((ev.error && ev.error.message) || ev.message);
-      });
-      window.addEventListener("unhandledrejection", function (ev) {
+      }));
+      window.addEventListener("unhandledrejection", boundGuard(function (ev) {
         console.error("[app] unhandled rejection", ev && ev.reason);
         surface(ev && ev.reason && (ev.reason.message || ev.reason));
-      });
+      }));
     })();
 
     boot();

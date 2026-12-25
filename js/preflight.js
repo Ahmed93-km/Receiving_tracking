@@ -1,5 +1,10 @@
 /* Load before vendor libraries: capture missing assets and boot dependencies. */
 (function(root){
+  /* v216 — حارس الأخطاء: أي فشل في مدخل تنفيذ بيتسجل بالملف والدالة والسطر */
+  const guard = window.AlfaBoundary.scope('preflight.js', '', function () {
+    var a = document.activeElement;
+    return { focus: a ? (a.id || a.tagName || '') : '' };
+  });
  'use strict';
  const pending=[];
  function flag(type,stage){
@@ -28,6 +33,6 @@
      if(!el.sheet)flag('network','style.unavailable.'+basename);
    });
  }
- root.addEventListener('DOMContentLoaded',()=>setTimeout(check,0),{once:true});
+ root.addEventListener('DOMContentLoaded',guard(()=>setTimeout(check,0)),{once:true});
  root.AlfaPreflight=Object.freeze({check:check,issues:()=>pending.slice()});
 })(window);

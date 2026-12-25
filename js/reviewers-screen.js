@@ -10,6 +10,13 @@
    مفيش أي سطر بيتنفّذ وقت التحميل هنا: كل اللي في الملف تعريفات دوال وثوابت
    وتعرّفين على window لسجل الحركة، ومحتاجين 05 يشتغل الأول. */
 (function (root) {
+  /* v216 — كل مدخل في الملف ده بيتلف بـguard: أي خطأ بيتسجل بمكانه. */
+  const guard = window.AlfaBoundary.scope('reviewers-screen.js', 'reviewers', function () {
+    /* ملخص آمن: اليوم اللي الشاشة بتقراه ونص البحث، من غير أي أسماء أو أكواد */
+    var el = document.getElementById('reviewersSearch');
+    return { day: reviewersCache.day, search: el ? String(el.value || '').slice(0, 20) : '' };
+  });
+
 
     /* ============================================================
        v115 — عدّادات المراجعين (بدل سطر لكل كود في الداتابيز).
@@ -198,12 +205,12 @@
       setInterval(function () {
         if (reviewCountState.sinceFlush > 0) reviewCountFlush();
       }, 60 * 1000);
-      document.addEventListener("visibilitychange", function () {
+      document.addEventListener("visibilitychange", guard(function () {
         if (document.visibilityState === "hidden" && reviewCountState.sinceFlush > 0) reviewCountFlush();
-      });
-      window.addEventListener("pagehide", function () {
+      }));
+      window.addEventListener("pagehide", guard(function () {
         if (reviewCountState.sinceFlush > 0) reviewCountFlush();
-      });
+      }));
       reviewCountLoad();
     }
 
@@ -363,7 +370,7 @@
 
     window.cashReviewActivityLog = reviewerActivityLog;
 
-    window.cashReviewActivityCount = function () { return reviewActivityWritten; };
+    window.cashReviewActivityCount = guard(function () { return reviewActivityWritten; });
 
     async function renderReviewersScreen(force) {
       const body = document.getElementById("reviewersBody");
@@ -502,23 +509,23 @@
       if (dateEl && !dateEl.dataset.bound) {
         dateEl.dataset.bound = "1";
         if (!dateEl.value) dateEl.value = cashTodayKey();
-        dateEl.addEventListener("change", function () {
+        dateEl.addEventListener("change", guard(function () {
           reviewersCache.day = "";
           renderReviewersScreen(true);
-        });
+        }));
       }
       const searchEl = document.getElementById("reviewersSearch");
       if (searchEl && !searchEl.dataset.bound) {
         searchEl.dataset.bound = "1";
-        searchEl.addEventListener("input", function () { reviewersPaint(); });
+        searchEl.addEventListener("input", guard(function () { reviewersPaint(); }));
       }
       const btn = document.getElementById("reviewersRefreshBtn");
       if (btn && !btn.dataset.bound) {
         btn.dataset.bound = "1";
-        btn.addEventListener("click", function () {
+        btn.addEventListener("click", guard(function () {
           reviewersCache.day = "";
           renderReviewersScreen(true);
-        });
+        }));
       }
     }
 
@@ -561,7 +568,7 @@
   root.REVIEW_FLUSH_MS = REVIEW_FLUSH_MS;
   root.bindReviewCountFlush = bindReviewCountFlush;
   root.bindReviewersScreen = bindReviewersScreen;
-  root.renderReviewersScreen = renderReviewersScreen;
+  root.renderReviewersScreen = guard(renderReviewersScreen);
   root.reviewActivityMissingType = reviewActivityMissingType;
   root.reviewCountDecision = reviewCountDecision;
   root.reviewCountFlush = reviewCountFlush;

@@ -9,6 +9,12 @@
    على نفس المتغير العام. مفيش أي سطر بيتنفّذ وقت التحميل هنا: كل اللي في الملف
    تعريفات دوال وثوابت بس، فمفيش حاجة بتحتاج اتصال قاعدة بيانات قبل boot(). */
 (function (root) {
+  /* v216 — كل مدخل في الملف ده بيتلف بـguard: أي خطأ بيتسجل بمكانه. */
+  const guard = window.AlfaBoundary.scope('storage-backup-ui.js', 'admin', function () {
+    /* ملخص آمن: هل فيه نسخة مختارة للاسترداد بس — مفيش أي محتوى نسخة أو مفاتيح */
+    return { restoreSelected: !!(typeof selectedRestoreBackup !== 'undefined' && selectedRestoreBackup) };
+  });
+
 
     /* حدود الخطة المعروضة في لوحة Supabase */
     const PLAN_LIMITS = {
@@ -644,9 +650,9 @@
   root.PLAN_LIMITS = PLAN_LIMITS;
   root.UUID_RE = UUID_RE;
   root.buildRestorePayload = buildRestorePayload;
-  root.chooseRestoreBackup = chooseRestoreBackup;
+  root.chooseRestoreBackup = guard(chooseRestoreBackup);
   root.deleteCleanupData = deleteCleanupData;
-  root.downloadFullBackup = downloadFullBackup;
+  root.downloadFullBackup = guard(downloadFullBackup);
   root.exportCleanupBackup = exportCleanupBackup;
   root.formatBytesAr = formatBytesAr;
   root.hidePlanUsage = hidePlanUsage;
@@ -662,6 +668,6 @@
   root.renderPlanUsage = renderPlanUsage;
   root.renderStorageEstimate = renderStorageEstimate;
   root.renderStorageStats = renderStorageStats;
-  root.restoreFullBackup = restoreFullBackup;
+  root.restoreFullBackup = guard(restoreFullBackup);
   root.setStorageText = setStorageText;
 })(window);

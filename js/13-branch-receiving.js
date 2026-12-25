@@ -20,6 +20,11 @@
    تحت #screen-branchreceipt، ومفيش أي دالة أو متغير بيلمس حالة البرنامج.
    ========================================================================= */
 (function () {
+  /* v216 — حارس الأخطاء: أي فشل في مدخل تنفيذ بيتسجل بالملف والدالة والسطر */
+  const guard = window.AlfaBoundary.scope('13-branch-receiving.js', function () { try { return (typeof activeScreen !== 'undefined') ? activeScreen : ''; } catch (e) { return ''; } }, function () {
+    var a = document.activeElement;
+    return { focus: a ? (a.id || a.tagName || '') : '' };
+  });
   'use strict';
 
   var SECTION_ID = 'screen-branchreceipt';
@@ -847,7 +852,7 @@
       if (h2 && h2.textContent.trim() !== t('التقارير')) h2.textContent = t('التقارير');
     } catch (e) { }
     var sel = wrap.querySelector('select');
-    sel.addEventListener('change', function () {
+    sel.addEventListener('change', guard(function () {
       var v = String(sel.value || '');
       if (v === 'bre') {
         var bt = document.getElementById('breReportTab');
@@ -856,7 +861,7 @@
       }
       var b = document.querySelector('#screen-reports [data-report="' + v + '"]');
       if (b) b.click();
-    });
+    }));
     return true;
   }
 
@@ -904,7 +909,7 @@
     btn.id = 'breReportTab';
     btn.setAttribute('data-bre-tab', '1');
     btn.textContent = t('تقرير استلام الفروع');
-    btn.addEventListener('click', function () {
+    btn.addEventListener('click', guard(function () {
       RPT.active = true;
       Array.prototype.forEach.call(document.querySelectorAll('#screen-reports .report-tabs .tab-btn'), function (b) {
         b.classList.remove('active');
@@ -912,13 +917,13 @@
       btn.classList.add('active');
       syncReportSelect();
       renderBreReport();
-    });
+    }));
     /* أي تاب تاني في الشاشة يشيل التحديد من تابتنا (تابتنا مش من تابات البرنامج) */
-    tabs.addEventListener('click', function (ev) {
+    tabs.addEventListener('click', guard(function (ev) {
       if (ev.target === btn) return;
       RPT.active = false;
       btn.classList.remove('active');
-    }, true);
+    }), true);
     tabs.appendChild(btn);
     return true;
   }
@@ -1012,16 +1017,16 @@
 
     var inp = document.getElementById('breRptDay');
     if (inp) {
-      inp.addEventListener('change', function () {
+      inp.addEventListener('change', guard(function () {
         var v = String(inp.value || '');
         if (!v) return;
         RPT.day = v;
         RPT.rows = null;
         loadReportDay(v);
-      });
+      }));
     }
     box.querySelectorAll('[data-bre-rpt]').forEach(function (b) {
-      b.addEventListener('click', function () {
+      b.addEventListener('click', guard(function () {
         var act = b.getAttribute('data-bre-rpt');
         if (act === 'print') {
           if (RPT.rows) printHtml(reportHtml(breReportDay(), RPT.rows, RPT.scans || []));
@@ -1029,7 +1034,7 @@
         }
         if (act === 'today') { RPT.day = todayISO(); RPT.rows = null; loadReportDay(RPT.day); return; }
         if (act === 'refresh') { RPT.rows = null; loadReportDay(breReportDay()); return; }
-      });
+      }));
     });
   }
 
@@ -1442,7 +1447,7 @@
     if (!root) return;
     wired = true;
 
-    root.addEventListener('click', function (ev) {
+    root.addEventListener('click', guard(function (ev) {
       var b = ev.target.closest('[data-bre-act]');
       if (!b) return;
       var act = b.getAttribute('data-bre-act');
@@ -1472,9 +1477,9 @@
       }
       if (act === 'cancel-no') { S.confirmCancel = null; render(); return; }
       if (act === 'refresh-branches') { render(); return; }
-    });
+    }));
 
-    root.addEventListener('change', function (ev) {
+    root.addEventListener('change', guard(function (ev) {
       var target = ev.target;
       if (!target) return;
       if (target.id === 'breDept') {
@@ -1487,9 +1492,9 @@
         focusScan();
         return;
       }
-    });
+    }));
 
-    root.addEventListener('keydown', function (ev) {
+    root.addEventListener('keydown', guard(function (ev) {
       if (!ev.target || ev.target.id !== 'breScan') return;
       if (ev.key === 'Enter') {
         ev.preventDefault();
@@ -1502,18 +1507,18 @@
         ev.preventDefault();
         changeDay(ev.key === 'ArrowUp' ? 1 : -1);
       }
-    });
+    }));
 
     /* تبديل اللغة في البرنامج: الشاشة تتكتب تاني بلغة الواجهة */
-    document.addEventListener('alfa:lang', function () {
+    document.addEventListener('alfa:lang', guard(function () {
       try { render(); } catch (e) { }
-    });
+    }));
 
-    root.addEventListener('input', function (ev) {
+    root.addEventListener('input', guard(function (ev) {
       if (!ev.target || ev.target.id !== 'breScan') return;
       var v = ev.target.value.replace(/[^\d]/g, '');
       if (v !== ev.target.value) ev.target.value = v;
-    });
+    }));
   }
 
   /* ---------------- الشاشة في البرنامج ---------------- */
@@ -1569,6 +1574,6 @@
     barcodePng: barcodePng
   };
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', guard(boot));
   else boot();
 })();
