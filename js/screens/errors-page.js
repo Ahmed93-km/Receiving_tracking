@@ -1,0 +1,447 @@
+/* ===== v216 — صفحة إدارة الأخطاء وقاعدة التعديل وتحديد النسخ =====
+   اتنقلت من js/core/05-main-app.js زي ما هي (كانت سطور 1467–1883 قبل النقل)،
+   من غير أي تغيير في المنطق. مداخل التنفيذ ملفوفة بحارس
+   js/core/error-boundary.js، واسم الشاشة في السجل errors. */
+(function (root) {
+  'use strict';
+  const guard = window.AlfaBoundary.scope('errors-page.js', 'errors');
+
+    /* ============================================================
+       v33 — صفحة إدارة الأخطاء
+       قاعدة واحدة بتحكم التعديل في البرنامج كله: canEditSameDay.
+       شاشة الاستلام بتستخدمها على التحويل (createdAt / receivedBy)،
+       وصفحة الأخطاء بتستخدمها على سجل الخطأ (createdAt / createdBy)،
+       وبنسألها هنا على نفس السجل. مفيش قاعدة تانية للتواريخ.
+       السجل بيتقفل لما يتحل: resolved = true أو archived = true.
+       ============================================================ */
+    function errorIsClosed(err) {
+      return !!(err && (err.resolved === true || err.archived === true));
+    }
+
+    /* v58 — قاعدة v57 بقت تفتح المعلّق لأي مراجع معاه صلاحية الإغلاق، مهما كان
+       مين سجّله وامتى. المستقر (مستلم صحيح/ملغي/مقبول كاستثناء، وخطأ متحل) زي ما هو:
+       نفس اليوم وللمستلم/للمسجل نفسه بس. الواجهة لازم تطابق الداتابيز. */
+    function canEditPendingTransfer(t) {
+      return Boolean(t) && !t.archived && ["pending_error", "pending_relations"].includes(t.status) &&
+        (isActiveAdmin() || hasPerm("transfer.resolve_pending"));
+    }
+    function canEditTransferRow(t) {
+      return Boolean(t) && (canEditSameDay(t.createdAt, t.receivedBy) || canEditPendingTransfer(t));
+    }
+    function canEditOpenError(err) {
+      return Boolean(err) && !errorIsClosed(err) &&
+        (isActiveAdmin() || hasPerm("transfer.resolve_pending") || hasPerm("errors.edit"));
+    }
+    function canEditErrorRecord(err) {
+      if (!err || errorIsClosed(err)) return false;
+      return canEditSameDay(err.createdAt, err.createdBy) || canEditOpenError(err);
+    }
+
+    function renderErrorsTable() {
+      const { rows } = getFilteredErrorsForSelectedBranch();
+      const searchEl = document.getElementById("searchErrorsInput");
+      const rawQ = String(searchEl ? searchEl.value : "").trim();
+      const q = rawQ.toLowerCase();
+      const branchFilter = (document.getElementById("filterErrorBranch") || {}).value || "";
+      const canResolve = hasPerm("transfer.resolve_pending");
+      const body = rows.map(e => {
+        const closed = errorIsClosed(e);
+        const editable = canEditErrorRecord(e);
+        const status = closed
+          ? '<span class="badge b-green">تم الحل</span>'
+          : '<span class="badge b-amber">معلق</span>';
+        const editTitle = closed
+          ? "السجل مقفول: اتحول لمستلم صحيح ومينفعش يتعدل"
+          : (editable ? "تعديل بيانات الخطأ" : "التعديل متاح لتصحيح الخطأ المفتوح حسب الصلاحية، أو في نفس يوم التسجيل وللمسجل نفسه");
+        const resolveTitle = closed
+          ? "السجل مقفول خلاص"
+          : (canResolve ? "تحويل التحويل إلى مستلم صحيح وقفل السجل" : "محتاج صلاحية حل التحويلات المعلقة");
+        const editBtn = `<button type="button" class="btn-light" style="padding:4px 9px;font-size:11px;" ${editable ? "" : "disabled"} title="${editTitle}" data-onclick="editErrorPrompt('${e.id}')">تعديل</button>`;
+        /* v70 — تعديل الحالة من شيت أخطاء الفروع بنفس نافذة حالة التحويل اللي في
+           شاشة الاستلام: نفس الصلاحيات، نفس شرط نفس اليوم، نفس استثناء الأدمن،
+           نفس منع السجل المؤرشف، ونفس حدث دورة الحياة اللي بيكتبه التريجر. */
+        const linkedTransfer = state.transfers.find((t) => e.transferId && sameId(t.id, e.transferId))
+          || state.transfers.find((t) => !e.transferId && t.barcode === e.accN)
+          || state.transfers.find((t) => t.barcode === e.accN);
+        const transferStatusText = linkedTransfer
+          ? ((STATUS_LABELS[linkedTransfer.status] || {}).text || linkedTransfer.status) : "";
+        const canEditStatus = Boolean(linkedTransfer) && canEditTransferRow(linkedTransfer);
+        const statusTitle = !linkedTransfer
+          ? "مفيش تحويل مربوط بالخطأ ده في الصفحة — حدّث الصفحة وجرّب تاني"
+          : (canEditStatus
+              ? "تعديل حالة التحويل المرتبط بالكود — نفس نافذة شاشة الاستلام"
+              : "التعديل متاح في نفس اليوم، أو لتصحيح الحالة المعلقة حسب الصلاحية");
+        /* v75 — سطر الخطأ اليدوي ملهوش تحويل، فزرار الحالة بيفتح نفس نافذة الحالة
+           بس بمسار الاستلام: الاعتماد بيعمل تحويل بالحالة المختارة ويربط السطر بيه.
+           نفس الزرار في سجل التحويلات، فالشارة والحالة مش هتختلف بين الشاشتين. */
+        const statusBtn = linkedTransfer
+          ? `<button type="button" class="btn-info" style="padding:4px 9px;font-size:11px;" ${canEditStatus ? "" : "disabled"} title="${statusTitle}" data-onclick="openStatusEditModal('${escapeHtml(linkedTransfer.id)}','errors')">تعديل الحالة</button>`
+          : `<button type="button" class="btn-info" style="padding:4px 9px;font-size:11px;" ${(!closed && hasPerm("transfer.receive")) ? "" : "disabled"} title="${closed ? "السجل مقفول خلاص" : (hasPerm("transfer.receive") ? "تغيير حالة السطر: بيعمل استلام للكود بالحالة اللي تختارها" : "تغيير الحالة بيعمل استلام للكود، ومحتاج صلاحية الاستلام")}" data-onclick="openManualErrorStatusModal('${escapeHtml(e.id)}')">تعديل الحالة</button>`;
+        const resolveBtn = `<button type="button" class="btn-primary" style="padding:4px 9px;font-size:11px;" ${(!closed && canResolve) ? "" : "disabled"} title="${resolveTitle}" data-onclick="markErrorDeliveredAndArchive('${e.id}')">تم الحل</button>`;
+        /* v97 — مسار تاني جنب «تم الحل»: إنزال الكود للفرع وقفل الخطأ كـ«تم تحويل الحالة». */
+        const canTransferCase = !closed && hasPerm("dispatch.create");
+        const transferCaseTitle = closed
+          ? "السجل مقفول خلاص"
+          : (hasPerm("dispatch.create")
+              ? "إنزال الكود للفرع وتسجيله في سجل الإنزال، وقفل السجل كـ«تم تحويل الحالة»"
+              : "محتاج صلاحية إنزال التحويلات");
+        const transferCaseBtn = `<button type="button" class="btn-info" style="padding:4px 9px;font-size:11px;" ${canTransferCase ? "" : "disabled"} title="${transferCaseTitle}" data-onclick="openTransferCaseModal('${e.id}')">تم تحويل الحالة</button>`;
+        /* v101 — علامة التحديد أول السطر. كل سطر بيبدأ متحدد مع كل رسم. */
+        return `<tr data-error-row="${escapeHtml(e.id)}"><td class="err-tick"><input type="checkbox" data-error-tick="${escapeHtml(e.id)}" checked title="متحدد للنسخ — شيل العلامة لو مش عايز السطر ده في «نسخ الجدول»" aria-label="تحديد السطر للنسخ" /></td><td>${escapeHtml(String(e.branchCode))}</td><td><strong>${escapeHtml(e.accN)}</strong></td>` +
+          `<td>${escapeHtml(e.patientName)}</td><td>${escapeHtml(e.contract)}</td><td>${escapeHtml(e.mistake)}</td>` +
+          `<td>${escapeHtml(e.notes || "-")}</td><td>${status}` +
+          (transferStatusText ? `<div style="font-size:10px;color:var(--muted);margin-top:3px;">حالة التحويل: ${escapeHtml(transferStatusText)}</div>` : "") +
+          `</td>` +
+          `<td style="white-space:nowrap;">${editBtn} ${resolveBtn} ${transferCaseBtn} ${statusBtn} <button type="button" class="btn-warning" data-error-archive="${escapeHtml(e.id)}" ${canArchiveRow("error", e) ? "" : "disabled"}>أرشفة</button></td></tr>`;
+      }).join("");
+      /* v93 — نفس قاعدة الطباعة والنسخ: عمود اسم المريض يظهر بس لو فيه
+         سطر ظاهر واحد فيه اسم. القرار بيتحسب من جديد مع كل رسم، فالفلتر
+         بالفرع أو تغيير النطاق بيعيد حسابه. */
+      const errorsHasName = errorSheetShape(rows).hasAnyName;
+      const errorsTable = document.getElementById("errorsSheetTable");
+      if (errorsTable) errorsTable.classList.toggle("no-patient", !errorsHasName);
+      const errorsEmpty = q
+        ? `مفيش خطأ مطابق لـ «${rawQ}»${branchFilter ? " في الفرع المختار" : ""}${scopeChoice("errors") === "all" ? "" : " في «سجلي»"}.`
+        : "لا توجد أخطاء مسجلة";
+      document.getElementById("errorsTableBody").innerHTML = body ||
+        `<tr><td colspan="${errorsHasName ? 9 : 8}" style="text-align:center;color:var(--muted);">${escapeHtml(errorsEmpty)}</td></tr>`;
+      document.querySelectorAll("#errorsTableBody [data-error-archive]").forEach(b => b.addEventListener("click", guard(() => archiveRecord("error", b.dataset.errorArchive))));
+      /* v101 — ربط عمود التحديد بعد كل رسم: علامة السطر، وعلامة العنوان اللي
+         بتحدد أو تشيل تحديد كل السطور الظاهرة. مفيش تخزين: الرسم الجديد بيبدأ
+         والكل متحدد، فأي فلتر أو بحث بيرجّع السطور اللي بتظهر متحددة. */
+      document.querySelectorAll("#errorsTableBody [data-error-tick]").forEach((box) => {
+        box.addEventListener("change", guard(() => {
+          const row = box.closest("tr");
+          if (row) row.classList.toggle("err-unselected", !box.checked);
+          syncErrorSelectAll();
+        }));
+      });
+      const selectAllBox = document.getElementById("errSelectAll");
+      if (selectAllBox && !selectAllBox.dataset.bound) {
+        selectAllBox.dataset.bound = "1";
+        selectAllBox.addEventListener("change", guard(() => {
+          document.querySelectorAll("#errorsTableBody [data-error-tick]").forEach((box) => {
+            box.checked = selectAllBox.checked;
+            const row = box.closest("tr");
+            if (row) row.classList.toggle("err-unselected", !box.checked);
+          });
+          syncErrorSelectAll();
+        }));
+      }
+      syncErrorSelectAll();
+    }
+    window.renderErrorsTable = guard(renderErrorsTable); /* v216: مدخل من index.html */
+
+    /* v90 — اسم المريض بقى اختياري في تسجيل الأخطاء، فقاعدة الطباعة والنسخ
+       والتصدير بقت واحدة: لو كل السطور المعروضة مفيهاش اسم، عمود اسم المريض
+       ميتطبعش/ميتنسخش خالص؛ ولو فيه سطر واحد فيه اسم، العمود يفضل والسطور
+       اللي مفيهاش اسم تطلع خالية من غير شرطة ولا مسافة. */
+    function errorSheetShape(rows) {
+      const list = Array.isArray(rows) ? rows : [];
+      const hasAnyName = list.some((e) => String((e && e.patientName) || "").trim() !== "");
+      const headers = ["Branch", "Acc.N", "Patient Name", "Contract", "mistake", "notes"];
+      return { hasAnyName: hasAnyName, headers: hasAnyName ? headers : headers.filter((_, i) => i !== 2) };
+    }
+
+    /* v108 — خلية الفرع في «نسخ الجدول»: كود بس (197) من غير اسم الفرع. */
+    function errorBranchCellCode(e) {
+      const code = Number((e && e.branchCode) || 0);
+      if (code) return formatBranch3(code);
+      const m = String((e && e.branch) || "").match(/(\d{3})/);
+      return m ? m[1] : String((e && e.branch) || "");
+    }
+
+    function errorSheetCells(e, hasAnyName, emptyNotes, branchCodeOnly) {
+      const cells = [
+        branchCodeOnly ? errorBranchCellCode(e) : ((e && e.branch) || ""),
+        (e && e.accN) || "",
+        (e && e.patientName) || "",
+        (e && e.contract) || "",
+        (e && e.mistake) || "",
+        (e && e.notes) || emptyNotes
+      ];
+      return hasAnyName ? cells : cells.filter((_, i) => i !== 2);
+    }
+
+    function printSelectedBranchErrors() {
+      const { rows, branchLabel } = getFilteredErrorsForSelectedBranch();
+      const shape = errorSheetShape(rows);
+      const headers = shape.headers.concat(["الحالة"]);
+      const trs = rows.length
+        ? rows
+            .map(
+              (e) =>
+                `<tr>${errorSheetCells(e, shape.hasAnyName, "-").concat([e.resolved ? "تم التسليم" : "معلق"])
+                  .map((cell) => `<td>${escapeHtml(cell)}</td>`)
+                  .join("")}</tr>`
+            )
+            .join("")
+        : `<tr><td colspan="${headers.length}" style="text-align:center;color:#64748b;">لا توجد أخطاء مسجلة لهذا الفرع</td></tr>`;
+
+      const printWindow = window.open("", "_blank", "width=980,height=720");
+      if (!printWindow) {
+        showToast("يرجى السماح بالنوافذ المنبثقة (Pop-ups) للطباعة");
+        return;
+      }
+
+      printWindow.document.open();
+      printWindow.document.write(`
+        <!DOCTYPE html>
+        <html lang="ar" dir="rtl">
+        <head>
+          <meta charset="UTF-8" />
+          <title>أخطاء ${escapeHtml(branchLabel)}</title>
+          <link rel="stylesheet" href="vendor/fonts.css" />
+          <style>
+            * { box-sizing: border-box; font-family: 'Cairo', sans-serif; }
+            body { margin: 24px; color: #0f172a; background: #fff; direction: rtl; }
+            .header { border-bottom: 3px solid #dc2626; padding-bottom: 12px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+            .header h1 { font-size: 19px; color: #991b1b; margin: 0; }
+            .meta { font-size: 12px; color: #334155; font-weight: 700; }
+            table { width: 100%; border-collapse: collapse; font-size: 12px; }
+            th, td { border: 1px solid #cbd5e1; padding: 7px 9px; text-align: right; }
+            th { background: #f1f5f9; font-weight: 800; color: #0f172a; }
+            .print-actions { margin-bottom: 14px; }
+            .print-btn { background: #0f4c81; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; font-weight: 700; cursor: pointer; }
+            @media print { .print-actions { display: none; } body { margin: 10px; } }
+          </style>
+        </head>
+        <body>
+          <div class="print-actions"><button class="print-btn" data-onclick="window.print()">طباعة / حفظ PDF</button></div>
+          <div class="header">
+            <div>
+              <h1>كشف أخطاء التحويلات — ${escapeHtml(branchLabel)}</h1>
+              <div class="meta">${escapeHtml(state.ui.appTitle)}</div>
+            </div>
+            <div class="meta">
+              <div>عدد الأخطاء: ${rows.length}</div>
+              <div>التاريخ: ${escapeHtml(nowFormatted())}</div>
+            </div>
+          </div>
+          <table>
+            <thead><tr>${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join("")}</tr></thead>
+            <tbody>${trs}</tbody>
+          </table>
+        </body>
+        </html>
+      `);
+      printWindow.document.close();
+      setTimeout(() => {
+        try {
+          printWindow.focus();
+          printWindow.print();
+        } catch {}
+      }, 250);
+
+      addAuditLog("الأخطاء", `طباعة أخطاء (${branchLabel})`, "-", String(rows.length));
+      saveState();
+    }
+
+    /* ============================================================
+       v101 — تحديد التحويلات اللي بتتنسخ من شيت أخطاء الفروع.
+       التحديد بيخص «نسخ الجدول» بس: النص المنسوخ وجدول HTML المنسوخ.
+       الشاشة والطباعة والتصدير بتفضل زي ما هي — كل السطور الظاهرة.
+       مفيش تخزين ولا حفظ: كل رسم بيبدأ وكل السطور متحددة، فنسخة اليوم
+       الافتراضية هي نفسها قبل التعديل بالحرف.
+       ============================================================ */
+    function errorTickBoxes() {
+      return Array.prototype.slice.call(document.querySelectorAll("#errorsTableBody [data-error-tick]"));
+    }
+
+    /* علامة العنوان بتتبع السطور: كلهم متحددين = متحددة، ولا واحد = فاضية،
+       وخليط = مربع نص-تحديد. والعداد جنب «نسخ الجدول» بيقول الكام من الكام. */
+    function syncErrorSelectAll() {
+      const boxes = errorTickBoxes();
+      const ticked = boxes.filter((b) => b.checked).length;
+      const head = document.getElementById("errSelectAll");
+      if (head) {
+        head.checked = boxes.length > 0 && ticked === boxes.length;
+        head.indeterminate = ticked > 0 && ticked < boxes.length;
+        head.disabled = boxes.length === 0;
+      }
+      const counter = document.getElementById("errTickCount");
+      if (counter) counter.textContent = boxes.length ? `متحدد للنسخ: ${ticked} من ${boxes.length}` : "";
+    }
+
+    /* بترجع null لما ميكونش فيه عمود تحديد في الصفحة (شيت فاضي)، وساعتها
+       النسخ بيمشي على كل السطور زي الأول. */
+    function tickedErrorIds() {
+      const boxes = errorTickBoxes();
+      if (!boxes.length) return null;
+      return new Set(boxes.filter((b) => b.checked).map((b) => String(b.getAttribute("data-error-tick"))));
+    }
+
+    async function copySelectedBranchErrorsForMail() {
+      const { rows, branchLabel } = getFilteredErrorsForSelectedBranch();
+      if (!rows.length) {
+        showToast(`لا توجد أخطاء لنسخها (${branchLabel})`);
+        return;
+      }
+
+      /* v101 — بننسخ السطور المتحددة بس. لو مفيش ولا سطر متحدد بنرفض النسخ
+         برسالة واضحة بدل ما ننسخ جدول فاضي. */
+      const tickedIds = tickedErrorIds();
+      const picked = tickedIds === null ? rows : rows.filter((e) => tickedIds.has(String(e.id)));
+      if (!picked.length) {
+        showToast("مفيش أي تحويل متحدد — علّم على تحويل واحد على الأقل (أو علّم على «تحديد الكل») وبعدين انسخ الجدول");
+        return;
+      }
+
+      /* أعمدة النسخ بتتحسب من السطور الظاهرة على الشاشة زي قبل كده بالحرف،
+         فشيل علامة سطر مش بيغيّر شكل الأعمدة، بيشيل السطر بس. */
+      const shape = errorSheetShape(rows);
+      const headers = shape.headers;
+      const dataRows = picked.map((e) => errorSheetCells(e, shape.hasAnyName, "-", true));
+
+      const plainLines = [
+        headers.join("\t"),
+        ...dataRows.map((r) => r.map((v) => String(v).replace(/\t|\r?\n/g, " ")).join("\t"))
+      ];
+      const plainText = plainLines.join("\n");
+
+      const htmlTable = `
+        <table dir="rtl" border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-family:Cairo,Tahoma,sans-serif;font-size:12px;text-align:right;">
+          <thead>
+            <tr style="background:#0f4c81;color:#ffffff;">
+              ${headers.map((h) => `<th style="border:1px solid #cbd5e1;padding:6px 8px;">${escapeHtml(h)}</th>`).join("")}
+            </tr>
+          </thead>
+          <tbody>
+            ${dataRows
+              .map(
+                (r) =>
+                  `<tr>${r.map((cell) => `<td style="border:1px solid #cbd5e1;padding:6px 8px;">${escapeHtml(cell)}</td>`).join("")}</tr>`
+              )
+              .join("")}
+          </tbody>
+        </table>
+      `;
+
+      let copied = false;
+      if (navigator.clipboard && window.ClipboardItem) {
+        try {
+          const item = new ClipboardItem({
+            "text/plain": new Blob([plainText], { type: "text/plain;charset=utf-8" }),
+            "text/html": new Blob([htmlTable], { type: "text/html;charset=utf-8" })
+          });
+          await navigator.clipboard.write([item]);
+          copied = true;
+        } catch {}
+      }
+
+      if (!copied) {
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(plainText);
+            copied = true;
+          }
+        } catch {}
+      }
+
+      if (!copied) {
+        const ta = document.createElement("textarea");
+        ta.value = plainText;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          copied = document.execCommand("copy");
+        } catch {}
+        document.body.removeChild(ta);
+      }
+
+      if (copied) {
+        addAuditLog("الأخطاء", `نسخ جدول الأخطاء والعناوين للميل (${branchLabel})`, "-", String(picked.length));
+        saveState();
+        const skipped = rows.length - picked.length;
+        showToast(`تم نسخ العناوين وبيانات ${picked.length} خطأ (${branchLabel}) للصق في الميل`
+          + (skipped ? ` — ${skipped} سطر مش متحدد اتشال من النسخ` : ""));
+      } else {
+        showToast("تعذر النسخ التلقائي من المتصفح");
+      }
+    }
+
+    /* v35 — ضغطة «تم الحل» بتفتح تأكيد بسيط (موافق / إلغاء) وبس.
+       الإلغاء مابيعملش أي حاجة ويسيب الصف زي ما هو. */
+    let resolveConfirmId = null;
+    /* v96 — نافذة تأكيد «تم الحل»: Enter = موافق، Esc = إلغاء، Tab بين الزرارين،
+       والضغط على الخلفية يلغي. التركيز بيرجع للزرار اللي فتح النافذة. */
+    let resolveConfirmOpener = null;
+
+    function bindResolveConfirmKeys() {
+      const modal = document.getElementById("resolveConfirmModal");
+      if (!modal || modal.dataset.keysBound) return;
+      modal.dataset.keysBound = "1";
+      document.addEventListener("keydown", guard(function (e) {
+        if (!modal.classList.contains("open")) return;
+        if (e.key === "Escape") { e.preventDefault(); window.closeResolveConfirm(); return; }
+        if (e.key === "Enter") {
+          const el = document.activeElement;
+          /* لو التركيز على زرار جوه النافذة، المتصفح نفسه هيضغطه */
+          if (el && el.tagName === "BUTTON" && modal.contains(el)) return;
+          e.preventDefault();
+          window.confirmErrorResolved();
+          return;
+        }
+        if (e.key === "Tab") {
+          const ok = document.getElementById("btnConfirmResolve");
+          const cancel = document.getElementById("btnCancelResolve");
+          const btns = [ok, cancel].filter(Boolean);
+          if (btns.length < 2) return;
+          if (e.shiftKey && document.activeElement === btns[0]) { e.preventDefault(); btns[btns.length - 1].focus(); }
+          else if (!e.shiftKey && document.activeElement === btns[btns.length - 1]) { e.preventDefault(); btns[0].focus(); }
+        }
+      }));
+      modal.addEventListener("click", guard(function (e) {
+        if (e.target === modal) window.closeResolveConfirm();
+      }));
+    }
+
+    window.markErrorDeliveredAndArchive = function (id) {
+      const err = state.errors.find((x) => sameId(x.id, id));
+      if (!err) { showToast("مش لاقي سجل الخطأ ده في الصفحة. حدّث الصفحة وجرّب تاني"); return; }
+      if (!requirePerm("transfer.resolve_pending", "ليس لديك صلاحية حل التحويلات المعلقة")) return;
+      if (errorIsClosed(err)) { showToast("السجل ده مقفول خلاص ومينفعش يتحل تاني"); return; }
+      resolveConfirmId = err.id;
+      document.getElementById("resolveConfirmWho").textContent = err.accN + " · " + (err.branch || "-");
+      /* v74 — الخطأ المسجل بالايد ملهوش تحويل، فالنافذة ما تدّعيش إن فيه تحويل
+         هيتحول لمستلم صحيح. نفس النافذة ونفس الزر، والنص بس بيقول الحقيقة. */
+      const linked = state.transfers.find((t) => err.transferId && sameId(t.id, err.transferId))
+        || state.transfers.find((t) => t.barcode === err.accN && !t.archived);
+      const confirmText = document.getElementById("resolveConfirmText");
+      if (confirmText) {
+        confirmText.textContent = linked
+          ? "الكود ده هيتحول إلى مستلم صحيح، وسجل الخطأ هيتقفل ومش هينفع يتعدل بعد كده."
+          : "مفيش تحويل مربوط بالكود ده، فسجل الخطأ هو اللي هيتقفل بس ومش هينفع يتعدل بعده. التحويل نفسه مش هيتغير لأنه مش موجود.";
+      }
+      resolveConfirmOpener = document.activeElement;
+      document.getElementById("resolveConfirmModal").classList.add("open");
+      bindResolveConfirmKeys();
+      setTimeout(function () {
+        const ok = document.getElementById("btnConfirmResolve");
+        if (ok) { try { ok.focus(); } catch (e) {} }
+      }, 30);
+    };
+
+  /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js) */
+  root.canEditErrorRecord = canEditErrorRecord;
+  root.canEditTransferRow = canEditTransferRow;
+  root.errorIsClosed = errorIsClosed;
+  root.errorSheetCells = errorSheetCells;
+  root.errorSheetShape = errorSheetShape;
+  root.printSelectedBranchErrors = printSelectedBranchErrors;
+  root.renderErrorsTable = renderErrorsTable;
+  root.resolveConfirmId = resolveConfirmId;
+  root.resolveConfirmOpener = resolveConfirmOpener;
+
+  /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
+  root.errorIsClosed = errorIsClosed;
+  root.canEditTransferRow = canEditTransferRow;
+  root.canEditErrorRecord = canEditErrorRecord;
+  root.renderErrorsTable = renderErrorsTable;
+  root.errorSheetShape = errorSheetShape;
+  root.errorSheetCells = errorSheetCells;
+  root.printSelectedBranchErrors = printSelectedBranchErrors;
+  root.copySelectedBranchErrorsForMail = copySelectedBranchErrorsForMail;
+})(window);
