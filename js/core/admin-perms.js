@@ -165,4 +165,6 @@
   root.renderAdminPanels = renderAdminPanels;
   root.permsModalUserId = permsModalUserId;
   root.canManagePermissions = canManagePermissions;
+  /* record-identity.js بتصفّر التبويب عند الخروج: لازم getter/setter مش نسخة. */
+  Object.defineProperty(root, 'lastActiveAdminTab', { get: function () { return lastActiveAdminTab; }, set: function (v) { lastActiveAdminTab = v; }, configurable: true });
 })(window);

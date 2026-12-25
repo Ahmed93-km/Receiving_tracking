@@ -6,6 +6,70 @@
   'use strict';
   const guard = window.AlfaBoundary.scope('admin-panel.js', 'admin');
 
+
+    /* ============================================================
+       v30 — إضافة مستخدم من داخل البرنامج
+       الحساب والملف بيتعملوا سوا من دالة Edge اسمها admin-create-user،
+       والدالة نفسها تتأكد إن اللي بيطلبها أدمن نشط قبل أي خطوة.
+       ============================================================ */
+    function setNewUserMessage(kind, text) {
+      const el = document.getElementById("newUserMessage");
+      if (!el) return;
+      el.className = "form-msg show " + (kind === "ok" ? "ok" : kind === "err" ? "err" : "info");
+      el.textContent = text;
+    }
+
+    /* صلاحيات الدور كما هي في قاعدة البيانات، وإلا صلاحيات الدور المضمنة */
+    function permsForRoleId(roleId, roleKey) {
+      if (roleKey === "admin") return ["*"];
+      const keys = new Set();
+      (rolePermLinks || []).forEach(function (link) {
+        if (String(link.role_id) !== String(roleId)) return;
+        const perm = (permCatalog || []).find(function (p) { return String(p.id) === String(link.permission_id); });
+        if (perm && perm.perm_key) keys.add(perm.perm_key);
+      });
+      if (keys.size) return Array.from(keys);
+      return [...(DEFAULT_ROLE_PERMS[roleKey] || DEFAULT_ROLE_PERMS.reviewer)];
+    }
+
+    async function callAdminUserFunction(payload) {
+      if (!sb || !sb.functions || typeof sb.functions.invoke !== "function") {
+        throw new Error("مكتبة Supabase المحمّلة قديمة ومفيش فيها استدعاء الدوال. حدّث الصفحة، ولو المشكلة استمرت راجع نسخة المكتبة.");
+      }
+      let res = null;
+      try {
+        res = await sb.functions.invoke("admin-create-user", { body: payload });
+      } catch (e) {
+        throw new Error("تعذر الوصول لدالة إضافة المستخدمين (admin-create-user). اتأكد إنها اتنشرت على Supabase. " + ((e && e.message) || ""));
+      }
+      let data = res ? res.data : null;
+      const error = res ? res.error : null;
+      if (error) {
+        let parsed = null;
+        try {
+          if (error.context && typeof error.context.json === "function") parsed = await error.context.json();
+        } catch (e) {
+          parsed = null;
+        }
+        const message = (parsed && (parsed.message || parsed.error)) || error.message || "";
+        if (!message || /failed to send a request|404|not found/i.test(message)) {
+          throw new Error("دالة إضافة المستخدمين (admin-create-user) مش موجودة على Supabase. انشرها من لوحة Supabase ثم جرب تاني.");
+        }
+        throw new Error(message);
+      }
+      if (!data || data.ok !== true || !data.user || !data.user.id) {
+        throw new Error((data && data.message) || "استجابة غير متوقعة من دالة إضافة المستخدمين.");
+      }
+      return data;
+    }
+
+    function activeAdminCount() {
+      return state.users.filter(
+        (u) => u.active && u.role === "admin" && (Array.isArray(u.permissions) && (u.permissions.includes("*") || u.permissions.includes("admin.users")))
+      ).length;
+    }
+
+
     /* ============================================================
        v31 — كلمة المرور
        v46: الأرشفة والإخراج على شاشات التحويلات والأخطاء والإنزال، بعد تركيب هجرة v46.
