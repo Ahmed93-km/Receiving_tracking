@@ -20,7 +20,7 @@
     }
 
     const REPORT_STATUS_OPTIONS = {
-      r_barcode: ["delivered_to_sorting", "accepted_exception", "pending_error", "pending_relations", "cancelled"],
+      r_barcode: ["delivered_to_sorting", "accepted_exception", "pending_error", "pending_relations", "dispatched_to_branch", "cancelled"],
       r_errors: ["open", "resolved"],
       r_relations: ["pending", "received"],
       r_exceptions: []
