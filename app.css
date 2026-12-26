@@ -2418,3 +2418,67 @@ body.dark-mode .bre-scope .bre-rep-head { color: #60a5fa; }
 /* ===== v206 — خانة التحديد في سجل الإنزال ===== */
 .disp-tick { width: 34px; text-align: center; }
 .disp-tick input { cursor: pointer; }
+
+/* ===== v234 — شاشة تغيّر حجم العمل =====
+   تقرير إداري: أرقام متراصّة، مسافات مريحة، ألوان هادية، ومن غير سحب أفقي. */
+#screen-volume .wvt-card { padding: 14px 16px; }
+.wvt-top { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; justify-content: space-between; }
+.wvt-title-box { display: flex; flex-direction: column; gap: 4px; }
+.wvt-h1 { font-size: 17px; font-weight: 800; color: var(--text); }
+.wvt-sub { font-size: 12px; color: var(--muted); }
+.wvt-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.wvt-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 9px; overflow: hidden; background: var(--card); }
+.wvt-seg-btn { border: 0; background: transparent; padding: 7px 14px; font-family: inherit; font-size: 12.5px; font-weight: 700; color: var(--muted); cursor: pointer; }
+.wvt-seg-btn + .wvt-seg-btn { border-inline-start: 1px solid var(--border); }
+.wvt-seg-btn.active { background: var(--primary); color: #fff; }
+.wvt-btn { padding: 7px 14px; font-size: 12.5px; }
+.wvt-btn.active { outline: 2px solid var(--primary); outline-offset: 1px; }
+.wvt-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-weight: 800; font-size: 14px; margin-bottom: 10px; color: var(--text); }
+.wvt-count { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.wvt-table { table-layout: fixed; }
+.wvt-table th, .wvt-table td { padding: 10px 12px; vertical-align: middle; }
+.wvt-table th { font-size: 12px; color: var(--muted); font-weight: 700; }
+.wvt-th-num { text-align: right; }
+.wvt-num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum" 1; text-align: right; font-weight: 700; color: var(--text); }
+.wvt-row { cursor: pointer; }
+.wvt-row:hover td { background: rgba(15, 76, 129, 0.05); }
+.wvt-row:focus-visible { outline: 2px solid var(--warning); outline-offset: -2px; }
+.wvt-branch-name { font-weight: 700; color: var(--text); }
+.wvt-branch-code { display: inline-block; margin-inline-start: 8px; font-size: 11px; color: var(--muted); background: rgba(15, 76, 129, 0.08); border-radius: 6px; padding: 1px 7px; }
+.wvt-diff { text-align: right; white-space: nowrap; }
+.wvt-block { display: block; font-size: 11px; color: var(--muted); margin-top: 3px; font-weight: 600; }
+.wvt-pct { font-weight: 800; font-variant-numeric: tabular-nums; font-size: 13px; }
+.wvt-up { color: #b42318; }
+.wvt-down { color: #334e68; }
+body.dark-mode .wvt-down { color: #93b4d6; }
+.wvt-flat { color: var(--muted); }
+.wvt-foot { margin-top: 10px; font-size: 11.5px; color: var(--muted); line-height: 1.7; }
+.wvt-note { font-size: 12.5px; color: var(--muted); line-height: 1.9; margin-top: 6px; }
+.wvt-note-pad { padding: 6px 2px 2px; }
+.wvt-empty { text-align: center; padding: 30px 16px; }
+.wvt-empty .wvt-note { max-width: 560px; margin: 8px auto 0; }
+.wvt-detail-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; }
+.wvt-detail-title { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; }
+.wvt-stats { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+.wvt-stat { flex: 1 1 230px; border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; background: rgba(15, 76, 129, 0.04); }
+.wvt-stat-title { font-size: 11.5px; font-weight: 700; color: var(--muted); }
+.wvt-stat-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 4px 0 2px; }
+.wvt-stat-value { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--text); }
+.wvt-stat-sub { font-size: 11px; color: var(--muted); }
+.wvt-blocks { margin-top: 12px; font-size: 12.5px; color: var(--text); background: rgba(15, 76, 129, 0.04); border-radius: 9px; padding: 8px 12px; }
+.wvt-chart-wrap { color: var(--text); }
+.wvt-chart { width: 100%; height: auto; display: block; }
+.wvt-tag { font-size: 10px; background: rgba(100, 116, 139, 0.18); color: var(--muted); border-radius: 5px; padding: 1px 6px; margin-inline-start: 4px; font-weight: 700; }
+.wvt-flagged td { background: rgba(180, 35, 24, 0.05); }
+@media (max-width: 760px) {
+  .wvt-table th, .wvt-table td { padding: 8px 6px; font-size: 11.5px; }
+  .wvt-stat { flex: 1 1 100%; }
+  .wvt-branch-code { display: none; }
+}
+@media print {
+  @page { size: A4; margin: 10mm; }
+  .topbar, .sidebar, .wvt-tools { display: none !important; }
+  body { background: #fff; }
+  #screen-volume .card { box-shadow: none; border: 1px solid #cbd5e1; break-inside: avoid; page-break-inside: avoid; }
+  .wvt-row:hover td { background: transparent; }
+}

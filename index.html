@@ -7,9 +7,10 @@
   <link rel="icon" href="data:," />
   <title>نظام استلام ومتابعة التحويلات</title>
   <link rel="manifest" href="manifest.json" />
-    <meta name="alfa-ui-build" content="v233" />
+    <meta name="alfa-ui-build" content="v237" />
   <link rel="stylesheet" href="vendor/fonts.css" />
     <link rel="stylesheet" href="app.css" />
+    <link rel="stylesheet" href="report-ui.css" />
   
   <!-- v175 — ملاءمة الشاشة: التطبيق يملا شاشة اللابتوب من غير سكرول أفقي -->
   
@@ -819,6 +820,7 @@
           <div class="card-title">
             <span>سجل الاستثناءات</span>
             <span class="pill" id="exceptionsCount">0</span>
+            <input type="month" id="exceptionsMonth" class="rpt-month-input" title="شهر الاستثناءات — الشهر الحالي افتراضيًا" data-onchange="loadExceptionsMonth(this.value)" />
             <span class="scope-switch">بتشوف: <select id="scopeSel-exceptions" data-scope-key="exceptions" data-onchange="setScopeChoice('exceptions', this.value)"><option value="own">سجلي</option><option value="all">كل السجلات</option></select></span>
             <button type="button" id="btnExceptionsCompleted" class="btn-light" style="margin-inline-start:auto;padding:6px 12px;font-size:12px;" aria-expanded="false">إظهار المكتمل (0)</button>
           </div>
@@ -940,37 +942,46 @@
 
         <div class="card report-main-card">
           <div class="report-heading"><h2>التقارير</h2><span id="reportPeriodSummary">الفترة: كل الفترات</span></div>
-          <div class="report-controls">
-            <div class="report-date-group">
-              <span class="report-field-label">فترة التسجيل</span>
-              <div class="report-date-fields">
-                <div class="report-quick-range" aria-label="اختصارات فترة التسجيل">
-                  <button type="button" class="btn-light" data-period="today">اليوم</button>
-                  <button type="button" class="btn-light" data-period="week">آخر 7 أيام</button>
-                  <button type="button" class="btn-light" data-period="month">هذا الشهر</button>
-                  <button type="button" class="btn-light" data-period="all">الكل</button>
+          <!-- v237 — سطر فلتر واحد مضغوط: الفترة والحالة والفرع والبحث،
+               والباقي تحت «فلاتر متقدمة». كل العناصر بنفس المعرّفات والوظائف. -->
+          <div class="report-controls report-controls-compact">
+            <div class="report-row">
+              <div class="report-cell report-cell-dates">
+                <span class="report-field-label">فترة التسجيل</span>
+                <div class="report-dates-inline">
+                  <input type="date" id="reportDateFrom" aria-label="من تاريخ" />
+                  <span class="report-dash" aria-hidden="true">—</span>
+                  <input type="date" id="reportDateTo" aria-label="إلى تاريخ" />
                 </div>
-                <label><span>من</span><input type="date" id="reportDateFrom" /></label>
-                <label><span>إلى</span><input type="date" id="reportDateTo" /></label>
               </div>
+              <div class="report-field" id="reportStatusField">
+                <label for="reportStatusFilter">الحالة</label>
+                <select id="reportStatusFilter"><option value="">كل الحالات</option></select>
+              </div>
+              <div class="report-field" id="reportBranchField" style="display:none;">
+                <label for="reportBranchFilter">الفرع</label>
+                <select id="reportBranchFilter" title="فلتر الفرع — تقرير الأخطاء بس"><option value="">كل الفروع</option></select>
+              </div>
+              <div class="report-field report-search-field">
+                <label for="reportSearchInput">البحث</label>
+                <input type="text" id="reportSearchInput" placeholder="كود، فرع، مريض أو مسؤول" autocomplete="off" />
+              </div>
+              <button type="button" class="btn-primary report-show-btn" id="reportShowBtn" data-onclick="reportShowResults()">عرض</button>
+              <button type="button" class="btn-light report-adv-btn" id="reportAdvancedBtn" data-onclick="toggleReportAdvanced()" aria-expanded="false" aria-controls="reportAdvanced">فلاتر متقدمة</button>
             </div>
-            <div class="report-field">
-              <label for="reportCodeMonth">شهر الكود</label>
-              <select id="reportCodeMonth" title="شهر وسنة الكود، وليس تاريخ التسجيل"><option value="">كل شهور الكود</option></select>
+            <div class="report-advanced" id="reportAdvanced" hidden>
+              <div class="report-quick-range" aria-label="اختصارات فترة التسجيل">
+                <button type="button" class="btn-light" data-period="today">اليوم</button>
+                <button type="button" class="btn-light" data-period="week">آخر 7 أيام</button>
+                <button type="button" class="btn-light" data-period="month">هذا الشهر</button>
+                <button type="button" class="btn-light" data-period="all">الكل</button>
+              </div>
+              <div class="report-field">
+                <label for="reportCodeMonth">شهر الكود</label>
+                <select id="reportCodeMonth" title="شهر وسنة الكود، وليس تاريخ التسجيل"><option value="">كل شهور الكود</option></select>
+              </div>
+              <label class="report-archived"><input type="checkbox" id="reportShowArchived" /><span>اعرض المؤرشف</span></label>
             </div>
-            <div class="report-field" id="reportStatusField">
-              <label for="reportStatusFilter">الحالة</label>
-              <select id="reportStatusFilter"><option value="">كل الحالات</option></select>
-            </div>
-            <div class="report-field" id="reportBranchField" style="display:none;">
-              <label for="reportBranchFilter">الفرع</label>
-              <select id="reportBranchFilter" title="فلتر الفرع — تقرير الأخطاء بس"><option value="">كل الفروع</option></select>
-            </div>
-            <div class="report-field report-search-field">
-              <label for="reportSearchInput">البحث</label>
-              <input type="text" id="reportSearchInput" placeholder="كود، فرع، مريض أو مسؤول" autocomplete="off" />
-            </div>
-            <label class="report-archived"><input type="checkbox" id="reportShowArchived" /><span>اعرض المؤرشف</span></label>
           </div>
           <div class="report-summary">
             <span id="reportScopeLabel">-</span>
@@ -1003,6 +1014,11 @@
           </div>
           <div id="reportOutputBox"></div>
         </div>
+      </section>
+
+      <!-- 7. تغيّر حجم العمل (v234) -->
+      <section id="screen-volume" class="screen" style="display: none;">
+        <div id="wvtBody"></div>
       </section>
 
       <!-- 6. لوحة الأدمن -->
@@ -1650,6 +1666,8 @@
 <script src="js/cash/work-volume-repository.js"></script>
 <script src="js/cash/work-volume-view-model.js"></script>
 <script src="js/cash/work-volume-report-ui.js"></script>
+<script src="js/reports/work-volume-trend-calc.js"></script>
+<script src="js/reports/work-volume-trend-chart.js"></script>
 <script src="js/reports/report-code-month.js"></script>
 <script src="js/reports/report-filters.js"></script>
 <script src="js/reports/report-data.js"></script>
@@ -1692,6 +1710,8 @@
 <script src="js/cash/cash-remembered-folder.js"></script>
 <script src="js/cash/cash-excluded-store.js"></script>
 <script src="js/core/state-defaults.js"></script>
+<script src="js/core/report-ui.js"></script>
+<script src="js/reports/report-chart.js"></script>
 <script src="js/core/record-identity.js"></script>
 <script src="js/reports/work-volume-report.js"></script>
 <script src="js/reports/reports-screen.js"></script>
@@ -1703,6 +1723,7 @@
 <script src="js/screens/receiving-branch-search.js"></script>
   <script src="js/i18n/06-i18n-dictionary.js"></script>
   <script src="js/core/preferences-store.js"></script>
+<script src="js/screens/work-volume-trend.js"></script>
 <script src="js/i18n/07-i18n-switcher.js"></script>
   <script src="js/core/08-trial-badge.js"></script>
   <script src="js/screens/09-receipt-attempts.js"></script>
@@ -1710,5 +1731,6 @@
   <script src="js/screens/11-receipt-refresh.js"></script>
   <script src="js/core/12-keyboard-navigation.js"></script>
   <script src="js/screens/13-branch-receiving.js"></script>
+<script src="js/screens/remote-code-search.js"></script>
 </body>
 </html>
