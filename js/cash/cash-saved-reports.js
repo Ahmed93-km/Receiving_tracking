@@ -173,6 +173,18 @@
         cashState.batchId = restored[last].batchId;
         const repBranch = cashReportBranchOf(restored[last]).code;
         if (repBranch && !cashState.ajelBranch) cashState.ajelBranch = repBranch;
+        /* v232 — التقرير اللي بيرجع من الجهاز هو المسار اللي أحمد بيفتحه في
+           الغالب، وكان بيحط cashState.report من غير ما يسجّل الأعداد خالص.
+           بنسجّل كل تقرير رجع، والبصمة بتمنع التكرار (نفس الملف = نفس البصمة)،
+           وبناخد يوم الرفع من تاريخ الملف الأصلي (at) مش من النهاردة. */
+        if (typeof workVolumeRecordReport === "function") {
+          for (let i = 0; i < restored.length; i++) {
+            try {
+              workVolumeRecordReport(restored[i].report, restored[i].fileName,
+                { at: restored[i].at, quiet: true });
+            } catch (e) {}
+          }
+        }
       }
       /* v202 — تقرير رجع من الجهاز: بنسأل عن أكواده زي مسار القراءة بالظبط،
          عشان ما يطلعش «مش مسجل» لمجرد إن الكود قديم. */
@@ -292,6 +304,7 @@
       if (!Array.isArray(cashState.reports)) cashState.reports = [];
       const failed = [];
       const okNames = [];
+      const okEntries = [];
       let okCount = 0;
       let lastEntry = null;
 
@@ -322,6 +335,7 @@
         okCount++;
         okNames.push(name);
         lastEntry = entry;
+        okEntries.push(entry);
       }
 
       /* النشط = آخر ملف اتحلل بنجاح، وفرع الاستلام يتبعه */
@@ -337,6 +351,19 @@
         const repBranch = cashReportBranchOf(lastEntry).code;
         if (repBranch) cashState.ajelBranch = repBranch;
         cashState.ajelWarning = null;
+      }
+
+      /* v232 — كل ملف اتقرأ في الدفعة بيتسجل في «حجم عمل الفروع»، مش الأخير
+         بس. ورا بعض في الخلفية من غير ما يوقف الرفع، والبصمة بتمنع التكرار. */
+      if (okEntries.length && typeof workVolumeRecordReport === "function") {
+        (async function () {
+          for (let i = 0; i < okEntries.length; i++) {
+            try {
+              await workVolumeRecordReport(okEntries[i].report, okEntries[i].fileName,
+                { at: okEntries[i].at, quiet: okEntries.length > 1 });
+            } catch (e) {}
+          }
+        })();
       }
 
       const total = list.length;

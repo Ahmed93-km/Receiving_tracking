@@ -599,7 +599,8 @@
           cashState.reportError = (parsed && parsed.error) || "مش قادر أقرا التقرير ده.";
         } else {
           cashState.report = parsed;
-          workVolumeRecordReport(parsed, cashState.fileName);
+          /* v232 — يوم الرفع بيتاخد من وقت الملف نفسه (at) */
+          workVolumeRecordReport(parsed, cashState.fileName, { at: nowIso() });
           if (!Array.isArray(cashState.reports)) cashState.reports = [];
           cashState.batchId = uuid();
           cashState.reports.push({ fileName: cashState.fileName, report: parsed, at: nowIso(), batchId: cashState.batchId });

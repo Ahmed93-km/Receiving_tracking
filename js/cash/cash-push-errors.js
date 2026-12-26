@@ -647,6 +647,10 @@
           cashState.match = null;
           cashState.reviewIdx = -1;
           cashState.decisions = {};
+          /* v232 — تقرير من سجل التقارير: بيتسجل كمان، والبصمة بتمنع التكرار */
+          if (typeof workVolumeRecordReport === "function") {
+            try { workVolumeRecordReport(rep.report, rep.fileName, { at: rep.at, quiet: true }); } catch (e) {}
+          }
           const br = cashReportBranchOf(rep);
           if (br.code) cashState.ajelBranch = br.code;
           cashState.ajelWarning = null;

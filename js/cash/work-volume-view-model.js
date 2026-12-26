@@ -23,6 +23,8 @@
           branchCode: code, branchName: branchName(code), day: day,
           cash: Number(r.cash_count || 0) || 0,
           ajel: Number(r.ajel_count || 0) || 0,
+          reportMonth: String(r.report_month || ""),
+          uploadDay: String(r.upload_day || "").slice(0, 10),
           fileName: String(r.file_name || ""),
           createdAt: day ? (day + "T12:00:00+02:00") : "",
           archived: false
