@@ -555,6 +555,28 @@
         );
         addAuditLog("الإنزال", "إنزال تحويل لفرع", code, targetBranchName);
 
+        /* v227 — نفس أثر «تم تحويل الحالة» في شيت الأخطاء: الإنزال بيسيب الكود
+           بره كل القوايم المفتوحة (سجل الخطأ يتقفل، وملف العلاقات يتقفل).
+           قبل كده الشاشة دي كانت بتسجل الإنزال وبس، فالخطأ يفضل مفتوح والكود
+           يفضل في شيت الأخطاء وهو متنزل للفرع. */
+        /* v228 — الحالة بتبقى «تم الإنزال للفرع» */
+        try {
+          const marked = await window.markCodeDispatched(code);
+          if (marked && marked.ok === false) {
+            dispatchIssue("الإنزال اتسجل، لكن الحالة ما اتغيّرتش لـ«تم الإنزال للفرع». " +
+              (marked.text || pgErrorText(marked.error)));
+          }
+        } catch (markError) {
+          dispatchIssue("الإنزال اتسجل، لكن الحالة ما اتغيّرتش. " + pgErrorText(markError));
+        }
+        try {
+          const settle = await window.settleCodeAfterStatusChange(code, "none", "أُغلق مع إنزال الكود للفرع");
+          const note = window.settleFailureText(settle);
+          if (note) dispatchIssue("الإنزال اتسجل، لكن " + note);
+        } catch (settleError) {
+          dispatchIssue("الإنزال اتسجل، لكن سطور الحالة القديمة ما اتقفلتش. اقفلها من شاشتها. " + pgErrorText(settleError));
+        }
+
         document.getElementById("dispatchBarcodeInput").value = "";
         document.getElementById("dispatchBranchCodeQuick").value = "";
         document.getElementById("dispatchBranchCodeQuick").dataset.code = "";

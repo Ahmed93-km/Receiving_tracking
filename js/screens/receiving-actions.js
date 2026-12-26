@@ -642,7 +642,7 @@
        بتتعمل وقت رسم الشاشة. */
     let statusEditManualErrorId = null;
 
-    window.openManualErrorStatusModal = function (errId) {
+    window.openManualErrorStatusModal = async function (errId) {
       const err = (state.errors || []).find((e) => sameId(e.id, errId));
       if (!err) { showToast("مش لاقي السجل ده في الصفحة. حدّث الصفحة وجرّب تاني"); return; }
       if (errorIsClosed(err)) { showToast("السجل مقفول خلاص ومينفعش تتغير حالته"); return; }
@@ -653,8 +653,16 @@
         showToast("فرع الكود (" + parsed.branchCode + ") مختلف عن فرع سطر الخطأ (" + err.branchCode + "). أرشف السطر وأضفه تاني بالفرع الصح.");
         return;
       }
+      /* v227 — الفحص بقى على القاعدة كمان، مش على الشريحة المحمّلة بس: كود ليه
+         تحويل قديم مش في الصفحة كان بيفتح المسار اليدوي ويعمل تحويل تاني بنفس
+         الكود (والقاعدة بترفضه بقيد التكرار، فالرسالة كانت غامضة). */
       if (state.transfers.some((t) => t.barcode === err.accN)) {
         showToast("فيه تحويل بنفس الكود على الصفحة. حدّث الصفحة وجرّب تاني");
+        return;
+      }
+      const existingTransfer = await fetchTransferByCode(err.accN);
+      if (existingTransfer) {
+        showToast("الكود ده ليه تحويل في القاعدة (حالته: " + ((STATUS_LABELS[existingTransfer.status] || {}).text || existingTransfer.status) + "). حدّث الصفحة عشان تعدّل حالته من زرار التحويل العادي.");
         return;
       }
       statusEditManualErrorId = err.id;
@@ -721,6 +729,12 @@
       }
       if (state.transfers.some((t) => t.barcode === err.accN)) {
         receiptIssues({ modalNewStatus: "فيه تحويل بنفس الكود على الصفحة. حدّث الصفحة وجرّب تاني." });
+        return;
+      }
+      /* v227 — وقبل الكتابة كمان: تحويل موجود في القاعدة لنفس الكود يمنع إنشاء واحد تاني */
+      const existingTransfer = await fetchTransferByCode(err.accN);
+      if (existingTransfer) {
+        receiptIssues({ modalNewStatus: "الكود ده ليه تحويل في القاعدة (حالته: " + ((STATUS_LABELS[existingTransfer.status] || {}).text || existingTransfer.status) + "). حدّث الصفحة عشان تعدّل حالته من زرار التحويل العادي." });
         return;
       }
       const val = (fid) => document.getElementById(fid).value.trim();
@@ -991,14 +1005,18 @@
       const oldStatus = item.status;
       const now = nowIso();
 
-      if (nextStatus === "delivered_to_sorting" && oldStatus === "pending_relations") {
-        try { await closeOpenRelationsForTransfer(item.id, item.barcode, "أُغلق مع تحويل الحالة إلى مستلم صحيح"); }
-        catch (error) {
-          saveState(); renderAll();
-          receiptIssues({ modalNewStatus: "الحالة اتغيّرت لمستلم صحيح، لكن ملف العلاقات ما اتقفلش. اقفله من شيت العلاقات. " + pgErrorText(error) });
-          return;
-        }
+      /* v227 — الكود بيظهر في قايمة واحدة: بنقفل سطور الحالة اللي الكود سابها
+         (سجل الخطأ / ملف العلاقات) في معاملة واحدة في القاعدة، ولو السكربت
+         14 لسه ما اتشغّلش بنكمّل من المتصفح. التحويل نفسه اتكتب فوق خلاص،
+         ففشل القفل مابيمنعش تغيير الحالة — بيتقال ويتقفل يدوي. */
+      let settleNote = "";
+      try {
+        const settle = await window.settleCodeAfterStatusChange(item.barcode, nextStatus, "أُغلق مع تغيير حالة الكود إلى " + ((STATUS_LABELS[nextStatus] || {}).text || nextStatus));
+        settleNote = window.settleFailureText(settle);
+      } catch (settleError) {
+        settleNote = "حالة الكود اتغيّرت، لكن سطور الحالة القديمة ما اتقفلتش. اقفلها من شاشتها. " + pgErrorText(settleError);
       }
+      if (settleNote) showWriteIssue("receiving", settleNote);
 
       /* v63 — مفيش أرشفة لسطر الاستثناء عند التسجيل: الأرشفة بقت للكود كله،
          وسطر الاستثناء بيفضل مفتوح مع الكود ومكتوب عليه «الاستثناء مكتمل» من حالة التحويل. */
@@ -1190,6 +1208,70 @@
       return state.transfers.find(function (t) { return String(t.barcode) === String(code); }) || null;
     }
 
+    /* v227 — الشريحة المحمّلة مش مصدر الحقيقة. أي مسار بيشتغل بالكود (أرشفة،
+       إخراج من الأرشيف، إنزال من شيت الأخطاء) بيدوّر في الذاكرة الأول، ولو الصف
+       مش موجود (كود قديم أو مش في شريحة الشاشة) بيجيبه من القاعدة بنداء واحد
+       بالباركود. من غير كده الأرشفة كانت بترفض كود موجود في القاعدة لمجرد إنه
+       مش في الصفحة الحالية. */
+    const codeTransferCache = new Map();
+    async function fetchTransferByCode(code) {
+      const key = String(code || "");
+      if (!key) return null;
+      const local = transferOfCode(key);
+      if (local) return local;
+      if (codeTransferCache.has(key)) return codeTransferCache.get(key);
+      try {
+        const res = await sb.from("transfers").select("*")
+          .eq("barcode_full", key)
+          .order("received_at", { ascending: false })
+          .limit(1);
+        if (res && res.error) throw res.error;
+        const raw = res && res.data && res.data[0] ? res.data[0] : null;
+        const row = raw ? mapTransferRow(raw) : null;
+        if (row) codeTransferCache.set(key, row);
+        return row;
+      } catch (error) {
+        showWriteIssue(activeScreen, writeIssueText("قراءة التحويل", error));
+        return null;
+      }
+    }
+
+    /* v228 — الإنزال بيسيب الكود بحالة «تم الإنزال للفرع» بدل ما يفضل معلق خطأ.
+       الحالة دي مالهاش قايمة مفتوحة، فالكود بيخرج من شيت الأخطاء والعلاقات
+       والاستثناءات، وبيبان في سجل الاستلام والتقارير بحالته الحقيقية.
+       الكتابة محكومة بتريجر القاعدة: بيطلب صلاحية الإنزال وحركة إنزال مسجلة. */
+    async function markCodeDispatched(code) {
+      const transfer = await fetchTransferByCode(code);
+      if (!transfer) return { ok: false, text: "مفيش تحويل بالكود ده في القاعدة." };
+      if (transfer.status === "dispatched_to_branch") return { ok: true, already: true };
+      const user = getCurrentUser();
+      const oldStatus = transfer.status;
+      try {
+        await dbUpdate("transfers", transfer.id, {
+          status: "dispatched_to_branch",
+          updated_by: user.id || null,
+          updated_at: nowIso()
+        });
+      } catch (error) {
+        return { ok: false, error: error };
+      }
+      transfer.status = "dispatched_to_branch";
+      try {
+        addLifecycleEvent(code, "STATUS_CHANGED", "تم إنزال الكود للفرع",
+          "من " + ((STATUS_LABELS[oldStatus] || {}).text || oldStatus) + " إلى تم الإنزال للفرع",
+          transfer.branchName || "");
+      } catch (e) { /* الحركة في تاريخ الكود مش شرط لنجاح الإنزال */ }
+      return { ok: true };
+    }
+
+    /* الصف اللي اتجاب من القاعدة بيتحط في الشريحة عشان اللوحات والملخصات تشوفه
+       بعد الأرشفة، والشريحة بتتبدل بالكامل مع أي تحديث بعد كده فمفيش تكرار. */
+    function rememberFetchedTransfer(transfer) {
+      if (!transfer) return;
+      if (state.transfers.some(function (t) { return sameId(t.id, transfer.id); })) return;
+      state.transfers.push(transfer);
+    }
+
     function codeChildren(code) {
       const same = function (v) { return String(v || "") === String(code || ""); };
       return {
@@ -1240,9 +1322,15 @@
     /* الأرشفة من أي شاشة: بنحدد الكود من السطر، والكتابة بتحصل على الكود كله. */
     async function archiveWholeCode(kind, row) {
       const code = codeOfRecord(kind, row);
-      const transfer = transferOfCode(code);
-      if (!code || !transfer) {
-        showToast("مفيش تحويل بالكود ده في الصفحة. الأرشفة بقت للكود كله — حدّث الصفحة وجرّب تاني.");
+      if (!code) {
+        showToast("مش لاقي كود للسطر ده. حدّث الصفحة وجرّب تاني.");
+        return;
+      }
+      /* v227 — التحويل بييجي من القاعدة لو مش في الشريحة، والرسالة بقت للحالة
+         اللي فعلًا مفيش تحويل بالكود ده في القاعدة. */
+      const transfer = await fetchTransferByCode(code);
+      if (!transfer) {
+        showToast("مفيش تحويل بالكود ده في القاعدة. الأرشفة بقت للكود كله — راجع الكود وجرّب تاني.");
         return;
       }
       if (transfer.archived) { showToast("الكود ده في الأرشيف بالفعل"); return; }
@@ -1252,7 +1340,7 @@
       }
       const note = archiveNoteInput(false);
       if (note === null) return;
-      const reason = composeArchiveReason("transfer", transfer, note, false) +
+      const reason = composeArchiveReason("transfer", transfer, note, false, transfer) +
         " | اتأرشف من " + (ARCHIVE_ENTRY_LABEL[kind] || "شاشة") + " مع كل بياناته";
       const children = codeChildren(code);
       const pendingKey = "code:" + code;
@@ -1264,18 +1352,27 @@
         const res = await sb.rpc(CODE_ARCHIVE_RPC, { p_barcode: code, p_archive: true, p_reason: reason });
         if (res && res.error) { showWriteIssue(screen, codeArchiveErrorText(res.error, false)); return; }
         markCodeArchived(transfer, children, reason, false);
+        rememberFetchedTransfer(transfer);
         /* v69 — اتشال سطر المراجعة: أعمدة الأرشفة على الصف (السبب ومين وامتى)
            + حدث ARCHIVED في دورة الحياة + صف transfer_archive_events. */
         state.archivedItems = buildArchiveList();
         saveState(); renderAll();
-        showToast("الكود اتنقل للأرشيف — " + childrenSummary(children));
+        /* v227 — الأعداد من رد الدالة نفسها (كل سجلات الكود في القاعدة)،
+           مش من اللي محمّل في الصفحة. */
+        const c = (res && res.data) || null;
+        const summary = c
+          ? "معاه: أخطاء " + Number(c.errors || 0) + "، ملفات علاقات " + Number(c.relations || 0) +
+            "، استثناءات " + Number(c.exceptions || 0) + "، إنزال " + Number(c.dispatches || 0)
+          : childrenSummary(children);
+        showToast("الكود اتنقل للأرشيف — " + summary);
       } finally { archiveWritesPending.delete(pendingKey); }
     }
 
     async function restoreWholeCode(entry) {
       if (!entry) return;
       const code = String(entry.ref || "").split(" - ")[0];
-      const transfer = transferOfCode(code);
+      /* v227 — نفس القاعدة: الكود بييجي من القاعدة لو مش في الشريحة */
+      const transfer = await fetchTransferByCode(code);
       if (!transfer || !transfer.archived) {
         showToast("السطر ده مش مربوط بكود مؤرشف. بيتصحح بسكربت المطابقة، مش من هنا.");
         return;
@@ -1283,7 +1380,7 @@
       if (!canRestoreArchived({ table: "transfers", rawId: transfer.id })) { showToast("ليست لديك صلاحية إخراج هذا السجل من الأرشيف"); return; }
       const note = archiveNoteInput(true);
       if (note === null) return;
-      const reason = composeArchiveReason("transfer", transfer, note, true) + " | رجع للسجل مع كل بياناته";
+      const reason = composeArchiveReason("transfer", transfer, note, true, transfer) + " | رجع للسجل مع كل بياناته";
       const children = codeChildren(code);
       const pendingKey = "code:" + code;
       if (archiveWritesPending.has(pendingKey)) return;
@@ -1294,6 +1391,7 @@
         const res = await sb.rpc(CODE_ARCHIVE_RPC, { p_barcode: code, p_archive: false, p_reason: reason });
         if (res && res.error) { showWriteIssue(screen, codeArchiveErrorText(res.error, true)); return; }
         markCodeArchived(transfer, children, reason, true);
+        rememberFetchedTransfer(transfer);
         /* v69 — اتشال سطر المراجعة: أعمدة الإخراج على الصف + حدث UNARCHIVED
            في دورة الحياة + صف transfer_archive_events. */
         state.archivedItems = buildArchiveList();
@@ -1337,11 +1435,11 @@
       }) || null;
     }
 
-    function archiveFactLine(kind, row) {
-      const linked = linkedTransferOf(kind, row);
+    function archiveFactLine(kind, row, linkedOverride) {
+      const linked = linkedOverride || linkedTransferOf(kind, row);
       const statusText = linked
         ? ((STATUS_LABELS[linked.status] || {}).text || linked.status)
-        : "التحويل غير موجود في الصفحة";
+        : "التحويل غير موجود في القاعدة";
       const parts = ["حالة التحويل: " + statusText];
       if (kind === "error") {
         parts.push("حالة الخطأ: " + (row.resolved ? "تم التسليم" : "معلق"));
@@ -1353,10 +1451,10 @@
       return archiveKindLabel(kind) + " — " + parts.join(" — ");
     }
 
-    function composeArchiveReason(kind, row, note, restore) {
+    function composeArchiveReason(kind, row, note, restore, linkedOverride) {
       const user = getCurrentUser();
       const head = restore ? "إخراج من الأرشيف" : "أرشفة";
-      const fact = archiveFactLine(kind, row) + " — " + head + " بواسطة " + (user.fullName || "-") + " في " + nowFormatted();
+      const fact = archiveFactLine(kind, row, linkedOverride) + " — " + head + " بواسطة " + (user.fullName || "-") + " في " + nowFormatted();
       const clean = String(note == null ? "" : note).trim();
       return clean ? fact + " | ملاحظة: " + clean : fact;
     }
@@ -1512,8 +1610,20 @@
           return t.exceptionGrantedBy ? "الاستثناء من: " + t.exceptionGrantedBy : "استثناء مقبول";
         case "pending_relations":
           return t.relationsRepName ? "مسؤول العلاقات: " + t.relationsRepName : "بانتظار العلاقات العامة";
-        case "pending_error":
-          return "الخطأ مسجل في شيت الأخطاء";
+        case "pending_error": {
+          /* v227 — بعد «تم تحويل الحالة» أو الإنزال الخطأ بيتقفل والكود بينزل للفرع،
+             فالسطر كان بيفضل يقول «الخطأ مسجل في شيت الأخطاء» وهو مش مسجل فيه.
+             بنقول الحقيقة: خطأ مفتوح ← في الشيت، وإلا ← نزل للفرع. */
+          const hasOpenError = (state.errors || []).some(function (e) {
+            return e && !e.archived && !e.resolved && String(e.accN) === String(t.barcode);
+          });
+          const dispatchAt = hasOpenError || !window.latestDispatchAtForCode ? "" : window.latestDispatchAtForCode(t.barcode);
+          return dispatchAt ? "اتنزل للفرع: " + (formatTimestamp(dispatchAt) || "") : "الخطأ مسجل في شيت الأخطاء";
+        }
+        case "dispatched_to_branch": {
+          const at = window.latestDispatchAtForCode ? window.latestDispatchAtForCode(t.barcode) : "";
+          return at ? "اتنزل للفرع: " + (formatTimestamp(at) || "") : "اتنزل للفرع";
+        }
         default:
           return "";
       }
@@ -1712,6 +1822,10 @@
   root.archiveRecord = archiveRecord;
   root.renderTransfersTable = renderTransfersTable;
   root.getFilteredErrorsForSelectedBranch = getFilteredErrorsForSelectedBranch;
+  root.fetchTransferByCode = fetchTransferByCode;
+  root.markCodeDispatched = markCodeDispatched;
+  root.transferOfCode = transferOfCode;
+  root.archiveWholeCode = archiveWholeCode;
 
   /* ===== v216 — مستمعين إدخال الاستلام (الباركود وشريط الأزرار) =====
      اتنقلوا من bindEvents في js/core/05-main-app.js زي ما هم (سطور 266–330 قبل النقل)،

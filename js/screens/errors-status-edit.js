@@ -23,11 +23,17 @@
       el.hidden = !message;
     }
 
-    function linkedTransferForError(err) {
+    /* v227 — سجل الخطأ ممكن يكون قديم وتحويله مش في شريحة الشاشة، فالإنزال كان
+       بيرفض كود موجود في القاعدة. بنجيب الصف من القاعدة بنداء واحد بالباركود
+       (نفس اللي بيعمله مسار الأرشفة)، والرفض بقى للحالة اللي فعلًا مفيش تحويل. */
+    async function linkedTransferForError(err) {
       if (!err) return null;
-      return state.transfers.find((t) => err.transferId && sameId(t.id, err.transferId) && !t.archived)
+      const local = state.transfers.find((t) => err.transferId && sameId(t.id, err.transferId) && !t.archived)
         || state.transfers.find((t) => t.barcode === err.accN && !t.archived)
         || null;
+      if (local) return local;
+      const fetched = await window.fetchTransferByCode(err.accN);
+      return fetched && !fetched.archived ? fetched : null;
     }
 
     /* v100 — الإنزال ممكن ينجح والقفل يفشل (أو الشبكة تقطع بعد الإنزال).
@@ -81,14 +87,14 @@
       }));
     }
 
-    window.openTransferCaseModal = function (id) {
+    window.openTransferCaseModal = async function (id) {
       const err = state.errors.find((x) => sameId(x.id, id));
       if (!err) { showToast("مش لاقي سجل الخطأ ده في الصفحة. حدّث الصفحة وجرّب تاني"); return; }
       if (!requirePerm("dispatch.create", "ليس لديك صلاحية إنزال التحويلات")) return;
       if (errorIsClosed(err)) { showToast("السجل ده مقفول خلاص ومينفعش يتحول تاني"); return; }
-      const transfer = linkedTransferForError(err);
+      const transfer = await linkedTransferForError(err);
       if (!transfer) {
-        showToast("السطر ده مش مربوط بتحويل في سجل الاستلام، والإنزال محتاج تحويل موجود — استخدم «تعديل الحالة» الأول.");
+        showToast("مفيش تحويل بالكود ده في القاعدة، والإنزال محتاج تحويل موجود — استخدم «تعديل الحالة» الأول.");
         return;
       }
       if (!["cancelled", "pending_error", "pending_relations"].includes(transfer.status)) {
@@ -131,13 +137,13 @@
       if (back && document.contains(back)) { try { back.focus(); } catch (e) {} }
     };
 
-    window.confirmTransferCase = function () {
+    window.confirmTransferCase = async function () {
       const err = state.errors.find((x) => sameId(x.id, transferCaseTargetId));
       if (!err) { window.closeTransferCaseModal(); return; }
       if (!requirePerm("dispatch.create", "ليس لديك صلاحية إنزال التحويلات")) return;
       if (errorIsClosed(err)) { transferCaseIssue("السجل ده مقفول خلاص."); return; }
-      const transfer = linkedTransferForError(err);
-      if (!transfer) { transferCaseIssue("مفيش تحويل مربوط بالكود ده في سجل الاستلام، فالإنزال مش ممكن من هنا."); return; }
+      const transfer = await linkedTransferForError(err);
+      if (!transfer) { transferCaseIssue("مفيش تحويل بالكود ده في القاعدة، فالإنزال مش ممكن من هنا."); return; }
       if (!["cancelled", "pending_error", "pending_relations"].includes(transfer.status)) {
         transferCaseIssue("حالة التحويل الحالية مش بتسمح بالإنزال.");
         return;
@@ -248,6 +254,27 @@
               updated_at: now
             });
           }
+          /* v227 — «تم تحويل الحالة» بيسيب الكود بره كل القوايم المفتوحة: سجل الخطأ
+             اتقفل فوق (دالة 03 أو الكتابة المباشرة)، وبنقفل كمان أي ملف علاقات
+             مفتوح على نفس الكود. الاستثناء مش بيتأرشف تلقائي — بيخرج من
+             «المفتوح» لأنه مش حالة الكود خلوقتي. */
+          /* v228 — نفس أثر شاشة الإنزال: الحالة بتبقى «تم الإنزال للفرع» */
+          try {
+            const marked = await window.markCodeDispatched(err.accN);
+            if (marked && marked.ok === false) {
+              showWriteIssue("errors", "الإنزال اتسجل، لكن الحالة ما اتغيّرتش لـ«تم الإنزال للفرع». " +
+                (marked.text || pgErrorText(marked.error)));
+            }
+          } catch (markError) {
+            showWriteIssue("errors", "الإنزال اتسجل، لكن الحالة ما اتغيّرتش. " + pgErrorText(markError));
+          }
+          let settleNote = "";
+          try {
+            settleNote = window.settleFailureText(await window.settleCodeAfterStatusChange(err.accN, "none", "أُغلق مع تحويل الحالة وإنزالها للفرع"));
+          } catch (settleError) {
+            settleNote = "الإنزال اتسجل، لكن سطور الحالة القديمة ما اتقفلتش. اقفلها من شاشتها. " + pgErrorText(settleError);
+          }
+          if (settleNote) showWriteIssue("errors", settleNote);
           stateStore.update("errors.closedAfterDispatch", function () {
           err.resolved = true;
           err.resolvedAt = now;
@@ -716,6 +743,145 @@
       return closed;
     }
 
+    /* ============================================================
+       v227 — «الكود في قايمة واحدة»: سطور الحالة اللي الكود سابها بتتقفل.
+
+       المشكلة اللي كانت: تغيير الحالة بيكتب الحالة الجديدة ويسيب سطر الحالة
+       القديمة مفتوح (خطأ / علاقات / استثناء)، والإنزال من شاشة الإنزال مكانش
+       بيقفل الخطأ خالص. فالكود الواحد يظهر في قايمتين، وواحدة منهم بتقول حالة
+       مش حالته. القاعدة دلوقتي: `transfers.status` هي المصدر الوحيد للقايمة
+       النشطة، وأي سطر تابع لحالة سابقة بيتقفل:
+         - سجل الخطأ: is_resolved = true (نفس أعمدة «تم الحل»)
+         - ملف العلاقات: case_status = received_for_sorting
+         - سطر الاستثناء: مش بيتأرشف تلقائي (الأرشفة بزرار وبسبب)، بس بيخرج من
+           قايمة «المفتوح» لأنه مش حالة الكود خلوقتي — ويفضل كتاريخ في
+           «إظهار المكتمل» والتقارير.
+       مفيش حذف ولا أرشفة تلقائية: كل سطر بيفضل في تاريخ الكود.
+       ============================================================ */
+
+    /* آخر إنزال للكود (لو موجود). الإنزال بيسيب الكود بره القوايم المفتوحة. */
+    function latestDispatchAtForCode(code) {
+      const list = (state.dispatches || []).filter(function (d) {
+        return !d.archived && String(d.barcode) === String(code);
+      });
+      if (!list.length) return "";
+      return list.map(function (d) { return String(d.createdAt || ""); }).sort().pop() || "";
+    }
+
+    function linkedTransferOfCode(code) {
+      return (state.transfers || []).find(function (t) {
+        return !t.archived && String(t.barcode) === String(code);
+      }) || null;
+    }
+
+    /* دالة صافية (مفيش قراءة من الشاشة) عشان تتختبر لوحدها في tests/status-settle.test.cjs */
+    function exceptionRowIsOpen(row, linkedTransfer, latestDispatchAt) {
+      if (!row || row.archived) return false;
+      const t = linkedTransfer || null;
+      /* التحويل مش في شريحة الشاشة: بنعرضه ولا بنخبّي شغل */
+      if (!t) return true;
+      if (String(t.status || "") !== "accepted_exception") return false;
+      /* استثناء اتسجل بعد آخر إنزال (كود رجع واتقبل كاستثناء تاني) بيفضل مفتوح */
+      if (latestDispatchAt && String(latestDispatchAt) >= String(row.createdAt || "")) return false;
+      return true;
+    }
+
+    function exceptionRowIsOpenNow(row) {
+      return exceptionRowIsOpen(row, linkedTransferOfCode(row && row.barcode), latestDispatchAtForCode(row && row.barcode));
+    }
+
+    /* قفل أي سجل خطأ مفتوح على الكود — أي نوع. المسار ده بيتنادى لما الكود
+       يسيب حالة «معلق خطأ» لحالة تانية، فالسطر مبقاش مكانه شيت الأخطاء.
+       (الاستلام «مستلم صحيح» ليه قاعدته الخاصة v187: الأنواع اللي الاستلام بيرد
+       عليها بس، ودي ما اتغيّرتش.) */
+    async function closeOpenErrorRowsForCode(code, reasonText) {
+      const res = await sb.from("transfer_errors")
+        .select("id,acc_n,transfer_id,mistake,is_resolved,is_archived,branch")
+        .eq("acc_n", String(code)).order("created_at", { ascending: false }).limit(10);
+      if (res.error) throw res.error;
+      const open = (res.data || []).filter(function (r) { return !r.is_resolved && !r.is_archived; });
+      if (!open.length) return [];
+      const user = getCurrentUser();
+      const now = nowIso();
+      const closed = [];
+      for (const row of open) {
+        await dbUpdate("transfer_errors", row.id, {
+          is_resolved: true,
+          resolved_at: now,
+          updated_by: user.id || null,
+          updated_at: now
+        });
+        const local = state.errors.find(function (e) { return sameId(e.id, row.id); });
+        if (local) { local.resolved = true; local.resolvedAt = now; local.deliveredStatus = "تم الحل"; }
+        addLifecycleEvent(code, "ERROR_RESOLVED", "قفل الخطأ مع تغيّر حالة الكود",
+          "نوع الخطأ: " + String(row.mistake || "-") + (reasonText ? " | السبب: " + reasonText : ""),
+          (local && local.branch) || row.branch || "");
+        closed.push(row.id);
+      }
+      return closed;
+    }
+
+    function settleReasonText(keepStatus) {
+      const label = (STATUS_LABELS[keepStatus] || {}).text || "";
+      return "أُغلق لأن حالة الكود اتغيّرت" + (label ? " إلى «" + label + "»" : "");
+    }
+
+    /* بينادي دالة القاعدة اللي بتقفل سطور الحالة السابقة في معاملة واحدة.
+       لو السكربت لسه ما اتشغّلش، بيكمّل من المتصفح بنفس الصلاحيات المتاحة،
+       وأي رفض بيترجع في failed عشان الشاشة تقوله — مفيش إخفاء صامت. */
+    async function settleCodeAfterStatusChange(code, keepStatus, reasonText) {
+      const keep = String(keepStatus || "none");
+      const out = { ok: true, missing: false, closed: { errors: 0, relations: 0 }, failed: [] };
+      if (!code) return out;
+      const reason = reasonText || settleReasonText(keep);
+      const key = "settle:" + code + ":" + keep;
+      try {
+        const rpc = await window.AlfaAtomic.call("codeSettle", {
+          p_idem: window.AlfaAtomic.keyFor(key),
+          p_barcode: String(code),
+          p_keep: keep,
+          p_reason: reason
+        });
+        if (rpc.ok) {
+          window.AlfaAtomic.clearKey(key);
+          const d = rpc.data || {};
+          out.closed.errors = Number(d.closed_errors || 0);
+          out.closed.relations = Number(d.closed_relations || 0);
+          return out;
+        }
+        out.missing = true;
+      } catch (error) {
+        out.ok = false;
+        out.failed.push("قفل سطور الحالة السابقة");
+        out.error = error;
+        return out;
+      }
+      /* الطريقة القديمة: من المتصفح. نفس أعمدة «تم الحل» وقفل ملف العلاقات.
+         ملاحظة مقصودة: في حالة الإنزال (keep = none) مابنقفلش ملف العلاقات —
+         التريجر في القاعدة بيحوّل التحويل لـ«مستلم صحيح» لما الملف يتقفل،
+         والكود المتنزل للفرع مش مستلم صحيح. */
+      if (keep !== "pending_error" && keep !== "delivered_to_sorting") {
+        try { out.closed.errors = (await closeOpenErrorRowsForCode(code, reason)).length; }
+        catch (e) { out.failed.push("سجل الخطأ"); }
+      }
+      if (keep !== "pending_relations" && keep !== "none") {
+        try { out.closed.relations = (await closeOpenRelationsForTransfer(null, String(code), reason)).length; }
+        catch (e) { out.failed.push("ملف العلاقات"); }
+      }
+      if (out.failed.length) out.ok = false;
+      return out;
+    }
+
+    /* نص واحد للتحذير اللي بيظهر لما الحالة تتغيّر وسطر قديم يفضل مفتوح */
+    function settleFailureText(settle) {
+      if (!settle || settle.ok) return "";
+      const which = (settle.failed || []).join(" و ");
+      let text = "حالة الكود اتغيّرت، لكن " + (which || "سطر الحالة القديمة") + " لسه مفتوح. اقفله من شاشته.";
+      if (settle.missing && settle.failed && settle.failed.length) text += " " + window.AlfaAtomic.missingText("codeSettle");
+      if (settle.error) text += " " + pgErrorText(settle.error);
+      return text;
+    }
+
     window.receiveRelationCase = function (id) {
       const rel = state.relationsCases.find((r) => sameId(r.id, id));
       if (!rel) { showToast("مش لاقي حالة العلاقات دي في الصفحة. حدّث الصفحة وجرّب تاني"); return; }
@@ -766,25 +932,28 @@
       panel.style.display = exceptionsCompletedShown ? "" : "none";
       if (!exceptionsCompletedShown) return;
       const body = document.getElementById("exceptionsCompletedBody");
+      /* v227 — اللوحة دي بقت «كل استثناء مش حالة الكود خلوقتي»: الكود اتسلم مستلم
+         صحيح، أو رجع معلق خطأ/علاقات، أو اتنزل للفرع. السطر بيفضل محفوظ كتاريخ
+         ومش بيعدّي كشغل مفتوح في قايمة الاستثناءات. */
       const rows = screenRows(state.exceptions || [], "approvedBy", "exceptions").filter(function (x) {
-        if (x.archived) return false;
-        const linked = state.transfers.find(function (t) {
-          return (x.transferId && sameId(t.id, x.transferId)) || (x.barcode && t.barcode === x.barcode);
-        });
-        return Boolean(linked) && linked.status === "delivered_to_sorting";
+        return !exceptionRowIsOpenNow(x);
       });
       body.innerHTML = rows.length ? rows.map(function (x) {
         const linked = state.transfers.find(function (t) {
           return (x.transferId && sameId(t.id, x.transferId)) || (x.barcode && t.barcode === x.barcode);
         });
-        const st = STATUS_LABELS[linked.status] || { text: linked.status, cls: "b-gray" };
+        const st = linked ? (STATUS_LABELS[linked.status] || { text: linked.status, cls: "b-gray" }) : { text: "التحويل مش في الصفحة", cls: "b-gray" };
+        const delivered = Boolean(linked) && linked.status === "delivered_to_sorting";
         return "<tr><td>" + escapeHtml(x.approvedAtText || "-") + "</td>" +
           "<td><strong>" + escapeHtml(x.barcode || "-") + "</strong></td>" +
           "<td>" + escapeHtml(x.branchName || "-") + "</td>" +
           "<td>" + escapeHtml(x.grantedBy || "-") + "</td>" +
-          "<td><span class=\"badge " + st.cls + "\">" + escapeHtml(st.text) + "</span> <span class=\"badge b-amber\">الاستثناء مكتمل</span></td>" +
+          "<td><span class=\"badge " + st.cls + "\">" + escapeHtml(st.text) + "</span> <span class=\"badge b-amber\">" +
+          (delivered ? "الاستثناء مكتمل" : "الاستثناء مش حالة الكود") + "</span></td>" +
           "<td>" + escapeHtml(x.notes || "-") + "</td>" +
-          "<td><button type=\"button\" class=\"btn-warning\" style=\"padding:4px 9px;font-size:11px;\" onclick=\"archiveRecord('exception','" + escapeHtml(x.id) + "')\">أرشفة الكود</button></td></tr>";
+          "<td>" + (delivered
+            ? "<button type=\"button\" class=\"btn-warning\" style=\"padding:4px 9px;font-size:11px;\" onclick=\"archiveRecord('exception','" + escapeHtml(x.id) + "')\">أرشفة الكود</button>"
+            : "<span style=\"font-size:11px;color:var(--muted);\">مقفول</span>") + "</td></tr>";
       }).join("") : '<tr><td colspan="7" style="text-align:center;color:var(--muted);">مفيش استثناءات مكتملة في نطاقك.</td></tr>';
     }
 
@@ -829,6 +998,13 @@
   root.closeOpenRelationsForTransfer = closeOpenRelationsForTransfer;
   root.closeOpenExceptionsForTransfer = closeOpenExceptionsForTransfer;
   root.closeOpenErrorsForTransfer = closeOpenErrorsForTransfer;
+  root.closeOpenErrorRowsForCode = closeOpenErrorRowsForCode;
+  root.settleCodeAfterStatusChange = settleCodeAfterStatusChange;
+  root.settleFailureText = settleFailureText;
+  root.exceptionRowIsOpen = exceptionRowIsOpen;
+  root.exceptionRowIsOpenNow = exceptionRowIsOpenNow;
+  root.latestDispatchAtForCode = latestDispatchAtForCode;
+  root.linkedTransferOfCode = linkedTransferOfCode;
   root.canUpdateDispatchRow = canUpdateDispatchRow;
   root.canChangeDispatchBranch = canChangeDispatchBranch;
   root.exceptionsCompletedShown = exceptionsCompletedShown;
