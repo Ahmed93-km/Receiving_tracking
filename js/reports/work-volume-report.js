@@ -292,6 +292,10 @@
         workVolumeState.loading = false;
       }
       try { renderReports(); } catch (e) {}
+      /* v234 — شاشة تغيّر حجم العمل بتقرا نفس الأعداد، فبتترسم بعد التحميل */
+      if (typeof renderWorkVolumeTrend === "function") {
+        try { renderWorkVolumeTrend(); } catch (e) {}
+      }
     }
 
     const workVolumeViewModel = window.AlfaWorkVolumeViewModel.create({

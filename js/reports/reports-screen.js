@@ -38,11 +38,18 @@
       if (fromVal || toVal) buttons.push('<button type="button" class="btn-light" style="padding:5px 12px;font-size:12px;" data-onclick="clearReportPeriod()">مسح الفترة</button>');
       if (stats.codeMonth) buttons.push('<button type="button" class="btn-light" style="padding:5px 12px;font-size:12px;" data-onclick="clearReportCodeMonth()">مسح شهر الكود</button>');
       if (stats.query) buttons.push('<button type="button" class="btn-light" style="padding:5px 12px;font-size:12px;" data-onclick="clearReportSearch()">مسح البحث</button>');
-      return `<tr><td class="report-empty" colspan="${colspan}" style="text-align:center; color:var(--muted); line-height:26px; padding:18px 8px;">
-        <div style="font-weight:700; color:var(--text);">${escapeHtml(headline)}</div>
-        ${lines.map((l) => `<div style="font-size:12px;">${escapeHtml(l)}</div>`).join("")}
-        ${buttons.length ? `<div style="margin-top:8px; display:flex; gap:8px; justify-content:center;">${buttons.join("")}</div>` : ""}
-      </td></tr>`;
+      /* v235 — جملة قصيرة في الأول، والتفاصيل تحت «ليه؟» عشان الجدول الفاضي
+         ما يبقاش صفحة شرح. نفس النصوص ونفس الزراير، عرض بس. */
+      const ownLine = "بتشوف سجلاتك إنت بس.";
+      const hint = lines.indexOf(ownLine) !== -1 ? ownLine : "";
+      const rest = lines.filter(function (l) { return l !== ownLine; });
+      const block = (window.AlfaReportUI && typeof window.AlfaReportUI.empty === "function")
+        ? window.AlfaReportUI.empty({ title: headline, hint: hint, lines: rest, actions: buttons })
+        : `<div style="text-align:center; color:var(--muted); line-height:26px;">
+             <div style="font-weight:700; color:var(--text);">${escapeHtml(headline)}</div>
+             ${lines.map((l) => `<div style="font-size:12px;">${escapeHtml(l)}</div>`).join("")}
+           </div>`;
+      return `<tr class="rpt-empty-row"><td class="report-empty" colspan="${colspan}">${block}</td></tr>`;
     }
 
     window.clearReportPeriod = function () {
@@ -77,6 +84,28 @@
       renderReports();
     };
 
+    /* ===== v237 — حالة ابتدائية فاضية (idle) =====
+       أول ما تفتح التقارير مفيش أي قراءة ولا رسم ولا تحميل بيانات: سطر
+       الفلاتر + جملة واحدة. النتائج بتظهر أول ما المستخدم يبحث أو يختار
+       فلتر أو يدوس «عرض». الحالة الفاضية القديمة (بعد بحث ومالقاش) زي ما هي. */
+    let reportsIdle = true;
+    function reportIdleMessage() {
+      if (activeReportTab === "r_workvolume") return "اختار الشهر أو الفترة عشان يظهر تقرير حجم العمل.";
+      return "اختار فترة أو ابحث بكود عشان تظهر النتائج.";
+    }
+    function renderReportsIdle() {
+      const box0 = document.getElementById("reportOutputBox");
+      if (box0) box0.innerHTML = '<div class="rpt-idle">' + escapeHtml(reportIdleMessage()) + "</div>";
+      const countEl0 = document.getElementById("reportMatchCount");
+      if (countEl0) countEl0.textContent = "";
+      const pager0 = document.getElementById("reportPager");
+      if (pager0) { pager0.style.display = "none"; pager0.innerHTML = ""; }
+      const note0 = document.getElementById("v202ScopeNote");
+      if (note0) note0.style.display = "none";
+      const card0 = document.querySelector("#screen-reports .report-main-card");
+      if (card0) card0.classList.add("is-idle");
+    }
+
     function renderReports() {
       /* v212 — تبويب «حجم عمل الفروع» للمدير والمشرف بس */
       const wvAllowed = workVolumeAllowed();
@@ -87,7 +116,7 @@
          أول مرة قبل ما المستخدم يخلص تحميل، فكان الخيار بيغيب للمدير. */
       if (typeof window.alfaEnsureWorkVolumeOption === "function") { try { window.alfaEnsureWorkVolumeOption(); } catch (e) {} }
       /* v213 — مفيش أي قراءة للجدول غير والتقرير مفتوح فعلًا على شاشة التقارير */
-      if (activeReportTab === "r_workvolume" && wvAllowed && activeScreen === "reports" && !workVolumeState.loaded && !workVolumeState.loading) workVolumeLoad();
+      if (activeReportTab === "r_workvolume" && wvAllowed && !reportsIdle && activeScreen === "reports" && !workVolumeState.loaded && !workVolumeState.loading) workVolumeLoad();
       const summaryEl = document.getElementById("reportPeriodSummary");
       if (summaryEl) {
         summaryEl.textContent = getPeriodLabelText();
@@ -100,6 +129,9 @@
       if (scopePill) scopePill.textContent = myDataScope() === "all" ? "بتشوف: كل البيانات" : "بياناتك بس";
       /* v218 — الأربع تقارير بتسأل القاعدة بالفلتر اللي على الشاشة، والإجمالي
          بييجي من count على نفس الاستعلام مش من طول المصفوفة. */
+      if (reportsIdle) { renderReportsIdle(); return; }
+      const mainCardEl = document.querySelector("#screen-reports .report-main-card");
+      if (mainCardEl) mainCardEl.classList.remove("is-idle");
       const dbReport = Boolean(window.AlfaReportDb && window.AlfaReportDb.isDbReport(activeReportTab));
       if (dbReport) window.AlfaReportDb.ensure(activeReportTab);
       const dbMeta = dbReport ? window.AlfaReportDb.metaFor(activeReportTab) : null;
@@ -181,7 +213,38 @@
       }
       if (activeReportTab === "r_barcode") {
         const data = getFilteredReportData("r_barcode");
-        box.innerHTML = `
+        /* v236 — كروت المؤشرات كلها من أرقام التقرير نفسها، ومفيش سطر تغيّر
+           لأن التقرير مفيهوش فترة سابقة محفوظة. */
+        const kpiHtml = (window.AlfaReportUI && window.AlfaReportUI.kpis) ? window.AlfaReportUI.kpis([
+          { label: "مطابق للفلاتر", value: Number(data.stats.matched || 0).toLocaleString("en-US"),
+            sub: "من " + Number(data.stats.base || 0).toLocaleString("en-US") + " قبل الفلترة" },
+          { label: "إجمالي السجلات", value: Number(data.stats.base || 0).toLocaleString("en-US"),
+            sub: data.stats.ownOnly ? "سجلاتك إنت بس" : "كل السجلات في النطاق" },
+          { label: "مستبعد بالأرشفة", value: Number(data.stats.archivedExcluded || 0).toLocaleString("en-US"),
+            sub: data.stats.showArchived ? "المؤرشف معروض" : "مش داخل في التقرير" }
+        ], (window.AlfaReportUI && window.AlfaReportUI.chartToggle) ? window.AlfaReportUI.chartToggle() : "") : "";
+        /* v236 — توزيع الحالات على الصفوف المعروضة بس (مش على كل المطابق) */
+        let chartHtml = "";
+        try {
+          const counts = {};
+          (data.rawItems || []).slice(0, 300).forEach(function (t) {
+            const st = STATUS_LABELS[t.status] || { text: t.status };
+            counts[st.text] = (counts[st.text] || 0) + 1;
+          });
+          const chartItems = Object.keys(counts).map(function (k) { return { label: k, total: counts[k] }; })
+            .sort(function (a, b) { return b.total - a.total; });
+          const svg = chartItems.length && window.AlfaReportChart
+            ? window.AlfaReportChart.horizontalBars(chartItems, { title: "توزيع الحالات", labelWidth: 170 })
+            : "";
+          if (svg && window.AlfaReportUI && window.AlfaReportUI.chartCard) {
+            chartHtml = window.AlfaReportUI.chartCard({
+              title: "توزيع الحالات",
+              caption: "على الصفوف المعروضة (" + Math.min((data.rawItems || []).length, 300).toLocaleString("en-US") + ") مش على كل المطابق",
+              svg: svg
+            });
+          }
+        } catch (e) { chartHtml = ""; }
+        box.innerHTML = kpiHtml + chartHtml + `
           <div class="table-wrap">
             <table>
               <thead><tr><th>الكود</th><th>اسم المريض</th><th>الشركة</th><th>الفرع</th><th>السنة / الشهر</th><th>الحالة</th><th>المراجع</th><th>التاريخ</th><th>تاريخ الحياة</th></tr></thead>
@@ -247,10 +310,99 @@
               </tbody>
             </table>
           </div>` : "";
-        box.innerHTML = rankTable + detailTable;
+        /* v236 — كروت المؤشرات والرسم من أرقام التقرير نفسه: الملخص بتاع
+           القاعدة لو موجود (على كل المطابق)، وإلا من الصفوف المعروضة. */
+        let errKpis = "";
+        let errChart = "";
+        try {
+          const C = (window.AlfaReportChart && window.AlfaReportChart.colors) || {};
+          const fromSummary = summaryRows.length > 0;
+          let tTotal = 0, tOpen = 0, tResolved = 0;
+          const chartItems = [];
+          if (fromSummary) {
+            summaryRows.forEach(function (r) {
+              const tot = Number(r.br_total || 0), op = Number(r.br_open || 0), re = Number(r.br_resolved || 0);
+              tTotal += tot; tOpen += op; tResolved += re;
+              chartItems.push({ label: r.br_name || "-", total: tot,
+                parts: [{ value: op, color: C.open }, { value: re, color: C.done }] });
+            });
+          } else {
+            (data.rawItems || []).forEach(function (pair) {
+              const g = pair[1] || {};
+              const tot = Number(g.total || 0), op = Number(g.open || 0), re = Number(g.resolved || 0);
+              tTotal += tot; tOpen += op; tResolved += re;
+              chartItems.push({ label: pair[0] || "-", total: tot,
+                parts: [{ value: op, color: C.open }, { value: re, color: C.done }] });
+            });
+          }
+          const scopeNote = fromSummary ? "على كل الصفوف المطابقة" : "على الصفوف المعروضة";
+          if (window.AlfaReportUI && window.AlfaReportUI.kpis) {
+            errKpis = window.AlfaReportUI.kpis([
+              { label: "إجمالي الأخطاء", value: tTotal.toLocaleString("en-US"), sub: scopeNote },
+              { label: "معلقة", value: tOpen.toLocaleString("en-US"), sub: "مستنية حد يحلها" },
+              { label: "تم حلها", value: tResolved.toLocaleString("en-US"), sub: "اتقفلت" },
+              { label: "فروع فيها أخطاء", value: chartItems.length.toLocaleString("en-US"), sub: "في التقرير ده" }
+            ], (window.AlfaReportUI.chartToggle) ? window.AlfaReportUI.chartToggle() : "");
+          }
+          chartItems.sort(function (a, b) { return b.total - a.total; });
+          const top = chartItems.slice(0, 6);
+          const svg = top.length && window.AlfaReportChart
+            ? window.AlfaReportChart.horizontalBars(top, { title: "أعلى الفروع", labelWidth: 220 })
+            : "";
+          if (svg && window.AlfaReportUI && window.AlfaReportUI.chartCard) {
+            errChart = window.AlfaReportUI.chartCard({
+              title: "أعلى 6 فروع — معلق ومحلول",
+              caption: scopeNote,
+              svg: svg
+            });
+          }
+        } catch (e) { errKpis = ""; errChart = ""; }
+        box.innerHTML = errKpis + errChart + rankTable + detailTable;
       } else if (activeReportTab === "r_relations") {
         const data = getFilteredReportData("r_relations");
-        box.innerHTML = `
+        /* v236 — كروت ورسم من صفوف التقرير المعروضة بس */
+        let relKpis = "";
+        let relChart = "";
+        try {
+          const C = (window.AlfaReportChart && window.AlfaReportChart.colors) || {};
+          const relItems = data.rawItems || [];
+          const pendingOf = function (x) { return x.status !== "received_for_sorting"; };
+          const pendingCount = relItems.filter(pendingOf).length;
+          const recvCount = relItems.length - pendingCount;
+          const byBranch = {};
+          relItems.forEach(function (x) {
+            const key = String(x.branchName || "-");
+            const rec = byBranch[key] || (byBranch[key] = { label: key, total: 0, pending: 0, recv: 0 });
+            rec.total += 1;
+            if (pendingOf(x)) rec.pending += 1; else rec.recv += 1;
+          });
+          const branchCount = Object.keys(byBranch).length;
+          if (window.AlfaReportUI && window.AlfaReportUI.kpis) {
+            relKpis = window.AlfaReportUI.kpis([
+              { label: "إجمالي السجلات", value: relItems.length.toLocaleString("en-US"), sub: "على الصفوف المعروضة" },
+              { label: "معلق علاقات", value: pendingCount.toLocaleString("en-US"), sub: "مستني حل" },
+              { label: "تم الاستلام / الفرز", value: recvCount.toLocaleString("en-US"), sub: "خلص" },
+              { label: "عدد الفروع", value: branchCount.toLocaleString("en-US"), sub: "في التقرير ده" }
+            ], (window.AlfaReportUI.chartToggle) ? window.AlfaReportUI.chartToggle() : "");
+          }
+          const top = Object.keys(byBranch).map(function (k) { return byBranch[k]; })
+            .sort(function (a, b) { return b.total - a.total; }).slice(0, 6)
+            .map(function (r) {
+              return { label: r.label, total: r.total,
+                parts: [{ value: r.pending, color: C.open }, { value: r.recv, color: C.done }] };
+            });
+          const svg = top.length && window.AlfaReportChart
+            ? window.AlfaReportChart.horizontalBars(top, { title: "أعلى الفروع", labelWidth: 220 })
+            : "";
+          if (svg && window.AlfaReportUI && window.AlfaReportUI.chartCard) {
+            relChart = window.AlfaReportUI.chartCard({
+              title: "أعلى 6 فروع — معلق ومستلم",
+              caption: "على الصفوف المعروضة بس",
+              svg: svg
+            });
+          }
+        } catch (e) { relKpis = ""; relChart = ""; }
+        box.innerHTML = relKpis + relChart + `
           <div class="table-wrap">
             <table>
               <thead><tr><th>الكود</th><th>الفرع</th><th>مسؤول العلاقات</th><th>الشروط / الملاحظات</th><th>الحالة</th><th>وقت الفتح</th><th>وقت الاستلام للفرز</th></tr></thead>
@@ -270,11 +422,79 @@
         } else if (workVolumeState.error) {
           box.innerHTML = `<div class="table-wrap"><table><tbody><tr><td class="report-empty" style="text-align:center; padding:18px 8px;">مش قادر أقرا حجم العمل من القاعدة: ${escapeHtml(workVolumeState.error)}</td></tr></tbody></table></div>`;
         } else {
-          box.innerHTML = workVolumePanelHtml(data);
+          /* v236 — كروت حجم العمل من totals المحسوبة في التقرير نفسه، والرسم
+             أعلى 10 فروع بإجمالي الأعداد (نقدي + آجل متراكبين). */
+          let kpiHtml = "";
+          let chartHtml = "";
+          try {
+            const totals = data.totals || {};
+            if (window.AlfaReportUI && window.AlfaReportUI.kpis) {
+              kpiHtml = window.AlfaReportUI.kpis([
+                { label: "إجمالي الأعداد", value: Number(totals.total || 0).toLocaleString("en-US"), sub: "نقدي + آجل" },
+                { label: "النقدي", value: Number(totals.cash || 0).toLocaleString("en-US"), sub: "أكواد نقدي" },
+                { label: "الآجل", value: Number(totals.ajel || 0).toLocaleString("en-US"), sub: "أكواد آجل" },
+                { label: "عدد الفروع", value: Number(totals.branches || 0).toLocaleString("en-US"), sub: "فروع عندها أعداد" }
+              ], (window.AlfaReportUI.chartToggle) ? window.AlfaReportUI.chartToggle() : "");
+            }
+            const top = (data.rawItems || []).slice(0, 6).map(function (g) {
+              return {
+                label: g.branchName || g.branchCode,
+                total: Number(g.total || 0),
+                parts: [{ value: Number(g.cash || 0), color: window.AlfaReportChart.colors.cash },
+                  { value: Number(g.ajel || 0), color: window.AlfaReportChart.colors.ajel }]
+              };
+            });
+            const svg = top.length && window.AlfaReportChart
+              ? window.AlfaReportChart.horizontalBars(top, { title: "أعلى الفروع", labelWidth: 220 })
+              : "";
+            if (svg && window.AlfaReportUI && window.AlfaReportUI.chartCard) {
+              chartHtml = window.AlfaReportUI.chartCard({
+                title: "أعلى 6 فروع — نقدي وآجل",
+                caption: "أعداد أكواد من ملفات Work amount، والشركات المستثناة مش داخلة",
+                svg: svg
+              });
+            }
+          } catch (e) { kpiHtml = ""; chartHtml = ""; }
+          box.innerHTML = kpiHtml + chartHtml + workVolumePanelHtml(data);
         }
       } else if (activeReportTab === "r_exceptions") {
         const data = getFilteredReportData("r_exceptions");
-        box.innerHTML = `
+        /* v236 — كروت ورسم من صفوف التقرير المعروضة بس */
+        let exKpis = "";
+        let exChart = "";
+        try {
+          const C = (window.AlfaReportChart && window.AlfaReportChart.colors) || {};
+          const exItems = data.rawItems || [];
+          const byBranch = {};
+          const granters = {}, reviewers = {};
+          exItems.forEach(function (x) {
+            const key = String(x.branchName || "-");
+            byBranch[key] = (byBranch[key] || 0) + 1;
+            if (x.grantedBy) granters[String(x.grantedBy)] = true;
+            if (x.approvedByName) reviewers[String(x.approvedByName)] = true;
+          });
+          if (window.AlfaReportUI && window.AlfaReportUI.kpis) {
+            exKpis = window.AlfaReportUI.kpis([
+              { label: "إجمالي الاستثناءات", value: exItems.length.toLocaleString("en-US"), sub: "على الصفوف المعروضة" },
+              { label: "عدد الفروع", value: Object.keys(byBranch).length.toLocaleString("en-US"), sub: "في التقرير ده" },
+              { label: "مانحي الاستثناء", value: Object.keys(granters).length.toLocaleString("en-US"), sub: "أشخاص مختلفين" },
+              { label: "المراجعين", value: Object.keys(reviewers).length.toLocaleString("en-US"), sub: "اعتمدوا الاستثناء" }
+            ], (window.AlfaReportUI.chartToggle) ? window.AlfaReportUI.chartToggle() : "");
+          }
+          const top = Object.keys(byBranch).map(function (k) { return { label: k, total: byBranch[k], parts: [{ value: byBranch[k], color: C.bar }] }; })
+            .sort(function (a, b) { return b.total - a.total; }).slice(0, 6);
+          const svg = top.length && window.AlfaReportChart
+            ? window.AlfaReportChart.horizontalBars(top, { title: "أعلى الفروع", labelWidth: 220 })
+            : "";
+          if (svg && window.AlfaReportUI && window.AlfaReportUI.chartCard) {
+            exChart = window.AlfaReportUI.chartCard({
+              title: "أعلى 6 فروع — عدد الاستثناءات",
+              caption: "على الصفوف المعروضة بس",
+              svg: svg
+            });
+          }
+        } catch (e) { exKpis = ""; exChart = ""; }
+        box.innerHTML = exKpis + exChart + `
           <div class="table-wrap">
             <table>
               <thead><tr><th>الكود</th><th>الفرع</th><th>مانح الاستثناء</th><th>الشروط / الملاحظات</th><th>المراجع</th><th>التاريخ</th></tr></thead>
@@ -288,6 +508,20 @@
             </table>
           </div>`;
       }
+
+      /* v235 — تذييل التقرير: اسمه والفترة وعدد الصفوف والمستخدم ووقت الرسم */
+      try {
+        if (box && window.AlfaReportUI && typeof window.AlfaReportUI.footer === "function") {
+          const user = (state && state.currentUser && state.currentUser.fullName) || "";
+          box.insertAdjacentHTML("beforeend", window.AlfaReportUI.footer({
+            title: (current && current.title) || "",
+            period: getPeriodLabelText(),
+            count: (current && current.stats && current.stats.matched) || 0,
+            user: user,
+            time: (typeof nowFormatted === "function") ? nowFormatted() : ""
+          }));
+        }
+      } catch (e) { /* التذييل ما يمنعش التقرير */ }
     }
 
     function buildPeriodSuffixForFile() {
@@ -442,6 +676,45 @@
   root.reportEmptyHeadline = reportEmptyHeadline;
   root.reportEmptyRow = reportEmptyRow;
   root.renderReports = renderReports;
+  /* v237 — «عرض» بيحوّل من الحالة الابتدائية لنتائج */
+  root.reportShowResults = function () {
+    reportsIdle = false;
+    /* v237 — لو المستخدم دوس «عرض» من غير ما يختار حاجة، الفترة الافتراضية
+       الشهر الحالي بدل سحب كل التاريخ */
+    try {
+      const f = document.getElementById("reportDateFrom");
+      const t = document.getElementById("reportDateTo");
+      const statusEl = document.getElementById("reportStatusFilter");
+      const searchEl = document.getElementById("reportSearchInput");
+      const monthEl = document.getElementById("reportCodeMonth");
+      const nothingChosen = !(f && f.value) && !(t && t.value)
+        && !(statusEl && statusEl.value) && !(searchEl && String(searchEl.value || "").trim())
+        && !(monthEl && monthEl.value);
+      if (nothingChosen && typeof firstDayOfCairoMonthStr === "function" && typeof todayCairoStr === "function") {
+        if (f) f.value = firstDayOfCairoMonthStr();
+        if (t) t.value = todayCairoStr();
+      }
+    } catch (e) {}
+    try {
+      if (typeof ensureScreenData === "function") { ensureScreenData().then(renderReports, renderReports); return; }
+    } catch (e) {}
+    renderReports();
+  };
+  root.reportIsIdle = function () { return reportsIdle; };
+  /* v237 — «فلاتر متقدمة»: بتفتح وتقفل باقي الفلاتر (شهور الكود، المؤرشف،
+     اختصارات الفترة). القيم محفوظة زي ما هي سواء القايمة مفتوحة أو مقفولة. */
+  root.toggleReportAdvanced = function () {
+    const panel = document.getElementById("reportAdvanced");
+    const btn = document.getElementById("reportAdvancedBtn");
+    if (!panel) return;
+    const willOpen = panel.hasAttribute("hidden");
+    if (willOpen) panel.removeAttribute("hidden");
+    else panel.setAttribute("hidden", "");
+    if (btn) {
+      btn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+      btn.textContent = willOpen ? "فلاتر أقل" : "فلاتر متقدمة";
+    }
+  };
   root.buildPeriodSuffixForFile = buildPeriodSuffixForFile;
   root.reportSections = reportSections;
   root.reportExportEngine = reportExportEngine;
@@ -459,20 +732,32 @@
 
     /* v216 — شاشة التقارير: اتقسمت من bindEvents زي ما هي، بنفس الترتيب. */
     function bindReportsScreenEvents() {
-      const onReportPeriodChange = async function () {
-        try { await ensureScreenData(); } catch (e) { console.warn("period load", e); }
+      /* v237 — أي فلتر أو بحث بيعتبر طلب المستخدم: بيطفّي الـidle وبيحمّل
+         اللي التقرير محتاجه وقتها بس */
+      const reportFilterAction = async function () {
+        reportsIdle = false;
+        /* v237 — تحميل كتلة التحويلات بقى بس لما تكون فيه فترة محددة.
+           من غير فترة، التقارير بتقرا من القاعدة بصفحة واحدة وقت الطلب. */
+        try {
+          const f = document.getElementById("reportDateFrom");
+          const t = document.getElementById("reportDateTo");
+          const hasRange = Boolean((f && f.value) || (t && t.value));
+          if (hasRange) await ensureScreenData();
+        } catch (e) { console.warn("report load", e); }
         renderReports();
       };
+      const onReportPeriodChange = reportFilterAction;
       document.getElementById("reportDateFrom").addEventListener("change", guard(onReportPeriodChange));
       document.getElementById("reportDateTo").addEventListener("change", guard(onReportPeriodChange));
-      document.getElementById("reportSearchInput").addEventListener("input", guard(renderReports));
-      document.getElementById("reportCodeMonth").addEventListener("change", guard(renderReports));
-      document.getElementById("reportShowArchived").addEventListener("change", guard(renderReports));
-      document.getElementById("reportStatusFilter").addEventListener("change", guard(renderReports));
+      document.getElementById("reportSearchInput").addEventListener("input", guard(reportFilterAction));
+      document.getElementById("reportCodeMonth").addEventListener("change", guard(reportFilterAction));
+      document.getElementById("reportShowArchived").addEventListener("change", guard(reportFilterAction));
+      document.getElementById("reportStatusFilter").addEventListener("change", guard(reportFilterAction));
       const reportBranchFilter = document.getElementById("reportBranchFilter");
-      if (reportBranchFilter) reportBranchFilter.addEventListener("change", guard(renderReports));
+      if (reportBranchFilter) reportBranchFilter.addEventListener("change", guard(reportFilterAction));
       document.querySelectorAll("[data-period]").forEach((btn) => {
         btn.addEventListener("click", guard(() => {
+          reportsIdle = false;
           const mode = btn.dataset.period;
           const fromEl = document.getElementById("reportDateFrom");
           const toEl = document.getElementById("reportDateTo");
