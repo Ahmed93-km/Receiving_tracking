@@ -166,12 +166,20 @@
       if (pager) {
         const pages = dbReport && window.AlfaReportDb ? window.AlfaReportDb.pageCount(activeReportTab) : 1;
         const page = dbReport && window.AlfaReportDb ? window.AlfaReportDb.pageFor(activeReportTab) : 0;
-        if (dbReport && dbMeta && !dbMeta.error && pages > 1) {
+        if (dbReport && dbMeta && !dbMeta.error) {
+          /* v238 — الصفحة ٢٠ افتراضيًا، والمستخدم بيختار ٢٠/٥٠/١٠٠ */
+          const sizes = (window.AlfaReportDb.PAGE_SIZES || [20, 50, 100]);
+          const curSize = window.AlfaReportDb.pageSize ? window.AlfaReportDb.pageSize() : 20;
+          const sizeSel = '<label class="report-page-size">في الصفحة ' +
+            '<select data-onchange="reportSetPageSize(this.value)">' +
+            sizes.map(function (n) { return '<option value="' + n + '"' + (n === curSize ? " selected" : "") + ">" + n + "</option>"; }).join("") +
+            "</select></label>";
           pager.style.display = "flex";
-          pager.innerHTML =
-            `<button type="button" class="btn-light" style="padding:4px 10px;font-size:12px;" data-onclick="reportPagePrev()"${page <= 0 ? " disabled" : ""}>السابق</button>` +
-            `<span>صفحة ${(page + 1).toLocaleString("en-US")} من ${pages.toLocaleString("en-US")}</span>` +
-            `<button type="button" class="btn-light" style="padding:4px 10px;font-size:12px;" data-onclick="reportPageNext()"${page >= pages - 1 ? " disabled" : ""}>الصفحة اللي بعدها</button>`;
+          pager.innerHTML = sizeSel + (pages > 1
+            ? `<button type="button" class="btn-light" style="padding:4px 10px;font-size:12px;" data-onclick="reportPagePrev()"${page <= 0 ? " disabled" : ""}>السابق</button>` +
+              `<span>صفحة ${(page + 1).toLocaleString("en-US")} من ${pages.toLocaleString("en-US")}</span>` +
+              `<button type="button" class="btn-light" style="padding:4px 10px;font-size:12px;" data-onclick="reportPageNext()"${page >= pages - 1 ? " disabled" : ""}>الصفحة اللي بعدها</button>`
+            : `<span>صفحة 1 من 1</span>`);
         } else {
           pager.style.display = "none";
           pager.innerHTML = "";
@@ -227,7 +235,7 @@
         let chartHtml = "";
         try {
           const counts = {};
-          (data.rawItems || []).slice(0, 300).forEach(function (t) {
+          (data.rawItems || []).forEach(function (t) {
             const st = STATUS_LABELS[t.status] || { text: t.status };
             counts[st.text] = (counts[st.text] || 0) + 1;
           });
@@ -239,7 +247,7 @@
           if (svg && window.AlfaReportUI && window.AlfaReportUI.chartCard) {
             chartHtml = window.AlfaReportUI.chartCard({
               title: "توزيع الحالات",
-              caption: "على الصفوف المعروضة (" + Math.min((data.rawItems || []).length, 300).toLocaleString("en-US") + ") مش على كل المطابق",
+              caption: "على الصفوف المعروضة (" + (data.rawItems || []).length.toLocaleString("en-US") + ") مش على كل المطابق",
               svg: svg
             });
           }
@@ -250,7 +258,7 @@
               <thead><tr><th>الكود</th><th>اسم المريض</th><th>الشركة</th><th>الفرع</th><th>السنة / الشهر</th><th>الحالة</th><th>المراجع</th><th>التاريخ</th><th>تاريخ الحياة</th></tr></thead>
               <tbody>
                 ${
-                  data.rawItems.slice(0, 300)
+                  data.rawItems
                     .map((t) => {
                       const st = STATUS_LABELS[t.status] || { text: t.status, cls: "b-gray" };
                       const prof = transferDisplayProfile(t);
@@ -701,6 +709,15 @@
     renderReports();
   };
   root.reportIsIdle = function () { return reportsIdle; };
+  /* v238 — تغيير عدد الصفوف في الصفحة (٢٠ / ٥٠ / ١٠٠) */
+  root.reportSetPageSize = function (value) {
+    if (!window.AlfaReportDb || typeof window.AlfaReportDb.setPageSize !== "function") return;
+    window.AlfaReportDb.setPageSize(value);
+    try {
+      if (window.AlfaReportDb.isDbReport(activeReportTab)) window.AlfaReportDb.ensure(activeReportTab);
+    } catch (e) {}
+    renderReports();
+  };
   /* v237 — «فلاتر متقدمة»: بتفتح وتقفل باقي الفلاتر (شهور الكود، المؤرشف،
      اختصارات الفترة). القيم محفوظة زي ما هي سواء القايمة مفتوحة أو مقفولة. */
   root.toggleReportAdvanced = function () {

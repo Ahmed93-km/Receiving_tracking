@@ -9,7 +9,23 @@
 (function (root) {
   'use strict';
 
-  const PAGE_LIMIT = 300;
+  const PAGE_LIMIT = 300;           /* السقف القديم — بقى مرجع للتصدير بس */
+  /* v238 — الصفحة الافتراضية ٢٠ صف، والمستخدم بيختار ٢٠/٥٠/١٠٠.
+     الهدف تقليل اللي بيتحمّل من القاعدة في المرة الواحدة. */
+  const PAGE_SIZES = [20, 50, 100];
+  let pageSize = 20;
+  function currentPageSize() { return pageSize; }
+  function setPageSize(n) {
+    const v = Number(n);
+    if (PAGE_SIZES.indexOf(v) === -1) return pageSize;
+    if (v === pageSize) return pageSize;
+    pageSize = v;
+    /* أي تغيير في الحجم بيرجّع لأول صفحة وبيلغي الكاش */
+    Object.keys(cache).forEach(function (k) {
+      if (cache[k]) { cache[k].page = 0; cache[k].sig = ""; }
+    });
+    return pageSize;
+  }
 
   const SOURCES = {
     r_barcode: { table: "transfers", dateCol: "received_at", ownerCol: "received_by", order: "received_at",
@@ -64,7 +80,7 @@
   }
 
   function buildQuery(key, f, page) {
-    const from = Math.max(0, Number(page) || 0) * PAGE_LIMIT;
+    const from = Math.max(0, Number(page) || 0) * pageSize;
     const src = SOURCES[key];
     let q = root.sb.from(src.table).select("*", { count: "exact" });
     if (f.from) q = q.gte(src.dateCol, cairoStartIso(f.from));
@@ -89,7 +105,7 @@
       const like = "%" + f.search.replace(/[%,()]/g, " ").trim() + "%";
       q = q.or(src.search.map(function (c) { return c + ".ilike." + like; }).join(","));
     }
-    return q.order(src.order, { ascending: false }).range(from, from + PAGE_LIMIT - 1);
+    return q.order(src.order, { ascending: false }).range(from, from + pageSize - 1);
   }
 
   function mapperFor(key) {
@@ -185,8 +201,8 @@
     if (m.error) return "تعذر قراءة التقرير من قاعدة البيانات: " + m.error + " — الأرقام مش معروضة لحد ما الاتصال يرجع.";
     if (m.summary && m.summary.error) return "ملخص الفروع مش متاح دلوقتي: " + m.summary.error;
     if (m.total !== null && m.total > m.rows.length) {
-      const first = (m.page || 0) * PAGE_LIMIT + 1;
-      const last = (m.page || 0) * PAGE_LIMIT + m.rows.length;
+      const first = (m.page || 0) * pageSize + 1;
+      const last = (m.page || 0) * pageSize + m.rows.length;
       return "بيظهر " + first.toLocaleString("en-US") + "–" + last.toLocaleString("en-US") + " من " + m.total.toLocaleString("en-US") + " سجل مطابق. استخدم «الصفحة اللي بعدها» أو ضيّق الفترة.";
     }
     return "";
@@ -242,7 +258,7 @@
   function pageCount(key) {
     const c = cache[key];
     if (!c || c.total === null || c.error) return 1;
-    return Math.max(1, Math.ceil(c.total / PAGE_LIMIT));
+    return Math.max(1, Math.ceil(c.total / pageSize));
   }
   function setPage(key, page) {
     if (!SOURCES[key]) return;
@@ -253,6 +269,9 @@
   }
   root.AlfaReportDb = {
     PAGE_LIMIT: PAGE_LIMIT,
+    PAGE_SIZES: PAGE_SIZES,
+    pageSize: currentPageSize,
+    setPageSize: setPageSize,
     ensure: ensure,
     reload: function (key) { if (cache[key]) delete cache[key]; return load(key); },
     rowsFor: rowsFor,
