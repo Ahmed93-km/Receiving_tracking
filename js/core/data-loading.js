@@ -206,6 +206,9 @@
           receivedByName: nameOf(r.received_by) || "-",
           createdAt: r.received_at || "",
           createdAtText: formatTimestamp(r.received_at),
+          /* v230 — وقت آخر تحديث للصف في القاعدة. بيحكم على سطر الإنزال:
+             لو التحويل اتحدّث بعد الإنزال، السطر مش شغل حالي. */
+          updatedAt: r.updated_at || "",
           archived: Boolean(r.is_archived),
           cancelReason: r.cancel_reason || "",
           deliveredAtText: formatTimestamp(r.delivered_to_sorting_at),
