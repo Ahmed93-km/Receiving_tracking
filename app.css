@@ -431,7 +431,9 @@
     }
 
     #archiveTableBody td, #adm_archive td { white-space: normal; }
-    #archiveTableBody td:nth-child(3) { min-width: 240px; }
+    /* v233 — عمود التحديد الأول، فعمود «سبب الأرشفة» بقى الرابع */
+    #archiveTableBody td:nth-child(1) { width: 34px; text-align: center; }
+    #archiveTableBody td:nth-child(4) { min-width: 240px; }
 
     #screen-exceptions td:nth-child(1), #screen-exceptions td:nth-child(6) {
       white-space: normal;
