@@ -233,6 +233,7 @@
       pending_error: { text: "معلق خطأ", cls: "b-red" },
       pending_relations: { text: "معلق علاقات", cls: "b-amber" },
       accepted_exception: { text: "مقبول كاستثناء", cls: "b-blue" },
+      dispatched_to_branch: { text: "تم الإنزال للفرع", cls: "b-purple" },
       cancelled: { text: "ملغي", cls: "b-gray" }
     };
 
