@@ -36,14 +36,25 @@
       workVolumeQueueWrite(q);
     }
 
+    /* v231 — بترجّع نتيجة مفهومة بدل true/false: { ok, inserted, error }.
+       قبل كده أي رفض من القاعدة كان بيتحول لـfalse من غير أي سبب، والنداء
+       اللي فوقه كان بيسكت خالص، فالمستخدم ما كانش يعرف إن حاجة فشلت. */
     async function workVolumeSend(rows) {
-      if (!rows || !rows.length) return true;
+      if (!rows || !rows.length) return { ok: true, inserted: 0, error: null };
+      if (!sb || typeof sb.rpc !== "function") {
+        return { ok: false, inserted: null, error: new Error("مفيش اتصال بقاعدة البيانات") };
+      }
       try {
         const res = await sb.rpc(WORK_VOLUME_RPC, { p_rows: rows });
         if (res && res.error) throw res.error;
-        return true;
+        const inserted = (res && typeof res.data === "number") ? res.data : null;
+        return { ok: true, inserted: inserted, error: null };
       } catch (e) {
-        return false;
+        console.error("[ALFA_WORK_VOLUME_SEND_FAILED]", e);
+        if (window.AlfaDiagnostics && typeof window.AlfaDiagnostics.report === "function") {
+          try { window.AlfaDiagnostics.report("WORK_VOLUME_SEND_FAILED", { stage: "rpc" }); } catch (_) {}
+        }
+        return { ok: false, inserted: null, error: e };
       }
     }
 
@@ -54,8 +65,8 @@
       workVolumeFlushInFlight = (async function () {
         const q = workVolumeQueueRead();
         if (!q.length) return;
-        const ok = await workVolumeSend(q);
-        if (ok) {
+        const sent1 = await workVolumeSend(q);
+        if (sent1 && sent1.ok) {
           const sent = new Set(q.map(function (r) { return r && r.fingerprint; }).filter(Boolean));
           const current = workVolumeQueueRead();
           workVolumeQueueWrite(current.filter(function (r) { return !r || !sent.has(r.fingerprint); }));

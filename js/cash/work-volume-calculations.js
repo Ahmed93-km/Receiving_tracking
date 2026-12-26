@@ -8,9 +8,20 @@
     const workVolumeBranchOf = deps.branchOf;
     const workVolumeIsExcluded = deps.isExcluded;
     const workVolumeHash = deps.hash;
-    function workVolumeCountsOfReport(report, fileName) {
-      if (!report || !Array.isArray(report.codes)) return [];
+    const workVolumeReportBranchOf = deps.reportBranchOf;
+    /* v231 — بترجّع الصفوف ومعاها إحصاء صغير (عدد الأكواد، المستثنى، اللي
+       فرعه مش مقروء) عشان الشاشة تقدر تقول سبب عدم التسجيل بدل ما تسكت. */
+    function workVolumeCountsOfReportDetailed(report, fileName) {
+      const stats = { codes: 0, excluded: 0, noBranch: 0, reportBranch: "" };
+      if (!report || !Array.isArray(report.codes)) return { rows: [], stats: stats };
       try { cashParseExcluded(); } catch (e) {}
+      /* v231 — فرع الملف نفسه. الكود اللي فرعه مش مقروء من أرقامه (زي
+         252612128357) كان بيتشال من العد كله، ولو ده كل أكواد الملف كان
+         مفيش أي صف يتسجل وبدون أي رسالة. دلوقتي بيرجع لفرع التقرير. */
+      const reportBranch = String((typeof workVolumeReportBranchOf === "function"
+        ? workVolumeReportBranchOf(report)
+        : "") || "");
+      stats.reportBranch = reportBranch;
       const dayOf = Object.create(null);
       (report.rows || []).forEach(function (r) {
         const k = cashDigits(r.accNo || "");
@@ -23,8 +34,8 @@
       const bump = function (code, kind) {
         const digits = cashDigits(code);
         if (!digits) return;
-        const br = workVolumeBranchOf(code);
-        if (!br) return;
+        const br = workVolumeBranchOf(code) || reportBranch;
+        if (!br) { stats.noBranch += 1; return; }
         const day = dayOf[digits] || fallbackDay;
         const key = br + "|" + day;
         const b = buckets[key] || (buckets[key] = { branch: br, day: day, cash: 0, ajel: 0, codes: [] });
@@ -32,14 +43,16 @@
         b.codes.push(digits + (kind === "ajel" ? "a" : "c"));
       };
       (report.codes || []).forEach(function (code) {
-        if (workVolumeIsExcluded(report, code)) return;
+        stats.codes += 1;
+        if (workVolumeIsExcluded(report, code)) { stats.excluded += 1; return; }
         bump(code, "cash");
       });
       (report.ajelCodes || []).forEach(function (code) {
-        if (workVolumeIsExcluded(report, code)) return;
+        stats.codes += 1;
+        if (workVolumeIsExcluded(report, code)) { stats.excluded += 1; return; }
         bump(code, "ajel");
       });
-      return Object.keys(buckets).map(function (k) {
+      const rows = Object.keys(buckets).map(function (k) {
         const b = buckets[k];
         const sig = b.codes.slice().sort().join(",");
         return {
@@ -51,6 +64,11 @@
           fingerprint: "wv1|" + b.branch + "|" + b.day + "|" + workVolumeHash(sig) + "|" + sig.length
         };
       }).filter(function (r) { return (r.cash_count + r.ajel_count) > 0; });
+      return { rows: rows, stats: stats };
+    }
+
+    function workVolumeCountsOfReport(report, fileName) {
+      return workVolumeCountsOfReportDetailed(report, fileName).rows;
     }
 
     function workVolumeAggregate(rows) {
@@ -81,7 +99,11 @@
       });
       return list;
     }
-    return Object.freeze({ countsOfReport: workVolumeCountsOfReport, aggregate: workVolumeAggregate });
+    return Object.freeze({
+      countsOfReport: workVolumeCountsOfReport,
+      countsOfReportDetailed: workVolumeCountsOfReportDetailed,
+      aggregate: workVolumeAggregate
+    });
   }
   w.AlfaWorkVolumeCalculations = Object.freeze({ create: create });
 })(window);
