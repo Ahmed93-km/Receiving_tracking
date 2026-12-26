@@ -7,7 +7,7 @@
   <link rel="icon" href="data:," />
   <title>نظام استلام ومتابعة التحويلات</title>
   <link rel="manifest" href="manifest.json" />
-    <meta name="alfa-ui-build" content="v226" />
+    <meta name="alfa-ui-build" content="v228" />
   <link rel="stylesheet" href="vendor/fonts.css" />
     <link rel="stylesheet" href="app.css" />
   
@@ -1343,7 +1343,7 @@
             <div class="grid-3">
               <div class="field"><label for="cleanupFrom">من تاريخ</label><input id="cleanupFrom" type="date" /></div>
               <div class="field"><label for="cleanupTo">إلى تاريخ</label><input id="cleanupTo" type="date" /></div>
-              <div class="field"><label for="cleanupStatus">الحالة</label><select id="cleanupStatus"><option value="">كل الحالات</option><option value="delivered_to_sorting">مستلم صحيح</option><option value="accepted_exception">مقبول باستثناء</option><option value="pending_error">معلق لوجود خطأ</option><option value="pending_relations">معلق علاقات عامة</option><option value="cancelled">ملغي</option></select></div>
+              <div class="field"><label for="cleanupStatus">الحالة</label><select id="cleanupStatus"><option value="">كل الحالات</option><option value="delivered_to_sorting">مستلم صحيح</option><option value="accepted_exception">مقبول باستثناء</option><option value="pending_error">معلق لوجود خطأ</option><option value="pending_relations">معلق علاقات عامة</option><option value="dispatched_to_branch">تم الإنزال للفرع</option><option value="cancelled">ملغي</option></select></div>
             </div>
             <div class="action-bar">
               <button type="button" id="btnPreviewCleanup" class="btn-info">معاينة البيانات</button>
@@ -1521,6 +1521,7 @@
           <option value="pending_error">معلق خطأ (نقل لقائمة الأخطاء)</option>
           <option value="pending_relations">معلق علاقات (تسجيل شروط الإضافة)</option>
           <option value="accepted_exception">قبول كاستثناء (تسجيل شروط الاستثناء)</option>
+          <option value="dispatched_to_branch">تم الإنزال للفرع (بيسجلها الإنزال نفسه)</option>
           <option value="cancelled">ملغي (مع تسجيل السبب)</option>
         </select><small id="modalNewStatusIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
         <p id="modalManualNote" hidden style="margin:8px 0 0; font-size:12px; line-height:20px; color:var(--warning, #b45309);">
