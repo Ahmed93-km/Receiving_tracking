@@ -374,11 +374,11 @@
     };
 
     window.closeResolveConfirm = function () {
-      resolveConfirmId = null;
+      root.resolveConfirmId = null;
       const modal = document.getElementById("resolveConfirmModal");
       if (modal) modal.classList.remove("open");
-      const back = resolveConfirmOpener;
-      resolveConfirmOpener = null;
+      const back = root.resolveConfirmOpener;
+      root.resolveConfirmOpener = null;
       if (back && document.contains(back)) { try { back.focus(); } catch (e) {} }
     };
 
@@ -421,7 +421,7 @@
     }
 
     window.confirmErrorResolved = async function () {
-      const err=state.errors.find(e=>sameId(e.id,resolveConfirmId));
+      const err=state.errors.find(e=>sameId(e.id,root.resolveConfirmId));
       if(!err||errorIsClosed(err)){window.closeResolveConfirm();return;}
       if(!requirePerm('transfer.resolve_pending'))return;
       const t=state.transfers.find(x=>sameId(x.id,err.transferId))||state.transfers.find(x=>x.barcode===err.accN&&!x.archived);

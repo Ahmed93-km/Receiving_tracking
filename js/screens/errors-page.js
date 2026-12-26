@@ -404,6 +404,7 @@
       if (!requirePerm("transfer.resolve_pending", "ليس لديك صلاحية حل التحويلات المعلقة")) return;
       if (errorIsClosed(err)) { showToast("السجل ده مقفول خلاص ومينفعش يتحل تاني"); return; }
       resolveConfirmId = err.id;
+      root.resolveConfirmId = err.id;
       document.getElementById("resolveConfirmWho").textContent = err.accN + " · " + (err.branch || "-");
       /* v74 — الخطأ المسجل بالايد ملهوش تحويل، فالنافذة ما تدّعيش إن فيه تحويل
          هيتحول لمستلم صحيح. نفس النافذة ونفس الزر، والنص بس بيقول الحقيقة. */
@@ -416,6 +417,7 @@
           : "مفيش تحويل مربوط بالكود ده، فسجل الخطأ هو اللي هيتقفل بس ومش هينفع يتعدل بعده. التحويل نفسه مش هيتغير لأنه مش موجود.";
       }
       resolveConfirmOpener = document.activeElement;
+      root.resolveConfirmOpener = document.activeElement;
       document.getElementById("resolveConfirmModal").classList.add("open");
       bindResolveConfirmKeys();
       setTimeout(function () {
