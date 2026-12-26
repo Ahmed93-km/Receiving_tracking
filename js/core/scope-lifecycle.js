@@ -439,11 +439,14 @@
       }
 
       /* v173 — رقم النسخة من ميتا الصفحة نفسها، مش من أي بيانات محفوظة */
+      /* v238 — الشارة بتتزامن مع الميتا في كل بناء، مش بس لو كانت فاضية:
+         رقم قديم كان بيفضل ثابت لو حاجة كتبته قبل كده */
       const buildTag = document.getElementById("appBuildTag");
-      if (buildTag && !buildTag.textContent) {
+      if (buildTag) {
         const meta = document.querySelector('meta[name="alfa-ui-build"]');
         const tag = meta ? String(meta.getAttribute("content") || "") : "";
-        buildTag.textContent = tag ? tag.split("-")[0] : "";
+        const label = tag ? tag.split("-")[0] : "";
+        if (label && buildTag.textContent !== label) buildTag.textContent = label;
       }
       sidebar.innerHTML = visibleNavs
         .map(
