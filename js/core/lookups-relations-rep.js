@@ -327,15 +327,44 @@
       if (!body) return;
       const type = (document.getElementById("lookupManageType") || {}).value || "branch";
       const showDisabled = Boolean((document.getElementById("lookupShowDisabled") || {}).checked);
-      const rows = lookupAdminList(type)
+      /* v239 — القائمة الكاملة مش بتتعرض: بحث + تصدير بس */
+      const term = String((document.getElementById("lookupAdminSearch") || {}).value || "").trim().toLowerCase();
+      const wrapEl = document.getElementById("lookupAdminTableWrap");
+      const hintEl = document.getElementById("lookupAdminHint");
+      const countEl = document.getElementById("lookupAdminCount");
+      const allItems = lookupAdminList(type);
+      if (!term && !showDisabled) {
+        body.innerHTML = "";
+        if (wrapEl) wrapEl.style.display = "none";
+        if (hintEl) {
+          hintEl.style.display = "block";
+          hintEl.textContent = "اكتب اسم العنصر أو رقمه عشان تظهر النتيجة، أو صدّر القائمة كلها إكسل. القائمة الكاملة مش بتتعرض على الشاشة.";
+        }
+        if (countEl) countEl.textContent = allItems.filter(function (x) { return x.active; }).length.toLocaleString("en-US") + " عنصر مفعّل في القائمة";
+        return;
+      }
+      if (wrapEl) wrapEl.style.display = "";
+      if (hintEl) hintEl.style.display = "none";
+      const rows = allItems
         .filter(function (x) { return showDisabled || x.active; })
+        .filter(function (x) {
+          if (!term) return true;
+          return String(x.value || "").toLowerCase().indexOf(term) !== -1
+            || String(x.code || "").toLowerCase().indexOf(term) !== -1;
+        })
         .slice()
         .sort(function (a, b) {
           const ac = String(a.code || ""), bc = String(b.code || "");
           if (ac !== bc) return ac.localeCompare(bc, "en", { numeric: true });
           return String(a.value || "").localeCompare(String(b.value || ""), "ar");
         });
-      body.innerHTML = rows.map(function (x) {
+      if (countEl) countEl.textContent = rows.length.toLocaleString("en-US") + " نتيجة";
+      /* v239 — ترقيم ٢٠/٥٠/١٠٠ زي باقي الجداول */
+      const pg = (window.AlfaPager && typeof window.AlfaPager.slice === "function")
+        ? window.AlfaPager.slice("lookups", rows) : null;
+      const pageRows = pg ? pg.rows : rows;
+      if (pg) { try { window.AlfaPager.mount("lookups", body, pg); } catch (e) {} }
+      body.innerHTML = pageRows.map(function (x) {
         const badge = x.active ? '<span class="badge b-green">مفعّل</span>' : '<span class="badge b-gray">معطّل</span>';
         const toggle = x.active
           ? `<button type="button" class="btn-warning" style="padding:4px 10px;font-size:11px;" data-onclick="toggleLookupActive('${type}','${escapeHtml(String(x.id))}',false)">تعطيل</button>`
@@ -345,6 +374,48 @@
       }).join("") || `<tr><td colspan="4" style="text-align:center;color:var(--muted);">${showDisabled ? "مفيش عناصر في القائمة دي" : "مفيش عناصر مفعّلة — شوف «إظهار المعطّلة»"}</td></tr>`;
     }
     window.renderLookupAdmin = guard(renderLookupAdmin);
+
+    /* v239 — تصدير القائمة المرجعية كاملة لإكسل (كل العناصر، المفعّلة والمعطّلة) */
+    function exportLookupAdmin() {
+      const type = (document.getElementById("lookupManageType") || {}).value || "branch";
+      const sel = document.getElementById("lookupManageType");
+      const label = sel && sel.options && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex].textContent : "القوائم المرجعية";
+      const rows = lookupAdminList(type).slice().sort(function (a, b) {
+        const ac = String(a.code || ""), bc = String(b.code || "");
+        if (ac !== bc) return ac.localeCompare(bc, "en", { numeric: true });
+        return String(a.value || "").localeCompare(String(b.value || ""), "ar");
+      });
+      const esc = function (v) {
+        return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      };
+      const body = rows.map(function (x) {
+        return "<tr><td>" + esc(x.value || "-") + "</td><td>" + esc(x.code || "-") + "</td><td>"
+          + (x.active ? "مفعّل" : "معطّل") + "</td></tr>";
+      }).join("");
+      const html = '<html dir="rtl"><head><meta charset="utf-8"></head><body>'
+        + '<h3 style="font-family:Cairo,Tahoma,sans-serif;color:#0f4c81;">' + esc(label) + " — " + rows.length + " عنصر</h3>"
+        + '<table border="1" style="border-collapse:collapse;width:100%;font-family:Cairo,Tahoma,sans-serif;font-size:12px;">'
+        + '<thead><tr><th style="background:#0f4c81;color:#fff;padding:8px;">القيمة</th>'
+        + '<th style="background:#0f4c81;color:#fff;padding:8px;">الكود</th>'
+        + '<th style="background:#0f4c81;color:#fff;padding:8px;">الحالة</th></tr></thead><tbody>'
+        + body + "</tbody></table></body></html>";
+      const name = "lookups-" + type + "-" + (typeof toCairoDateStr === "function" ? toCairoDateStr(new Date()) : new Date().toISOString().slice(0, 10)) + ".xls";
+      try {
+        if (window.reportExportEngine && typeof window.reportExportEngine.downloadFileBlob === "function") {
+          window.reportExportEngine.downloadFileBlob(name, "\uFEFF" + html, "application/vnd.ms-excel;charset=utf-8;");
+        } else {
+          const blob = new Blob(["\uFEFF" + html], { type: "application/vnd.ms-excel;charset=utf-8;" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url; a.download = name; a.click();
+          URL.revokeObjectURL(url);
+        }
+        if (typeof showToast === "function") showToast("اتصدّر " + rows.length + " عنصر");
+      } catch (e) {
+        if (typeof showToast === "function") showToast("تعذر التصدير: " + ((e && e.message) || e));
+      }
+    }
+    window.exportLookupAdmin = guard(exportLookupAdmin);
 
     function syncParserBranches() {
       try {

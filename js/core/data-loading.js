@@ -152,6 +152,7 @@
           contract: r.contract || "",
           mistake: r.mistake || "",
           notes: r.notes || "",
+          workType: r.work_type || "",
           resolved: Boolean(r.is_resolved),
           resolvedAt: r.resolved_at || "",
           deliveredStatus: r.is_resolved ? "تم التسليم" : "معلق",
