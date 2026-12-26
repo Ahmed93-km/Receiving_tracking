@@ -417,11 +417,26 @@
 
       /* v159 — العدّاد من قراءة فعلية للشيت بعد الحفظ، مش من عدّاد الحلقة:
          السطر اللي اتحفظ في الذاكرة وضاع من المخزن بيتقال عليه «متحفظش». */
+      /* v237 — إعادة القراءة بقت على الأكواد اللي اتحفظت بس، مش الجدول كله.
+         كان بيقرا transfer_errors كامل بعد كل عملية دفع. */
       let storedRows = null;
       try {
-        const readBack = await sb.from("transfer_errors").select("*");
-        if (readBack && readBack.error) throw readBack.error;
-        storedRows = (readBack && readBack.data) || [];
+        const need = Array.from(new Set(resultRows
+          .filter(function (r) { return r.status === "اتضاف"; })
+          .map(function (r) { return String(r.digits || ""); })
+          .filter(Boolean)));
+        if (!need.length) {
+          storedRows = [];
+        } else {
+          const collected = [];
+          for (let i = 0; i < need.length; i += 100) {
+            const chunk = need.slice(i, i + 100);
+            const readBack = await sb.from("transfer_errors").select("id,acc_n,is_archived,mistake").in("acc_n", chunk);
+            if (readBack && readBack.error) throw readBack.error;
+            (readBack && readBack.data || []).forEach(function (r) { collected.push(r); });
+          }
+          storedRows = collected;
+        }
       } catch (e) {
         storedRows = null;
         console.warn("push read-back failed", e);

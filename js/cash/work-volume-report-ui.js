@@ -8,14 +8,19 @@
           return '<option value="' + escapeHtml(b.code) + '"' + sel + ">" + escapeHtml(b.label) + "</option>";
         })
       ).join("");
+      /* v235 — الحالة الفاضية: جملة قصيرة بدل صف طويل */
+      const emptyBlock = (root.AlfaReportUI && typeof root.AlfaReportUI.empty === "function")
+        ? root.AlfaReportUI.empty({
+            title: emptyHeadline(),
+            hint: "الأعداد بتتحسب من ملفات Work amount اللي بتترفع في شاشة «مراجعة النقدي»."
+          })
+        : `<div style="font-weight:700; color:var(--text);">${escapeHtml(emptyHeadline())}</div>
+           <div style="font-size:12px;">الأعداد بتتحسب من ملفات Work amount اللي بترفع في «مراجعة النقدي».</div>`;
       const rowsHtml = data.rawItems.length
         ? data.rawItems.map(function (g, idx) {
             return `<tr><td>${idx + 1}</td><td>${escapeHtml(g.branchName)}</td><td>${escapeHtml(g.branchCode)}</td><td>${escapeHtml(g.reportMonthText || "—")}</td><td>${escapeHtml(g.uploadDayText || "—")}</td><td>${g.cash}</td><td>${g.ajel}</td><td><strong>${g.total}</strong></td><td>${g.days}</td><td>${g.avg}</td></tr>`;
           }).join("")
-        : `<tr><td class="report-empty" colspan="10" style="text-align:center; color:var(--muted); line-height:26px; padding:18px 8px;">
-             <div style="font-weight:700; color:var(--text);">${escapeHtml(emptyHeadline())}</div>
-             <div style="font-size:12px;">الأعداد بتتحسب من ملفات Work amount اللي بتترفع في شاشة «مراجعة النقدي». ارفع ملف اليوم وهتلاقي الفروع هنا.</div>
-           </td></tr>`;
+        : `<tr class="rpt-empty-row"><td class="report-empty" colspan="10">${emptyBlock}</td></tr>`;
       const totals = data.totals;
       const foot = (totals && totals.total) ? `<tfoot><tr style="font-weight:700; background:var(--surface-2, #f3f6fa);"><td></td><td>الإجمالي</td><td>${totals.branches} فرع</td><td></td><td></td><td>${totals.cash}</td><td>${totals.ajel}</td><td>${totals.total}</td><td>${totals.days}</td><td>${totals.avg}</td></tr></tfoot>` : "";
       return `
@@ -24,10 +29,9 @@
             <span>الفرع</span>
             <select id="wvBranchFilter" data-onchange="workVolumeSetBranch(this.value)" style="min-width:220px;">${options}</select>
           </label>
+          <!-- v235 — سطر واحد بدل شرح طويل: التفاصيل مكانها «شرح البرنامج» -->
           <span style="font-size:11.5px; color:var(--muted); line-height:1.7;">
-            العدد من ملفات Work amount اللي بترفع في «مراجعة النقدي» — أكواد الشركات المستثناة مش داخلة، ومفيش مبالغ.
-            «تاريخ التقرير» = شهر التقرير من فترة الأكواد، و«تاريخ الرفع» = يوم رفع الملف. ولو الفرع له أكتر من تاريخ، بيظهر الأحدث وبعده (+عدد الباقي).
-            «أيام العمل» = عدد الأيام اللي فيها ملف مرفوع للفرع في الفترة، ومتوسط اليوم = الإجمالي ÷ أيام العمل.
+            الأعداد من ملفات Work amount — الشركات المستثناة مش داخلة، ومفيش مبالغ.
           </span>
         </div>
         <div class="table-wrap">
@@ -36,7 +40,22 @@
             <tbody>${rowsHtml}</tbody>
             ${foot}
           </table>
-        </div>`;
+        </div>
+        ${footHtml(data)}`;
+    }
+
+    /* v235 — تذييل التقرير: العدد والمستخدم ووقت الرسم */
+    function footHtml(data) {
+      if (!root.AlfaReportUI || typeof root.AlfaReportUI.footer !== "function") return "";
+      const user = (root.state && root.state.currentUser && root.state.currentUser.fullName) || "";
+      return root.AlfaReportUI.footer({
+        title: "حجم عمل الفروع",
+        period: data && data.totals && data.totals.days ? ("أيام العمل: " + data.totals.days) : "",
+        count: (data && data.rawItems ? data.rawItems.length : 0),
+        countLabel: "فرع",
+        user: user,
+        time: (typeof root.nowFormatted === "function") ? root.nowFormatted() : ""
+      });
     }
 
 
