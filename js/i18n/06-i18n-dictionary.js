@@ -571,7 +571,25 @@ window.ALFA_I18N_DICT = {
  "معلق خطأ": "Pending error",
  "معلق علاقات": "Pending relations",
  "مقبول كاستثناء": "Accepted as exception",
- "ملغي": "Cancelled"
+ "ملغي": "Cancelled",
+ /* v234 — شاشة تغيّر حجم العمل */
+ "تغيّر حجم العمل": "Work volume change",
+ "الآجل": "Deferred",
+ "نقدي": "Cash",
+ "آجل": "Deferred",
+ "المتوسط": "Average",
+ "الفرق": "Difference",
+ "الفرق عن المتوسط": "Difference from average",
+ "رجوع": "Back",
+ "أيام": "Days",
+ "بدون بيانات": "No data",
+ "الفروع اللي بعدت": "Branches off their average",
+ "شهور الفرع": "Branch months",
+ "مفيش مقارنة بعد": "No comparison yet",
+ "مفيش بيانات الشهر ده": "No data this month",
+ "مفيش تاريخ قبله": "No earlier history",
+ "لسه": "In progress",
+ "الحد": "Threshold"
 };
 
 /* v174 — قواعد للنصوص اللي فيها أرقام أو أسماء متغيّرة */
