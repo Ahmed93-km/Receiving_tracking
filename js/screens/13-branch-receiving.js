@@ -113,6 +113,14 @@
     'اليوم': 'Today',
     'بيحمّل': 'Loading',
     'مفيش إلغاءات في اليومية دي': 'No cancellations on this day',
+    'كود الفرع': 'Branch code',
+    'التاريخ': 'Date',
+    'وصل': 'Arrived',
+    'لسه': 'still waiting',
+    'مستني': 'Waiting for',
+    'مش في قائمة الفروع — يعني ماوصلش في اليومية دي': 'is not in the branch list — so it did not arrive on this day',
+    'فيه': 'There are',
+    'فرع كمان مطابق — زوّد حرف من الاسم': 'more matching branches — type more letters',
     'وقت الطباعة': 'Printed at',
     'اسم الفرع': 'Branch name',
     'الموظف': 'Employee',
@@ -252,13 +260,15 @@
   }
 
   /* ---------------- مشتقات اليوم ---------------- */
-  function deptRows(day, dept) {
-    return S.rows.filter(function (r) { return String(r.receipt_day) === day && String(r.department) === dept; })
+  function deptRows(day, dept, src) {
+    /* v239 — التقرير بيمرّر صفوف اليومية اللي هو قراها؛ من غيره بنستخدم صفوف الشاشة */
+    var all = (src && src.length !== undefined) ? src : S.rows;
+    return all.filter(function (r) { return String(r.receipt_day) === day && String(r.department) === dept; })
       .sort(function (a, b) { return String(a.received_at) < String(b.received_at) ? -1 : 1; });
   }
   /* الكود → سطر الاستلام اللي لسه محسوب (الإلغاء بيشيله من الحساب) */
-  function effectiveMap(day, dept) {
-    var rows = deptRows(day, dept);
+  function effectiveMap(day, dept, src) {
+    var rows = deptRows(day, dept, src);
     var map = {};
     rows.forEach(function (r) {
       if (String(r.kind) !== KIND_IN) return;
@@ -293,6 +303,52 @@
     var list = appBranches();
     for (var i = 0; i < list.length; i++) if (list[i].code === c) return list[i];
     return null;
+  }
+
+  /* ---------------- v239: البحث بكود الفرع في اليومية ----------------
+     بيدوّر بكود الفرع أو اسمه، وبيرجّع حالته في اليومية المختارة:
+     وصل (مين استلمه وامتى) أو لسه ماوصلش (مستني أي قسم). */
+  function branchByCode(code) {
+    var c = String(code || '').trim();
+    if (!c) return null;
+    var list = appBranches();
+    for (var i = 0; i < list.length; i++) if (String(list[i].code) === c) return list[i];
+    return null;
+  }
+
+  function branchArrival(day, rows, branch) {
+    var code = String(branch.code);
+    var out = { code: code, name: branch.name || '', got: [], waiting: [] };
+    DEPTS.forEach(function (d) {
+      var r = effectiveMap(day, d, rows)[code];
+      if (r) out.got.push({ dept: d, at: r.received_at, employee: r.employee_name || '' });
+      else out.waiting.push(d);
+    });
+    return out;
+  }
+
+  /* نتيجة البحث: سطر واحد — وصل (مين وامتى) أو لسه ماوصلش (مستني مين) */
+  function branchLookupHtml(day, rows, code) {
+    var q = String(code || '').trim();
+    if (!q) return '';
+    var branch = branchByCode(q);
+    if (!branch) {
+      return '<div class="bre-msg err">' + esc(t('الفرع')) + ' ' + esc(q) + ' ' +
+        esc(t('مش في قائمة الفروع — يعني ماوصلش في اليومية دي')) + '</div>';
+    }
+    var st = branchArrival(day, rows, branch);
+    if (st.got.length) {
+      var gotTxt = st.got.map(function (g) {
+        return t('قسم') + ' ' + esc(t(g.dept)) + ' ' + esc(hhmm(g.at)) + (g.employee ? ' · ' + esc(g.employee) : '');
+      }).join(' · ');
+      return '<div class="bre-msg ok"><b>' + esc(st.code) + ' ' + esc(st.name) + '</b> — '
+        + '<b>' + esc(t('وصل')) + '</b> ' + gotTxt
+        + (st.waiting.length ? ' · ' + esc(t('لسه')) + ' ' + esc(st.waiting.map(function (d) { return t(d); }).join(' / ')) : '')
+        + '</div>';
+    }
+    return '<div class="bre-msg err"><b>' + esc(st.code) + ' ' + esc(st.name) + '</b> — '
+      + '<b>' + esc(t('لسه ماوصلش')) + '</b> ' + esc(t('مستني')) + ' '
+      + esc(st.waiting.map(function (d) { return t(d); }).join(' / ')) + '</div>';
   }
 
   /* ---------------- بناء الشاشة ---------------- */
@@ -824,7 +880,7 @@
   function printReport() { printHtml(reportHtml(S.day)); }
 
   /* ---------------- تقرير استلام الفروع جوه شاشة «التقارير وتاريخ الكود» ---------------- */
-  var RPT = { day: '', rows: null, scans: null, loading: false, error: '', active: false };
+  var RPT = { day: '', rows: null, scans: null, loading: false, error: '', active: false, branchQuery: '' };
 
   /* v199 — قايمة اختيار بدل صف أزرار التقارير الخمسة */
   function ensureReportSelect() {
@@ -989,6 +1045,14 @@
 
     if (RPT.rows) {
       var rows = RPT.rows, scans = RPT.scans || [];
+      /* v239 — خانتين بس: كود الفرع والتاريخ، والنتيجة سطر واحد */
+      html += '<div class="bre-bar" style="margin-bottom:12px;">' +
+        '<div class="bre-ctl" style="min-width:170px;"><label for="breRptBranchCode">' + t('كود الفرع') + '</label>' +
+        '<input id="breRptBranchCode" type="text" inputmode="numeric" autocomplete="off" value="' + esc(RPT.branchQuery || '') + '" /></div>' +
+        '<div class="bre-ctl" style="min-width:170px;"><label for="breRptBranchDay">' + t('التاريخ') + '</label>' +
+        '<input type="date" id="breRptBranchDay" value="' + esc(day) + '" /></div>' +
+        '<div id="breRptBranchOut" style="flex:1; min-width:240px;">' + branchLookupHtml(day, rows, RPT.branchQuery || '') + '</div>' +
+        '</div>';
       html += '<div class="bre-rep-grid">' + DEPTS.map(function (d) {
         var st = stats(day, d, rows, scans);
         var got = receivedList(day, d, rows);
@@ -1015,6 +1079,24 @@
     html += '</div>';
     box.innerHTML = html;
 
+    var bqInp = document.getElementById('breRptBranchCode');
+    var bqOut = document.getElementById('breRptBranchOut');
+    var bqDay = document.getElementById('breRptBranchDay');
+    if (bqInp && bqOut) {
+      bqInp.addEventListener('input', guard(function () {
+        RPT.branchQuery = bqInp.value;
+        bqOut.innerHTML = branchLookupHtml(breReportDay(), RPT.rows || [], bqInp.value);
+      }));
+    }
+    if (bqDay) {
+      bqDay.addEventListener('change', guard(function () {
+        var v = String(bqDay.value || '');
+        if (!v) return;
+        RPT.day = v;
+        RPT.rows = null;
+        loadReportDay(v);
+      }));
+    }
     var inp = document.getElementById('breRptDay');
     if (inp) {
       inp.addEventListener('change', guard(function () {
@@ -1565,7 +1647,10 @@
     printLabel: printLabel,
     printAllLabels: printAllLabels,
     barcodeSvg: barcodeSvg,
-    barcodePng: barcodePng
+    barcodePng: barcodePng,
+    /* v239 — تقرير الاستلام جوه شاشة التقارير (للمعاينة والاختبار) */
+    renderReport: renderBreReport,
+    reportState: RPT
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', guard(boot));

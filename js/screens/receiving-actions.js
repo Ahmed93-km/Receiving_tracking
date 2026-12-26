@@ -1833,25 +1833,6 @@
           : "مفيش تحويلات مستلمة باسمك النهاردة. ابحث بالكود، أو حوّل على «كل السجلات» تشوف شغل باقي المراجعين.";
       }
 
-      /* v236 — كروت من صفوف السجل المعروضة بس (مفيش رسم هنا: السجل تشغيلي) */
-      try {
-        if (window.AlfaReportUI && window.AlfaReportUI.kpis) {
-          const branches = {};
-          let manual = 0;
-          rows.forEach(function (item) {
-            if (item.kind === "manualError") manual += 1;
-            const b = item.row && (item.row.branchName || item.row.branch || item.row.branchCode);
-            branches[String(b || "-")] = true;
-          });
-          window.AlfaReportUI.mount("transfersKpis", document.getElementById("transfersTableBody"),
-            window.AlfaReportUI.kpis([
-              { label: "سطور السجل", value: rows.length.toLocaleString("en-US"), sub: receivingAll ? "كل السجلات" : "سجلي" },
-              { label: "سطور بأخطاء يدوية", value: manual.toLocaleString("en-US"), sub: "مسجّلة من غير تحويل" },
-              { label: "عدد الفروع", value: Object.keys(branches).length.toLocaleString("en-US"), sub: "في السجل ده" }
-            ]));
-        }
-      } catch (e) { /* الكروت ما تمنعش السجل */ }
-
       /* v238 — ترقيم: ٢٠ صف في الصفحة افتراضيًا (٢٠/٥٠/١٠٠) */
       const pgTransfers = (window.AlfaPager && typeof window.AlfaPager.slice === "function")
         ? window.AlfaPager.slice("receiving", rows) : null;

@@ -467,6 +467,8 @@
       }).join("");
       document.getElementById("editErrorMistake").value = current;
       document.getElementById("editErrorNotes").value = err.notes || "";
+      var wtEl = document.getElementById("editErrorWorkType");
+      if (wtEl) wtEl.value = err.workType || "";
       setErrorEditMessage("info", "");
       document.getElementById("errorEditModal").classList.add("open");
       /* v172 — الكيريت في مربع نوع الخطأ على طول */
@@ -493,8 +495,10 @@
       }
       const mistake = document.getElementById("editErrorMistake").value.trim();
       const notes = document.getElementById("editErrorNotes").value.trim();
+      var wtEl2 = document.getElementById("editErrorWorkType");
+      const workType = wtEl2 ? String(wtEl2.value || "") : "";
       if (!mistake) { setErrorEditMessage("err", "اكتب نوع الخطأ أو اختر من الاقتراحات."); return; }
-      if (mistake === (err.mistake || "") && notes === (err.notes || "")) {
+      if (mistake === (err.mistake || "") && notes === (err.notes || "") && workType === (err.workType || "")) {
         setErrorEditMessage("err", "مفيش أي تغيير في السجل.");
         return;
       }
@@ -505,6 +509,7 @@
         mistake: mistake,
         error_catalog_id: (lookupIds.mistakes && lookupIds.mistakes[mistake]) || null,
         notes: notes || null,
+        work_type: workType || null,
         updated_by: user.id || null,
         updated_at: nowIso()
       };
@@ -521,6 +526,7 @@
         } finally { if (saveButton) saveButton.disabled = false; }
         err.mistake = mistake;
         err.notes = notes;
+        err.workType = workType;
         addLifecycleEvent(err.accN, "ERROR_UPDATED", "تعديل بيانات خطأ",
           "الخطأ: " + oldMistake + " ← " + mistake + " | المطلوب: " + (oldNotes || "-") + " ← " + (notes || "-"), err.branch);
         addAuditLog("الأخطاء", "تعديل بيانات خطأ", err.accN, err.branch);

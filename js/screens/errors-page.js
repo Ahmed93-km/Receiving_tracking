@@ -93,7 +93,7 @@
         const transferCaseBtn = `<button type="button" class="btn-info" style="padding:4px 9px;font-size:11px;" ${canTransferCase ? "" : "disabled"} title="${transferCaseTitle}" data-onclick="openTransferCaseModal('${e.id}')">تم تحويل الحالة</button>`;
         /* v101 — علامة التحديد أول السطر. كل سطر بيبدأ متحدد مع كل رسم. */
         return `<tr data-error-row="${escapeHtml(e.id)}"><td class="err-tick"><input type="checkbox" data-error-tick="${escapeHtml(e.id)}" checked title="متحدد للنسخ — شيل العلامة لو مش عايز السطر ده في «نسخ الجدول»" aria-label="تحديد السطر للنسخ" /></td><td>${escapeHtml(String(e.branchCode))}</td><td><strong>${escapeHtml(e.accN)}</strong></td>` +
-          `<td>${escapeHtml(e.patientName)}</td><td>${escapeHtml(e.contract)}</td><td>${escapeHtml(e.mistake)}</td>` +
+          `<td>${escapeHtml(e.patientName)}</td><td>${escapeHtml(e.contract)}</td><td>${escapeHtml(e.mistake)}${e.workType === "cash" ? ' <span class="badge b-blue" style="font-size:10px;">نقدي</span>' : e.workType === "ajel" ? ' <span class="badge b-purple" style="font-size:10px;">آجل</span>' : ""}</td>` +
           `<td>${escapeHtml(e.notes || "-")}</td><td>${status}` +
           (transferStatusText ? `<div style="font-size:10px;color:var(--muted);margin-top:3px;">حالة التحويل: ${escapeHtml(transferStatusText)}</div>` : "") +
           `</td>` +
@@ -508,6 +508,9 @@
         const contract = document.getElementById("errContract").value.trim();
         const mistakeTyped = document.getElementById("errMistakeSelect").value.trim();
         const notes = document.getElementById("errNotes").value.trim();
+        /* v239 — نوع العمل (نقدي/آجل) اختياري: فاضي = غير محدد */
+        const workTypeEl = document.getElementById("errWorkType");
+        const workType = workTypeEl ? String(workTypeEl.value || "") : "";
         /* v179 — الحفظ ده جاي من «معلق خطأ» في شاشة الاستلام؟ (بنرجعله بعد الحفظ) */
         const fromReceiving = Boolean(pendingErrorDraft && pendingErrorDraft.code === accN);
 
@@ -541,6 +544,7 @@
           contract,
           mistake,
           notes,
+          workType: workType,
           resolved: false,
           deliveredStatus: "معلق",
           createdBy: user.id,
@@ -597,6 +601,7 @@
           mistake,
           error_catalog_id: lookupIds.mistakes[mistake] || null,
           notes: notes || null,
+          work_type: workType || null,
           code_year: parsedCode.valid ? parsedCode.year : null,
           code_month: parsedCode.valid ? parsedCode.month : null,
           is_resolved: false,
@@ -619,6 +624,7 @@
         document.getElementById("errContract").value = "";
         document.getElementById("errNotes").value = "";
         document.getElementById("errMistakeSelect").value = "";
+        if (workTypeEl) workTypeEl.value = "";
         setErrMistakeHint("");
 
         /* v145 — السطر الجديد يبان في الشيت فورًا: لو فلتر فرع تاني مخبّيه، بيتشال */
