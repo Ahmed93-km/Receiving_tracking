@@ -99,12 +99,12 @@
         totals.days = Object.keys(daySet).length;
         totals.avg = totals.days ? Math.round((totals.total / totals.days) * 10) / 10 : 0;
         const bodyRows = agg.map(function (g, idx) {
-          return [idx + 1, g.branchName, g.branchCode, g.cash, g.ajel, g.total, g.days, g.avg];
+          return [idx + 1, g.branchName, g.branchCode, g.reportMonthText || "—", g.uploadDayText || "—", g.cash, g.ajel, g.total, g.days, g.avg];
         });
         return {
           title: "5) تقرير حجم عمل الفروع (نقدي / آجل من ملفات Work amount)",
-          headers: ["الترتيب", "الفرع", "كود الفرع", "عدد النقدي", "عدد الآجل", "الإجمالي", "أيام العمل", "متوسط اليوم"],
-          rows: bodyRows.concat(bodyRows.length ? [["", "الإجمالي", totals.branches + " فرع", totals.cash, totals.ajel, totals.total, totals.days, totals.avg]] : []),
+          headers: ["الترتيب", "الفرع", "كود الفرع", "تاريخ التقرير", "تاريخ الرفع", "عدد النقدي", "عدد الآجل", "الإجمالي", "أيام العمل", "متوسط اليوم"],
+          rows: bodyRows.concat(bodyRows.length ? [["", "الإجمالي", totals.branches + " فرع", "", "", totals.cash, totals.ajel, totals.total, totals.days, totals.avg]] : []),
           rawItems: agg,
           totals: totals,
           stats: stats

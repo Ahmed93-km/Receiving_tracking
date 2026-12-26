@@ -28,6 +28,7 @@
       loading: false,
       error: "",
       lastNote: "",
+      datesMissing: false,
       branchFilter: ""
     };
 
@@ -68,15 +69,32 @@
       return "";
     }
 
+    /* v232 — شهر التقرير من فترة الكود (YYMM). القارئ بيبني الشكل
+       "72-26-12-0001" لكل سطر، فالفترة بتتقرا من غير أي حساب جديد. */
+    function workVolumePeriodOf(code) {
+      const info = (cashState && cashState.report && cashState.report.byCode)
+        ? cashState.report.byCode[code]
+        : null;
+      const formatted = String((info && info.formatted) || "");
+      const m = formatted.match(/^\d{1,3}-(\d{2})-(\d{2})-/);
+      if (!m) return "";
+      const month = Number(m[2]);
+      if (!(month >= 1 && month <= 12)) return "";
+      return "20" + m[1] + "-" + m[2];
+    }
+
     /* أعداد التقرير لكل (فرع + يوم) — نقدي و آجل، من غير المستثنى */
     const workVolumeCalculations = window.AlfaWorkVolumeCalculations.create({
       parseExcluded: cashParseExcluded, digits: cashDigits,
       today: todayCairoStr, branchOf: workVolumeBranchOf,
       isExcluded: workVolumeIsExcluded, hash: workVolumeHash,
-      reportBranchOf: workVolumeReportBranchOf
+      reportBranchOf: workVolumeReportBranchOf,
+      periodOf: workVolumePeriodOf
     });
     const workVolumeCountsOfReport = workVolumeCalculations.countsOfReport;
     const workVolumeCountsDetailed = workVolumeCalculations.countsOfReportDetailed;
+    const workVolumeMonthText = workVolumeCalculations.monthText;
+    const workVolumeDayText = workVolumeCalculations.dayText;
 
 
     /* الخدمة والمستودع بيتبنوا مرة واحدة وقت التحميل، وsb بيتعمل بعدهم في boot().
@@ -99,32 +117,33 @@
 
     /* v231 — رسالة قصيرة للمستخدم بعد كل رفع: اتسجل كام صف، لفين، ولا
        ليه ما اتسجلش. قبل كده كل مسارات الفشل كانت بتسكت خالص. */
-    function workVolumeDayLabel(day) {
-      const m = String(day || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
-      return m ? (m[3] + "/" + m[2] + "/" + m[1]) : String(day || "");
-    }
-
     function workVolumeRowsSummary(rows) {
       const branches = [];
-      const days = [];
+      const months = [];
+      const uploads = [];
       let cash = 0, ajel = 0;
       (rows || []).forEach(function (r) {
         const b = String(r.branch_code || "");
         if (b && branches.indexOf(b) < 0) branches.push(b);
-        const d = String(r.work_day || "");
-        if (d && days.indexOf(d) < 0) days.push(d);
+        const m = String(r.report_month || "");
+        if (m && months.indexOf(m) < 0) months.push(m);
+        const u = String(r.upload_day || "");
+        if (u && uploads.indexOf(u) < 0) uploads.push(u);
         cash += Number(r.cash_count || 0);
         ajel += Number(r.ajel_count || 0);
       });
       const branchText = branches.length === 1
         ? ("فرع " + branches[0])
         : (branches.length ? ("فروع " + branches.slice(0, 3).join(" و") + (branches.length > 3 ? " وغيرها" : "")) : "فرع غير معروف");
-      const dayText = days.length === 1
-        ? ("يوم " + workVolumeDayLabel(days[0]))
-        : (days.length === 2
-          ? ("يومي " + workVolumeDayLabel(days[0]) + " و" + workVolumeDayLabel(days[1]))
-          : (days.length ? (days.length + " أيام") : "من غير تاريخ"));
-      return branchText + " · " + dayText + " · نقدي " + cash + " · آجل " + ajel;
+      months.sort();
+      uploads.sort();
+      const monthText = months.length
+        ? (workVolumeMonthText(months[months.length - 1]) + (months.length > 1 ? " (+" + (months.length - 1) + ")" : ""))
+        : "—";
+      const uploadText = uploads.length
+        ? (workVolumeDayText(uploads[uploads.length - 1]) + (uploads.length > 1 ? " (+" + (uploads.length - 1) + ")" : ""))
+        : "—";
+      return branchText + " · تقرير " + monthText + " · رفع " + uploadText + " · نقدي " + cash + " · آجل " + ajel;
     }
 
     function workVolumeRowCountText(n) {
@@ -153,20 +172,59 @@
       try { if (typeof renderReports === "function") renderReports(); } catch (e) {}
     }
 
-    /* بيتنادى بعد ما التقرير يتقري — أعداد بس، من غير أي مبلغ */
-    async function workVolumeRecordReport(report, fileName) {
+    /* v232 — يوم الرفع الحقيقي: تاريخ الملف نفسه (at) لو معانا، مش النهاردة.
+       التقرير المحفوظ لما يترجع بعد يومين ما ياخدش تاريخ غلط، والبصمة
+       تفضل ثابتة فالرجوع ما بيكرّرش صف. */
+    function workVolumeUploadDayOf(at) {
+      const iso = String(at || "");
+      if (iso) {
+        try {
+          if (typeof toCairoDateStr === "function") {
+            const day = String(toCairoDateStr(new Date(iso)) || "");
+            if (/^\d{4}-\d{2}-\d{2}$/.test(day)) return day;
+          }
+        } catch (e) {}
+        const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (m) return m[1] + "-" + m[2] + "-" + m[3];
+      }
+      return (typeof todayCairoStr === "function") ? String(todayCairoStr() || "") : "";
+    }
+
+    /* v232 — القاعدة بتتفتح في boot()؛ التقرير المحفوظ بيرجع بدري، فالنداء
+       كان بيفشل في صمت. بنستنى شوية لحد ما sb يبقى جاهز. */
+    async function workVolumeWaitForDb(timeoutMs) {
+      const ready = function () {
+        try { return typeof sb !== "undefined" && !!sb && typeof sb.rpc === "function"; }
+        catch (e) { return false; }
+      };
+      if (ready()) return true;
+      const deadline = Date.now() + (timeoutMs || 20000);
+      while (Date.now() < deadline) {
+        await new Promise(function (resolve) { setTimeout(resolve, 700); });
+        if (ready()) return true;
+      }
+      return ready();
+    }
+
+    /* بيتنادى بعد ما التقرير يتقري — أعداد بس، من غير أي مبلغ.
+       options: { at: وقت التقرير الأصلي، quiet: مفيش رسالة لو مافيش جديد } */
+    async function workVolumeRecordReport(report, fileName, options) {
+      const opts = options || {};
+      const quiet = !!opts.quiet;
       try {
         if (typeof cashExcludedLoad === "function" && !cashExcludedState.loaded) {
           try { await cashExcludedLoad(); } catch (e) {}
         }
-        const out = workVolumeCountsDetailed(report, fileName);
+        const uploadDay = workVolumeUploadDayOf(opts.at);
+        const out = workVolumeCountsDetailed(report, fileName, { uploadDay: uploadDay });
         const rows = out.rows;
         const stats = out.stats || {};
         if (!rows.length) {
-          workVolumeNotify(workVolumeEmptyText(stats), "bad");
+          if (!quiet) workVolumeNotify(workVolumeEmptyText(stats), "bad");
           return { ok: false, reason: "empty" };
         }
         await workVolumeFlushQueue();
+        await workVolumeWaitForDb(20000);
         const res = await workVolumeSend(rows);
         workVolumeState.loaded = false;
         if (!res || !res.ok) {
@@ -178,7 +236,7 @@
         const inserted = (res.inserted === null || res.inserted === undefined) ? null : Number(res.inserted);
         const summary = workVolumeRowsSummary(rows);
         if (inserted === 0) {
-          workVolumeNotify("حجم العمل: الأعداد دي كانت متسجلة قبل كده — مفيش جديد اتضاف (" + summary + ").", "ok");
+          if (!quiet) workVolumeNotify("حجم العمل: الأعداد دي كانت متسجلة قبل كده — مفيش جديد اتضاف (" + summary + ").", "ok");
         } else if (inserted !== null && inserted < rows.length) {
           workVolumeNotify("حجم العمل: اتسجل " + workVolumeRowCountText(inserted) + " من " + rows.length + " (الباقي كان متسجل قبل كده) — " + summary + ".", "ok");
         } else {
@@ -221,7 +279,8 @@
           if (workVolumeQueueRead().length) await workVolumeFlushQueue();
         } catch (e) {}
         const out = await workVolumeRepository.loadRows();
-        workVolumeState.rows = out;
+        workVolumeState.rows = (out && out.rows) || [];
+        workVolumeState.datesMissing = !!(out && out.legacy);
         workVolumeState.loaded = true;
       } catch (e) {
         const raw = (typeof pgErrorText === "function") ? pgErrorText(e) : String((e && e.message) || e);
@@ -257,11 +316,20 @@
         data, workVolumeBranchOptions(), workVolumeState.branchFilter,
         escapeHtml, reportEmptyHeadline
       );
+      const notes = [];
+      /* v232 — سكربت 18 لسه ما اتشغّلش: بنقولها صريحة بدل عمودين فاضيين */
+      if (workVolumeState.datesMissing) {
+        notes.push("سكربت 18 لسه ما اتشغّلش: عمودي «تاريخ التقرير» و«تاريخ الرفع» مش موجودين في القاعدة. "
+          + "شغّله وأعد تحميل الصفحة، والأعداد اللي اتسجلت قبل كده هتفضل زي ما هي.");
+      }
       const note = String(workVolumeState.lastNote || "");
-      if (!note) return html;
-      return '<p class="wv-note" style="margin:0 0 10px; padding:8px 10px; border-radius:8px; '
-        + 'background:var(--surface-2, #f3f6fa); font-size:12px; line-height:1.8;">'
-        + escapeHtml(note) + '</p>' + html;
+      if (note) notes.push(note);
+      if (!notes.length) return html;
+      return notes.map(function (text) {
+        return '<p class="wv-note" style="margin:0 0 10px; padding:8px 10px; border-radius:8px; '
+          + 'background:var(--surface-2, #f3f6fa); font-size:12px; line-height:1.8;">'
+          + escapeHtml(text) + '</p>';
+      }).join("") + html;
     }
 
     /* الجملة اللي بتقول الفترة، أو «مفيش بيانات» لو مفيش فترة */

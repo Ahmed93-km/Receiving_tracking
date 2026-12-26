@@ -101,7 +101,7 @@
       if (reportKey === "r_workvolume") {
         return {
           source: workVolumeReportRows(),
-          haystack: (r) => [r.branchName, r.branchCode, r.day]
+          haystack: (r) => [r.branchName, r.branchCode, r.day, r.reportMonth, r.uploadDay]
         };
       }
       if (reportKey === "r_barcode") {
