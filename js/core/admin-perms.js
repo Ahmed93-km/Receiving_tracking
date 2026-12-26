@@ -134,23 +134,29 @@
           )
           .join("") || `<tr><td colspan="7" style="text-align:center; color: var(--muted);">لا توجد حركات مسجلة</td></tr>`;
 
-      document.getElementById("archiveTableBody").innerHTML =
-        state.archivedItems
-          .map(
-            (a, idx) => `
-              <tr>
-                <td>${escapeHtml(a.kind)}</td>
-                <td><strong>${escapeHtml(a.ref)}</strong>${a.withRows ? `<div style="font-size:11px;color:var(--muted);margin-top:2px;">${escapeHtml(a.withRows)}</div>` : ""}</td>
-                <td>${escapeHtml(a.reason)}</td>
-                <td>${escapeHtml(a.by)}</td>
-                <td>${escapeHtml(a.at)}</td>
-                <td>${a.orphan
-                  ? '<span style="font-size:11px;color:var(--muted);">بيتصحح بسكربت المطابقة</span>'
-                  : `<div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;"><button type="button" class="btn-accent" style="padding:4px 8px;font-size:11px;" data-onclick="restoreArchived(${idx})" ${canRestoreArchived(a) ? "" : "disabled"}>إخراج من الأرشيف</button><button type="button" class="btn-danger" style="padding:4px 8px;font-size:11px;" data-onclick="deleteArchived(${idx})">حذف</button></div>`}</td>
-              </tr>
-            `
-          )
-          .join("") || `<tr><td colspan="6" style="text-align:center; color: var(--muted);">الأرشيف فارغ</td></tr>`;
+      renderArchiveTable();
+    }
+
+    /* v233 — رسم جدول الأرشيف لوحده عشان يتختبر ويتنادى من مكانه */
+    function renderArchiveTable() {
+  document.getElementById("archiveTableBody").innerHTML =
+    state.archivedItems
+      .map(
+        (a, idx) => `
+          <tr>
+            <td style="text-align:center;">${archiveCanDelete(a) ? `<input type="checkbox" data-onchange="archiveTogglePick(this)" data-archive-key="${escapeHtml(archiveKeyOf(a))}" aria-label="تحديد ${escapeHtml(a.ref)}" ${archiveIsPicked(archiveKeyOf(a)) ? "checked" : ""} />` : ""}</td>
+            <td>${escapeHtml(a.kind)}</td>
+            <td><strong>${escapeHtml(a.ref)}</strong>${(a.withRows || a.note) ? `<div style="font-size:11px;color:var(--muted);margin-top:2px;">${escapeHtml(a.withRows || a.note)}</div>` : ""}</td>
+            <td>${escapeHtml(a.reason)}</td>
+            <td>${escapeHtml(a.by)}</td>
+            <td>${escapeHtml(a.at)}</td>
+            <td><div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;"><button type="button" class="btn-accent" style="padding:4px 8px;font-size:11px;" data-onclick="restoreArchived(${idx})" ${(!a.orphan && canRestoreArchived(a)) ? "" : "disabled"}>إخراج من الأرشيف</button>${archiveCanDelete(a) ? `<button type="button" class="btn-danger" style="padding:4px 8px;font-size:11px;" data-onclick="deleteArchived(${idx})">حذف</button>` : ""}</div></td>
+          </tr>
+        `
+      )
+      .join("") || `<tr><td colspan="7" style="text-align:center; color: var(--muted);">الأرشيف فارغ</td></tr>`;
+  /* v233 — تزامن عمود التحديد وزر «حذف المحدد» مع القايمة المعروضة */
+  try { if (typeof archiveSyncPickBar === "function") archiveSyncPickBar(); } catch (e) {}
     }
 
     let permsModalUserId = null;
@@ -163,6 +169,7 @@
   /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
   root.applyAdminTabAccess = applyAdminTabAccess;
   root.renderAdminPanels = renderAdminPanels;
+  root.renderArchiveTable = renderArchiveTable;
   root.permsModalUserId = permsModalUserId;
   root.canManagePermissions = canManagePermissions;
   /* record-identity.js بتصفّر التبويب عند الخروج: لازم getter/setter مش نسخة. */

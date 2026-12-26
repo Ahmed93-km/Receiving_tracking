@@ -666,8 +666,9 @@
           withRows: childrenSummary(codeChildren(t.barcode))
         });
       });
-      /* سطور اتعملت أرشيف لوحدها قبل قاعدة «الكود كله»: بتتعرض عشان ما تختفيش،
-         ومفيش زرار عليها — بتتصحح بسكربت المطابقة. */
+      /* سطور اتعملت أرشيف لوحدها قبل قاعدة «الكود كله»: بتتعرض عشان ما تختفيش.
+         v233 — بتتعرض بكودها الحقيقي وبزرار حذف نهائي (بنفس نافذة التأكيد)،
+         والإخراج من الأرشيف بيفضل مقفول عليها لأن مفيش تحويل مؤرشف ترجع له. */
       const orphanSpecs = [
         { table: "transfer_errors", kind: "خطأ", rows: scopeRows(state.errors || [], "createdBy"), ref: function (e) { return e.accN; } },
         { table: "relations_cases", kind: "ملف علاقات", rows: scopeRows(state.relationsCases || [], "openedBy"), ref: function (r) { return r.barcode; } },
@@ -678,8 +679,12 @@
         spec.rows.filter(function (row) {
           return row.archived && !archivedTransfers.some(function (t) { return String(t.barcode) === String(spec.ref(row) || ""); });
         }).forEach(function (row) {
+          const rowCode = String(spec.ref(row) || "").trim();
           list.push({
-            table: spec.table, kind: spec.kind + " — سطر من غير كود مؤرشف", ref: spec.ref(row) || "-",
+            table: spec.table, kind: spec.kind, ref: rowCode || "—",
+            codeMissing: !rowCode,
+            /* v233 — الكود هو اللي بيتعرض في عمود المرجع، والملاحظة تحتيه */
+            note: rowCode ? "سطر مؤرشف لوحده — من غير كود مؤرشف" : "السطر ده مالوش كود مسجل في القاعدة",
             statusLabel: "", orphan: true,
             reason: row.archiveReason || "بدون سبب", by: row.archivedByName || "-",
             at: row.archivedAtText || "-", atIso: row.archivedAt || "", rawId: row.id

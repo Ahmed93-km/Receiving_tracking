@@ -517,51 +517,188 @@
       ["transfer_lifecycle_events", "barcode_full"]
     ];
 
-    function deleteArchivedCode(entry, reason) {
+    /* ============================================================
+       v233 — حذف نهائي من الأرشيف: تأكيد واحد بس (موافق / إلغاء)، من غير
+       كتابة كلمة «حذف» ولا خانة سبب. النافذة موحّدة (js/screens/confirm-dialog.js)
+       وبتستخدمها كل مسارات الحذف من الأرشيف، فردي أو متعدد.
+       ============================================================ */
+    function archiveAsk(options) {
+      if (typeof window.alfaConfirm === "function") return window.alfaConfirm(options);
+      const text = String((options && options.text) || "");
+      return Promise.resolve(typeof window.confirm === "function" ? window.confirm(text) : false);
+    }
+
+    /* التحديد المتعدد: المفتاح table:rawId مش ترتيب الصف، فمايتأثرش بالترتيب
+       ولا بإعادة الرسم، وبيتفضّى لما السجل يختفي من القايمة. */
+    const archivePicked = new Set();
+    function archiveKeyOf(entry) {
+      const table = String((entry && entry.table) || "");
+      const id = (entry && entry.rawId == null) ? "" : String(entry.rawId);
+      return table + ":" + id;
+    }
+    function archiveCanDelete(entry) {
+      /* v233 — السطور المؤرشفة لوحدها (orphan) بقت تتحذف كمان، بكودها وبزرار
+         حذف نهائي. اللي ماينفعش يتحدد هو السجل اللي مالوش معرّف في القاعدة. */
+      if (!entry || entry.rawId == null) return false;
+      return Boolean(isActiveAdmin() || hasPerm("archive.delete"));
+    }
+    function archivePickPrune() {
+      const live = new Set((state.archivedItems || []).map(archiveKeyOf));
+      Array.from(archivePicked).forEach(function (k) { if (!live.has(k)) archivePicked.delete(k); });
+    }
+    function archivePickedEntries() {
+      archivePickPrune();
+      return (state.archivedItems || []).filter(function (a) { return archivePicked.has(archiveKeyOf(a)); });
+    }
+    function archiveSyncPickBar() {
+      archivePickPrune();
+      const n = archivePicked.size;
+      const btn = document.getElementById("btnArchiveDeleteSelected");
+      if (btn) {
+        btn.textContent = "حذف المحدد (" + n + ")";
+        btn.disabled = n === 0;
+      }
+      const all = document.getElementById("archivePickAll");
+      if (all) {
+        const list = (state.archivedItems || []).filter(archiveCanDelete);
+        const picked = list.filter(function (a) { return archivePicked.has(archiveKeyOf(a)); }).length;
+        all.checked = list.length > 0 && picked === list.length;
+        all.indeterminate = picked > 0 && picked < list.length;
+        all.disabled = list.length === 0;
+      }
+    }
+    root.archiveKeyOf = archiveKeyOf;
+    root.archiveCanDelete = archiveCanDelete;
+    root.archiveSyncPickBar = archiveSyncPickBar;
+    root.archivePickedKeys = function () { return Array.from(archivePicked); };
+    root.archiveIsPicked = function (key) { return archivePicked.has(String(key || "")); };
+    root.archiveClearPicked = function () { archivePicked.clear(); archiveSyncPickBar(); };
+
+    window.archiveTogglePick = function (el) {
+      if (!el) return;
+      const key = String(el.dataset.archiveKey || "");
+      if (!key) return;
+      if (el.checked) archivePicked.add(key); else archivePicked.delete(key);
+      archiveSyncPickBar();
+    };
+
+    window.archiveToggleAll = function (el) {
+      const list = (state.archivedItems || []).filter(archiveCanDelete);
+      if (el && el.checked) list.forEach(function (a) { archivePicked.add(archiveKeyOf(a)); });
+      else list.forEach(function (a) { archivePicked.delete(archiveKeyOf(a)); });
+      try { renderAdminPanels(); } catch (e) { archiveSyncPickBar(); }
+    };
+
+    async function deleteArchivedCodeWork(entry) {
       const code = String(entry.ref || "");
       const transferId = entry.rawId;
-      if (!code || transferId == null) { showToast("الكود غير معروف — مفيش حذف"); return; }
-      showWriteIssue("admin","");
-      enqueueWrite("حذف الكود من الأرشيف " + code, async () => {
-        try {
-          for (const pair of CODE_CHILD_DELETES) {
-            await dbDeleteWhere(pair[0], pair[1], [code]);
-          }
-          await dbDeleteIds("transfers", [transferId]);
-        } catch (error) {
-          showToast("فشل حذف الكود — لسه في الأرشيف. " + pgErrorText(error));
-          throw error;
-        }
-        stateStore.update("archive.transferDeleted", function () {
+      if (!code || transferId == null) throw new Error("الكود غير معروف — مفيش حذف");
+      for (const pair of CODE_CHILD_DELETES) {
+        await dbDeleteWhere(pair[0], pair[1], [code]);
+      }
+      await dbDeleteIds("transfers", [transferId]);
+      stateStore.update("archive.transferDeleted", function () {
         state.transfers = state.transfers.filter(x => !sameId(x.id, transferId));
         state.errors = state.errors.filter(x => String(x.accN || "") !== code);
         state.relationsCases = state.relationsCases.filter(x => String(x.barcode || "") !== code);
         state.exceptions = state.exceptions.filter(x => String(x.barcode || "") !== code);
         state.dispatches = state.dispatches.filter(x => String(x.barcode || "") !== code);
         state.lifecycle = state.lifecycle.filter(x => String(x.barcode || "") !== code);
+      });
+      addAuditLog("الأرشيف", "حذف نهائي من الأرشيف", code, "-");
+    }
+
+    async function deleteArchivedRowWork(entry) {
+      const id = entry.rawId;
+      if (id == null) throw new Error("السجل غير معروف — مفيش حذف");
+      await dbDeleteIds(entry.table, [id]);
+      if (entry.table === "transfer_errors") state.errors = state.errors.filter(x => !sameId(x.id, id));
+      else if (entry.table === "relations_cases") state.relationsCases = state.relationsCases.filter(x => !sameId(x.id, id));
+      else if (entry.table === "transfer_exceptions") state.exceptions = state.exceptions.filter(x => !sameId(x.id, id));
+      else if (entry.table === "branch_dispatches") state.dispatches = state.dispatches.filter(x => !sameId(x.id, id));
+      addAuditLog("الأرشيف", "حذف نهائي من الأرشيف", entry.ref, "-");
+    }
+
+    /* الحذف بيمشي في طابور الكتابة زي باقي البرنامج، وبيرجع true لو نجح.
+       أخطاء القاعدة بتتعرض من الطابور نفسه (showWriteIssue + تقرير الأعطال). */
+    function deleteArchivedEntry(entry) {
+      return new Promise(function (resolve) {
+        let ok = false;
+        enqueueWrite("حذف نهائي من الأرشيف " + (entry.ref || ""), async function () {
+          try {
+            if (entry.table === "transfers") await deleteArchivedCodeWork(entry);
+            else await deleteArchivedRowWork(entry);
+            ok = true;
+          } finally {
+            resolve(ok);
+          }
         });
-        addAuditLog("الأرشيف","حذف الكود من الأرشيف - السبب: "+reason,code,"-");
-        state.archivedItems = buildArchiveList();
-        saveState(); renderAll(); showToast("تم حذف الكود وسطوره من الأرشيف");
       });
     }
 
-    window.deleteArchived = function (idx) {
-      if (!hasPerm("archive.delete") && !isActiveAdmin()) { showToast("الحذف من الأرشيف متاح لمدير النظام أو صاحب الصلاحية فقط"); return; }
-      const entry=state.archivedItems[idx]; if(!entry)return;
-      const reason=prompt("اكتب سبب حذف السجل من الأرشيف:");
-      if(reason===null)return;
-      if(!reason.trim()){showToast("يجب كتابة سبب الحذف");return;}
-      if(prompt(`اكتب كلمة حذف لتأكيد حذف ${entry.ref}:`)!=="حذف"){showToast("لم يتم تأكيد الحذف");return;}
-      if (entry.table === "transfers") { deleteArchivedCode(entry, reason); return; }
-      enqueueWrite("حذف السجل من الأرشيف " + entry.ref, async () => {
-        await dbDeleteIds(entry.table, [entry.rawId]);
-        if(entry.table==="transfer_errors") state.errors=state.errors.filter(x=>x.id!==entry.rawId);
-        else if(entry.table==="branch_dispatches") state.dispatches=state.dispatches.filter(x=>x.id!==entry.rawId);
-        addAuditLog("الأرشيف","حذف سجل من الأرشيف - السبب: "+reason,entry.ref,"-");
-        state.archivedItems = buildArchiveList();
-        saveState(); renderAll(); showToast("تم حذف السجل من الأرشيف");
+    async function archiveDeleteAfterConfirm(entries) {
+      let done = 0;
+      for (const entry of entries) {
+        const ok = await deleteArchivedEntry(entry);
+        if (ok) done += 1;
+      }
+      state.archivedItems = buildArchiveList();
+      entries.forEach(function (e) { archivePicked.delete(archiveKeyOf(e)); });
+      saveState(); renderAll();
+      archiveSyncPickBar();
+      if (done === entries.length) {
+        showToast(entries.length === 1 ? "اتحذف نهائي من الأرشيف" : ("اتحذف " + done + " سجل من الأرشيف"));
+      } else if (done) {
+        showToast("اتحذف " + done + " من " + entries.length + " — الباقي فشل، راجع رسالة الخطأ");
+      } else {
+        showToast("مفيش حاجة اتحذفت — راجع رسالة الخطأ");
+      }
+      return done;
+    }
+
+    function archiveConfirmText(entries) {
+      const codes = entries.map(function (e) { return String(e.ref || "-"); });
+      const head = entries.length === 1
+        ? ("هيتم حذف «" + codes[0] + "» نهائي من الأرشيف")
+        : ("هيتم حذف " + entries.length + " سجل نهائي من الأرشيف:\n" + codes.slice(0, 8).join(" · ") + (codes.length > 8 ? " … وغيرهم" : ""));
+      const extra = (entries.length === 1 && entries[0].withRows) ? ("\nمع سطوره المرتبطة: " + entries[0].withRows) : "";
+      return head + extra + "\nالحذف نهائي ومش هينفع يترجع.";
+    }
+
+    window.deleteArchived = async function (idx) {
+      if (!isActiveAdmin() && !hasPerm("archive.delete")) { showToast("الحذف من الأرشيف متاح لمدير النظام أو صاحب الصلاحية فقط"); return; }
+      const entry = state.archivedItems[idx];
+      if (!entry) return;
+      if (!archiveCanDelete(entry)) { showToast("السجل ده مالوش معرّف في القاعدة — مفيش حذف"); return; }
+      const ok = await archiveAsk({
+        title: "حذف نهائي من الأرشيف",
+        badge: String(entry.ref || ""),
+        text: archiveConfirmText([entry]),
+        okText: "موافق — احذف"
       });
+      if (!ok) return;
+      await archiveDeleteAfterConfirm([entry]);
+    };
+
+    window.archiveDeleteSelected = async function () {
+      if (!isActiveAdmin() && !hasPerm("archive.delete")) { showToast("الحذف من الأرشيف متاح لمدير النظام أو صاحب الصلاحية فقط"); return; }
+      const picked = archivePickedEntries();
+      if (!picked.length) { showToast("مفيش سجلات محددة"); return; }
+      /* كلهم أو مفيش: لو سجل واحد مش مسموح، العملية كلها بتتلغي وبنسمّيه */
+      const blocked = picked.filter(function (a) { return !archiveCanDelete(a); });
+      if (blocked.length) {
+        const names = blocked.slice(0, 5).map(function (a) { return String(a.ref || "-"); }).join(" · ");
+        showToast("مش هينفع تحذف: " + names + (blocked.length > 5 ? " وغيرهم" : "") + " — العملية اتلغت كلها، شيلهم من التحديد وجرّب تاني");
+        return;
+      }
+      const ok = await archiveAsk({
+        title: "حذف نهائي من الأرشيف",
+        badge: picked.length + " سجل",
+        text: archiveConfirmText(picked),
+        okText: "موافق — احذف " + picked.length
+      });
+      if (!ok) return;
+      await archiveDeleteAfterConfirm(picked);
     };
 
     function syncBranchLookupFields(){
