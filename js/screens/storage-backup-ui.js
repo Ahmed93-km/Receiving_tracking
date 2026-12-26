@@ -534,6 +534,37 @@
       };
 
       showToast("جارٍ استرداد النسخة الاحتياطية...");
+      /* v225 — الاستعادة كلها في معاملة واحدة. لو الدالة مش موجودة بنكمل
+         بالطريقة القديمة ونقول للمستخدم إنها مش في معاملة واحدة. */
+      let atomicRestore = null;
+      try {
+        const atomicRes = await window.AlfaAtomic.call("restoreBackup", {
+          p_idem: window.AlfaAtomic.keyFor("restore:" + (backup.createdAt || "manual")),
+          p_payload: payload
+        });
+        if (atomicRes.ok && atomicRes.data) atomicRestore = atomicRes.data;
+        else if (atomicRes.missing) showToast(window.AlfaAtomic.missingText("restoreBackup"));
+      } catch (atomicError) {
+        const text = "فشل الاسترداد: " + pgErrorText(atomicError) + " — مفيش أي حاجة اتحفظت (المعاملة اتلغت).";
+        const info = document.getElementById("backupFileInfo");
+        if (info) info.textContent = text;
+        showToast(text);
+        return;
+      }
+      if (atomicRestore) {
+        window.AlfaAtomic.clearKey("restore:" + (backup.createdAt || "manual"));
+        problems.push.apply(problems, []);
+        try {
+          await loadEverything(); populateSelects(); renderAll(); loadStorageStats();
+        } catch (e) { problems.push("reload: " + pgErrorText(e)); }
+        const infoOk = document.getElementById("backupFileInfo");
+        const saved = (atomicRestore.inserted != null) ? atomicRestore.inserted : "?";
+        if (infoOk) infoOk.textContent = "تم استرداد النسخة الاحتياطية كاملة في معاملة واحدة (" + saved + " سجل).";
+        showToast("تم استرداد النسخة الاحتياطية بنجاح");
+        selectedRestoreBackup = null;
+        addAuditLog("النسخ الاحتياطي", "استرداد نسخة احتياطية", "-", "معاملة واحدة: " + saved + " سجل");
+        return;
+      }
       await step("branches", function () { return dbInsertMany("branches", payload.branches); });
       for (const spec of payload.lookups) {
         await step(spec.table, function () { return dbInsertMany(spec.table, [spec.row]); });

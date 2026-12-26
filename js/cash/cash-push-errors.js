@@ -301,8 +301,66 @@
         return null;
       };
 
-      for (let i = 0; i < rows.length; i++) {
-        const row = rows[i];
+      /* v225 — «أضف إلى أخطاء الفروع» في نداء واحد: كل الكودات في معاملة واحدة.
+         لو أي سطر فشل مفيش أي سطر بيتحفظ، والرسالة بتقول كده بصراحة. */
+      let bulkDone = false;
+      const bulkKey = "errors:" + String(now).slice(0, 10) + ":" + rows.length + ":" + rows.map(function (r) { return r.digits; }).join(",").slice(0, 120);
+      try {
+        const bulkRows = rows.map(function (row) { return cashErrorPayload(row, existing.get(row.digits) || null, me, now); });
+        const bulkRes = await window.AlfaAtomic.call("errorsBulkAdd", {
+          p_idem: window.AlfaAtomic.keyFor(bulkKey),
+          p_rows: bulkRows
+        });
+        if (bulkRes.ok && bulkRes.data) {
+          const ids = Array.isArray(bulkRes.data.ids) ? bulkRes.data.ids : [];
+          rows.forEach(function (row, idx) {
+            const payload = bulkRows[idx] || {};
+            const savedId = ids[idx] != null ? ids[idx] : null;
+            cashState.pushed[row.digits] = { id: savedId, at: now };
+            delete cashState.pushFailed[row.digits];
+            try { reviewerActivityLog("error", row.digits, { reason: String(payload.mistake || ""), branch: String(payload.branch || row.branchCode || "") }); } catch (e) {}
+            state.errors.unshift({
+              id: savedId || uuid(),
+              transferId: payload.transfer_id,
+              branchCode: payload.branch_code,
+              branch: payload.branch,
+              accN: payload.acc_n,
+              codeYear: payload.code_year,
+              codeMonth: payload.code_month,
+              patientName: payload.patient_name || "",
+              contract: payload.contract || "",
+              mistake: payload.mistake,
+              notes: payload.notes || "",
+              resolved: false,
+              deliveredStatus: "معلق",
+              createdBy: me.id || "",
+              createdByName: me.fullName || "",
+              createdAt: now,
+              createdAtText: formatTimestamp(now),
+              archived: false,
+              isManualEntry: payload.is_manual_entry
+            });
+            ok++;
+            const rr = resultFor(row.digits);
+            if (rr) { rr.status = "اتضاف"; rr.message = ""; }
+          });
+          window.AlfaAtomic.clearKey(bulkKey);
+          bulkDone = true;
+        } else if (bulkRes.missing) {
+          showToast(window.AlfaAtomic.missingText("errorsBulkAdd"));
+        }
+      } catch (bulkError) {
+        const failText = "مفيش أي سطر اتحفظ — " + pgErrorText(bulkError);
+        cashState.pushNote = failText;
+        cashState.pushBanner = failText;
+        showToast(failText);
+        cashRenderResults();
+        return;
+      }
+
+      const loopRows = bulkDone ? [] : rows;
+      for (let i = 0; i < loopRows.length; i++) {
+        const row = loopRows[i];
         const payload = cashErrorPayload(row, existing.get(row.digits) || null, me, now);
         try {
           const saved = await dbInsert("transfer_errors", payload);

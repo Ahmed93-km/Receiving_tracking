@@ -221,14 +221,13 @@
             <td>${escapeHtml((linked && linked.patientName) || "-")}</td>
             <td>${escapeHtml((linked && linked.contract) || "-")}</td>
             <td>${escapeHtml(x.grantedBy || "-")}</td>
-            <td>${escapeHtml(x.internalResp || "-")}</td>
             <td>${escapeHtml(x.notes || "-")}</td>
             <td>${escapeHtml(x.approvedByName || "-")}</td>
             <td>${statusCell}</td>
             <td>${actionCell}</td>
           </tr>`;
           }).join("")
-        : `<tr><td colspan="11" style="text-align:center;color:var(--muted);">لا توجد استثناءات مسجلة</td></tr>`;
+        : `<tr><td colspan="10" style="text-align:center;color:var(--muted);">لا توجد استثناءات مسجلة</td></tr>`;
     }
     window.renderExceptionsTable = guard(renderExceptionsTable); /* v216: مدخل من index.html */
 

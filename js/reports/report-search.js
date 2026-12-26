@@ -55,9 +55,46 @@
       }
     }
 
+    /* v221 — فلتر الفرع لتقرير الأخطاء بس. باقي التقارير بتخفي الخانة وتتجاهل قيمتها. */
+    let reportBranchTab = null;
+    function reportBranchValue() {
+      if (activeReportTab !== "r_errors") return "";
+      const el = document.getElementById("reportBranchFilter");
+      return el ? String(el.value || "") : "";
+    }
+    function syncReportBranchOptions() {
+      const field = document.getElementById("reportBranchField");
+      const sel = document.getElementById("reportBranchFilter");
+      if (!field || !sel) return;
+      const show = activeReportTab === "r_errors";
+      field.style.display = show ? "" : "none";
+      if (!show) return;
+      if (reportBranchTab !== activeReportTab) {
+        reportBranchTab = activeReportTab;
+        const list = (typeof BRANCHES !== "undefined" && Array.isArray(BRANCHES)) ? BRANCHES : [];
+        const opts = list
+          .filter(function (b) { return b && b.code != null && b.name; })
+          .map(function (b) { return `<option value="${escapeHtml(String(b.code))}">${escapeHtml(String(b.name))} (${escapeHtml(String(b.code))})</option>`; })
+          .join("");
+        sel.innerHTML = '<option value="">كل الفروع</option>' + opts;
+        sel.value = "";
+      }
+    }
     function reportStatusFilterValue(reportKey) {
       if (reportKey !== activeReportTab) return "";
       return String(document.getElementById("reportStatusFilter")?.value || "");
+    }
+
+
+    /* v218 — الأربع تقارير بتقرا من القاعدة. لو الوحدة لسه ما جابتش نتيجة
+       (أول رسم أو الاستعلام فشل)، بنرجع للشريحة المحمّلة عشان الشاشة تفضل شغالة. */
+    function dbSource(key) {
+      if (!window.AlfaReportDb || !window.AlfaReportDb.isDbReport(key)) return null;
+      const all = window.AlfaReportDb.allRowsFor(key);
+      if (all) return all;                     /* v218.1 — وقت التصدير: كل الصفوف المطابقة */
+      const meta = window.AlfaReportDb.metaFor(key);
+      if (!meta) { try { window.AlfaReportDb.ensure(key); } catch (e) {} return null; }
+      return meta.error ? [] : meta.rows;
     }
 
     function reportSpec(reportKey) {
@@ -69,24 +106,24 @@
       }
       if (reportKey === "r_barcode") {
         return {
-          source: scopeRows(state.transfers, "receivedBy"),
+          source: dbSource("r_barcode") || scopeRows(state.transfers, "receivedBy"),
           haystack: (t) => [t.barcode, t.branchName, t.patientName, t.receivedByName, (STATUS_LABELS[t.status] || {}).text, t.status]
         };
       }
       if (reportKey === "r_errors") {
         return {
-          source: scopeRows(state.errors, "createdBy"),
+          source: dbSource("r_errors") || scopeRows(state.errors, "createdBy"),
           haystack: (e) => [e.accN, e.branch, e.patientName, e.contract, e.mistake, e.notes, e.createdByName]
         };
       }
       if (reportKey === "r_relations") {
         return {
-          source: scopeRelations(state.relationsCases),
+          source: dbSource("r_relations") || scopeRelations(state.relationsCases),
           haystack: (r) => [r.barcode, r.branchName, r.repName, r.notes, relationPatientName(r)]
         };
       }
       return {
-        source: scopeRows(state.exceptions, "approvedBy"),
+        source: dbSource("r_exceptions") || scopeRows(state.exceptions, "approvedBy"),
         haystack: (x) => [x.barcode, x.branchName, x.grantedBy, x.internalResp, x.notes, x.approvedByName]
       };
     }
@@ -158,6 +195,8 @@
   root.reportShowArchived = reportShowArchived;
   root.syncReportStatusOptions = syncReportStatusOptions;
   root.updateReportCodeMonths = updateReportCodeMonths;
+  root.syncReportBranchOptions = syncReportBranchOptions;
+  root.reportBranchValue = reportBranchValue;
 
   /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
   root.reportShowArchived = reportShowArchived;
@@ -166,6 +205,8 @@
   root.reportRowCodeMonth = reportRowCodeMonth;
   root.reportCodeMonthLabel = reportCodeMonthLabel;
   root.updateReportCodeMonths = updateReportCodeMonths;
+  root.syncReportBranchOptions = syncReportBranchOptions;
+  root.reportBranchValue = reportBranchValue;
   root.reportDateAndCodeMonthText = reportDateAndCodeMonthText;
   root.getFilteredReportData = getFilteredReportData;
 })(window);

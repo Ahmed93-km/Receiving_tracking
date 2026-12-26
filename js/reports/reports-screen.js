@@ -64,6 +64,19 @@
       renderReports();
     };
 
+    window.reportPageNext = function () {
+      if (!window.AlfaReportDb) return;
+      window.AlfaReportDb.setPage(activeReportTab, window.AlfaReportDb.pageFor(activeReportTab) + 1);
+    };
+    window.reportPagePrev = function () {
+      if (!window.AlfaReportDb) return;
+      window.AlfaReportDb.setPage(activeReportTab, window.AlfaReportDb.pageFor(activeReportTab) - 1);
+    };
+    window.retryReportLoad = function () {
+      if (window.AlfaReportDb) window.AlfaReportDb.reload(activeReportTab);
+      renderReports();
+    };
+
     function renderReports() {
       /* v212 — تبويب «حجم عمل الفروع» للمدير والمشرف بس */
       const wvAllowed = workVolumeAllowed();
@@ -81,17 +94,56 @@
       }
 
       syncReportStatusOptions();
+      if (typeof syncReportBranchOptions === "function") syncReportBranchOptions();
       updateReportCodeMonths();
       const scopePill = document.getElementById("reportScopeLabel");
       if (scopePill) scopePill.textContent = myDataScope() === "all" ? "بتشوف: كل البيانات" : "بياناتك بس";
+      /* v218 — الأربع تقارير بتسأل القاعدة بالفلتر اللي على الشاشة، والإجمالي
+         بييجي من count على نفس الاستعلام مش من طول المصفوفة. */
+      const dbReport = Boolean(window.AlfaReportDb && window.AlfaReportDb.isDbReport(activeReportTab));
+      if (dbReport) window.AlfaReportDb.ensure(activeReportTab);
+      const dbMeta = dbReport ? window.AlfaReportDb.metaFor(activeReportTab) : null;
       const current = getFilteredReportData(activeReportTab);
       const countEl = document.getElementById("reportMatchCount");
       if (countEl) {
         const st = current.stats;
-        const _sl = window.__v202Slice || null;
-        const _cap = (_sl && _sl.total !== null && _sl.total > _sl.got)
-          ? ` (من إجمالي ${_sl.total.toLocaleString("en-US")} في الفترة)` : "";
-        countEl.textContent = `مطابق: ${st.matched} من ${st.base}${_cap}`;
+        if (dbMeta && dbMeta.error) {
+          countEl.textContent = "تعذر قراءة التقرير من قاعدة البيانات";
+        } else if (dbMeta && dbMeta.total !== null) {
+          /* matched = الصفوف المعروضة، total = الإجمالي الحقيقي في القاعدة */
+          countEl.textContent = `مطابق: ${st.matched.toLocaleString("en-US")} من ${dbMeta.total.toLocaleString("en-US")}`;
+        } else {
+          const _sl = window.__v202Slice || null;
+          const _cap = (_sl && _sl.total !== null && _sl.total > _sl.got)
+            ? ` (من إجمالي ${_sl.total.toLocaleString("en-US")} في الفترة)` : "";
+          countEl.textContent = `مطابق: ${st.matched} من ${st.base}${_cap}`;
+        }
+      }
+
+      /* v219 — تنقل بين الصفحات: 300 صفحة أولى مش سقف. نفس الاستعلام ونفس الترتيب،
+         والإجمالي من count. */
+      let pager = document.getElementById("reportPager");
+      if (!pager) {
+        pager = document.createElement("div");
+        pager.id = "reportPager";
+        pager.className = "report-pager";
+        pager.style.cssText = "display:none; gap:8px; align-items:center; justify-content:flex-end; margin:6px 0 10px; font-size:12px;";
+        const host = document.getElementById("reportMatchCount");
+        if (host && host.parentNode) host.parentNode.insertBefore(pager, host.nextSibling);
+      }
+      if (pager) {
+        const pages = dbReport && window.AlfaReportDb ? window.AlfaReportDb.pageCount(activeReportTab) : 1;
+        const page = dbReport && window.AlfaReportDb ? window.AlfaReportDb.pageFor(activeReportTab) : 0;
+        if (dbReport && dbMeta && !dbMeta.error && pages > 1) {
+          pager.style.display = "flex";
+          pager.innerHTML =
+            `<button type="button" class="btn-light" style="padding:4px 10px;font-size:12px;" data-onclick="reportPagePrev()"${page <= 0 ? " disabled" : ""}>السابق</button>` +
+            `<span>صفحة ${(page + 1).toLocaleString("en-US")} من ${pages.toLocaleString("en-US")}</span>` +
+            `<button type="button" class="btn-light" style="padding:4px 10px;font-size:12px;" data-onclick="reportPageNext()"${page >= pages - 1 ? " disabled" : ""}>الصفحة اللي بعدها</button>`;
+        } else {
+          pager.style.display = "none";
+          pager.innerHTML = "";
+        }
       }
 
       /* v202 — سطر بيقول الشريحة اللي محمّلة والإجمالي في القاعدة، عشان مفيش قص صامت */
@@ -104,13 +156,29 @@
         if (host && host.parentNode) host.parentNode.insertBefore(sliceNote, host);
       }
       if (sliceNote) {
-        const sl = window.__v202Slice || null;
-        const show = !!(sl && sl.total !== null && sl.total > sl.got);
-        sliceNote.style.display = show ? "block" : "none";
-        if (show) sliceNote.textContent = "الشريحة المحمّلة: " + sl.got.toLocaleString("en-US") + " من " + sl.total.toLocaleString("en-US") + " سجل في الفترة دي. اختَر فترة أضيق، والتصدير بيحتوي الشريحة كاملة.";
+        if (dbReport) {
+          const dbNote = window.AlfaReportDb.noteText(activeReportTab);
+          sliceNote.style.display = dbNote ? "block" : "none";
+          sliceNote.style.color = dbMeta && dbMeta.error ? "var(--danger, #b3261e)" : "";
+          sliceNote.textContent = dbNote;
+        } else {
+          const sl = window.__v202Slice || null;
+          const show = !!(sl && sl.total !== null && sl.total > sl.got);
+          sliceNote.style.display = show ? "block" : "none";
+          if (show) sliceNote.textContent = "الشريحة المحمّلة: " + sl.got.toLocaleString("en-US") + " من " + sl.total.toLocaleString("en-US") + " سجل في الفترة دي. اختَر فترة أضيق، والتصدير بيحتوي الشريحة كاملة.";
+        }
       }
 
       const box = document.getElementById("reportOutputBox");
+      /* v218 — لو الاستعلام فشل بنقول بصراحة، وما بنعرضش أصفار تبدو كأنها نتيجة */
+      if (dbMeta && dbMeta.error) {
+        box.innerHTML = `<div class="report-empty" style="text-align:center; padding:24px 12px; line-height:26px;">
+          <div style="font-weight:700; color:var(--danger, #b3261e);">تعذر قراءة التقرير من قاعدة البيانات</div>
+          <div style="font-size:12px; color:var(--muted); margin-top:6px;">${escapeHtml(dbMeta.error)}</div>
+          <div style="margin-top:10px;"><button type="button" class="btn-light" style="padding:5px 12px;font-size:12px;" data-onclick="retryReportLoad()">حاول تاني</button></div>
+        </div>`;
+        return;
+      }
       if (activeReportTab === "r_barcode") {
         const data = getFilteredReportData("r_barcode");
         box.innerHTML = `
@@ -142,20 +210,31 @@
           </div>`;
       } else if (activeReportTab === "r_errors") {
         const data = getFilteredReportData("r_errors");
+        /* v220 — ملخص الفروع من الدالة في القاعدة (سكربت 08) على كل الصفوف
+           المطابقة، مش من الصفحة المعروضة. لو الدالة رجعت خطأ بنقول إن الملخص
+           مش متاح بدل ما نعرض أرقام ناقصة. */
+        const branchSummary = (dbMeta && dbMeta.summary) ? dbMeta.summary : null;
+        const summaryError = branchSummary && branchSummary.error ? branchSummary.error : "";
+        const summaryRows = branchSummary && !summaryError && Array.isArray(branchSummary.rows) ? branchSummary.rows : [];
+
         const statusBadge = (e) => e.resolved
           ? '<span class="badge b-green">تم الحل</span>'
           : '<span class="badge b-amber">معلق</span>';
-        const rankTable = `
+        const rankRowsHtml = summaryRows.length
+          ? summaryRows.map((r, idx) => `<tr><td>${idx + 1}</td><td>${escapeHtml(r.br_name || "-")}</td><td><span class="badge b-red">${Number(r.br_total || 0).toLocaleString("en-US")}</span></td><td>${Number(r.br_open || 0).toLocaleString("en-US")}</td><td>${Number(r.br_resolved || 0).toLocaleString("en-US")}</td></tr>`).join("")
+          : (summaryError ? "" : data.rawItems
+              .map(([br, g], idx) => `<tr><td>${idx + 1}</td><td>${escapeHtml(br)}</td><td><span class="badge b-red">${g.total}</span></td><td>${g.open}</td><td>${g.resolved}</td></tr>`)
+              .join("") || reportEmptyRow(5, data.stats));
+        const rankTable = summaryError
+          ? `<div class="table-wrap"><table><tbody><tr><td class="report-empty" style="text-align:center; padding:18px 8px; line-height:24px;">
+               <div style="font-weight:700; color:var(--danger, #b3261e);">ملخص الفروع مش متاح دلوقتي</div>
+               <div style="font-size:12px; color:var(--muted); margin-top:6px;">${escapeHtml(summaryError)}</div>
+             </td></tr></tbody></table></div>`
+          : `
           <div class="table-wrap">
             <table>
               <thead><tr><th>الترتيب</th><th>الفرع</th><th>عدد الأخطاء</th><th>معلق</th><th>تم الحل</th></tr></thead>
-              <tbody>
-                ${
-                  data.rawItems
-                    .map(([br, g], idx) => `<tr><td>${idx + 1}</td><td>${escapeHtml(br)}</td><td><span class="badge b-red">${g.total}</span></td><td>${g.open}</td><td>${g.resolved}</td></tr>`)
-                    .join("") || reportEmptyRow(5, data.stats)
-                }
-              </tbody>
+              <tbody>${rankRowsHtml}</tbody>
             </table>
           </div>`;
         const detailTable = data.details.length ? `
@@ -198,11 +277,11 @@
         box.innerHTML = `
           <div class="table-wrap">
             <table>
-              <thead><tr><th>الكود</th><th>الفرع</th><th>مانح الاستثناء</th><th>المسؤول داخل الشركة</th><th>الشروط / الملاحظات</th><th>المراجع</th><th>التاريخ</th></tr></thead>
+              <thead><tr><th>الكود</th><th>الفرع</th><th>مانح الاستثناء</th><th>الشروط / الملاحظات</th><th>المراجع</th><th>التاريخ</th></tr></thead>
               <tbody>
                 ${
                   data.rawItems
-                    .map((x) => `<tr><td>${escapeHtml(x.barcode)}</td><td>${escapeHtml(x.branchName || "-")}</td><td>${escapeHtml(x.grantedBy)}</td><td>${escapeHtml(x.internalResp)}</td><td>${escapeHtml(x.notes || "-")}</td><td>${escapeHtml(x.approvedByName)}</td><td>${escapeHtml(x.approvedAtText)}</td></tr>`)
+                    .map((x) => `<tr><td>${escapeHtml(x.barcode)}</td><td>${escapeHtml(x.branchName || "-")}</td><td>${escapeHtml(x.grantedBy)}</td><td>${escapeHtml(x.notes || "-")}</td><td>${escapeHtml(x.approvedByName)}</td><td>${escapeHtml(x.approvedAtText)}</td></tr>`)
                     .join("") || reportEmptyRow(7, data.stats)
                 }
               </tbody>
@@ -242,7 +321,36 @@
     const buildExcelHtmlTable = reportExportEngine.buildExcelHtmlTable;
     const openPdfPrintView = reportExportEngine.openPdfPrintView;
 
-    function exportCurrentReportCsv() {
+    /* v218.1 — التصدير والنسخ بياخدوا كل الصفوف المطابقة مش الصفحة المعروضة.
+       الصفحات 1000، والسقف 5000. لو صفحة فشلت أو العدد أكبر من السقف، مفيش ملف. */
+    async function withFullExport(keys, run) {
+      const dbKeys = keys.filter(function (k) { return window.AlfaReportDb && window.AlfaReportDb.isDbReport(k); });
+      if (!dbKeys.length) { run(); return; }
+      if (window.AlfaReportDb.isBusy()) return;
+      window.AlfaReportDb.setBusy(true);
+      showToast("جارٍ تجهيز التصدير — بنجيب كل السجلات المطابقة…");
+      try {
+        const res = await window.AlfaReportDb.fetchAllFor(dbKeys);
+        if (res.error) { showToast("تعذر تجهيز التصدير: " + res.error + " — مفيش ملف اتصدّر."); return; }
+        if (res.truncated) {
+          showToast("السجلات المطابقة أكتر من " + window.AlfaReportDb.EXPORT_CEILING.toLocaleString("en-US") + "، فالتصدير الكامل مش ممكن من هنا. ضيّق الفترة أو استخدم البحث — مفيش ملف اتصدّر.");
+          return;
+        }
+        window.AlfaReportDb.useAll(true);
+        run();
+      } finally {
+        window.AlfaReportDb.useAll(false);
+        window.AlfaReportDb.setBusy(false);
+      }
+    }
+    function exportCurrentReportCsv() { return withFullExport([activeReportTab], exportCurrentReportCsvBody); }
+    function exportAllReportsCsv() { return withFullExport(workVolumeExportKeys(), exportAllReportsCsvBody); }
+    function exportCurrentReportExcel() { return withFullExport([activeReportTab], exportCurrentReportExcelBody); }
+    function exportAllReportsExcel() { return withFullExport(workVolumeExportKeys(), exportAllReportsExcelBody); }
+    function exportCurrentReportPdf() { return withFullExport([activeReportTab], exportCurrentReportPdfBody); }
+    function exportAllReportsPdf() { return withFullExport(workVolumeExportKeys(), exportAllReportsPdfBody); }
+
+    function exportCurrentReportCsvBody() {
       const data = getFilteredReportData(activeReportTab);
       const periodText = reportDateAndCodeMonthText();
       const lines = [formatCsvRow([data.title, periodText])];
@@ -261,7 +369,7 @@
       showToast("تم تصدير التقرير بصيغة CSV");
     }
 
-    function exportAllReportsCsv() {
+    function exportAllReportsCsvBody() {
       const keys = workVolumeExportKeys();
       const periodText = reportDateAndCodeMonthText();
       const lines = [formatCsvRow(["ملف التقارير الأربعة", periodText])];
@@ -284,7 +392,7 @@
     }
 
 
-    function exportCurrentReportExcel() {
+    function exportCurrentReportExcelBody() {
       const data = getFilteredReportData(activeReportTab);
       const html = buildExcelHtmlTable([data]);
       downloadFileBlob(`${activeReportTab}_${buildPeriodSuffixForFile()}.xls`, "\uFEFF" + html, "application/vnd.ms-excel;charset=utf-8;");
@@ -293,7 +401,7 @@
       showToast("تم تصدير التقرير بصيغة Excel (.xls)");
     }
 
-    function exportAllReportsExcel() {
+    function exportAllReportsExcelBody() {
       const datasets = workVolumeExportKeys().map((k) => getFilteredReportData(k));
       const html = buildExcelHtmlTable(datasets);
       downloadFileBlob(`all_reports_${buildPeriodSuffixForFile()}.xls`, "\uFEFF" + html, "application/vnd.ms-excel;charset=utf-8;");
@@ -303,12 +411,12 @@
     }
 
 
-    function exportCurrentReportPdf() {
+    function exportCurrentReportPdfBody() {
       const data = getFilteredReportData(activeReportTab);
       openPdfPrintView([data], data.title);
     }
 
-    function exportAllReportsPdf() {
+    function exportAllReportsPdfBody() {
       const datasets = workVolumeExportKeys().map((k) => getFilteredReportData(k));
       openPdfPrintView(datasets, "جميع التقارير");
     }
@@ -361,6 +469,8 @@
       document.getElementById("reportCodeMonth").addEventListener("change", guard(renderReports));
       document.getElementById("reportShowArchived").addEventListener("change", guard(renderReports));
       document.getElementById("reportStatusFilter").addEventListener("change", guard(renderReports));
+      const reportBranchFilter = document.getElementById("reportBranchFilter");
+      if (reportBranchFilter) reportBranchFilter.addEventListener("change", guard(renderReports));
       document.querySelectorAll("[data-period]").forEach((btn) => {
         btn.addEventListener("click", guard(() => {
           const mode = btn.dataset.period;

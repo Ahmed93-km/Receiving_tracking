@@ -1172,7 +1172,9 @@
   function lsGet(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
   function sheetConfig() {
-    return { url: String(lsGet('bre:sheetUrl', '') || ''), token: String(lsGet('bre:sheetToken', '') || '') };
+    /* v219 — تكامل Google Sheets متوقف، ومفيش أي قراءة لتوكن أو رابط محفوظ
+       من نسخة قديمة. الشاشة بتقول إن التكامل متوقف بدل ما تدوّر على بيانات قديمة. */
+    return { url: '', token: '' };
   }
   function sheetConfigured(cfg) { return false; /* External Google Sheets disabled for internal deployment. */ }
   function syncStatus() {
@@ -1412,16 +1414,8 @@
   }
 
   async function saveSheet() {
-    var url = String((el('breSheetUrl') || {}).value || '').trim();
-    var token = String((el('breSheetToken') || {}).value || '').trim();
-    if (!/^https:\/\/[^\s]+$/i.test(url)) { toast('الرابط لازم يبدأ بـ https://'); return; }
-    if (!token) { toast('اكتب التوكن'); return; }
-    lsSet('bre:sheetUrl', url);
-    lsSet('bre:sheetToken', token);
-    try {
-      var r = await sheetPost(sheetConfig(), { schema: 1, token: token, ping: true });
-      toast('تم الربط ✓ — ' + (r.message || 'تمام'));
-    } catch (e) { toast('الرابط اتسجل، لكن الاختبار فشل: ' + ((e && e.message) || e)); }
+    /* v219 — مفيش ربط شيت ولا حفظ توكن. التكامل متوقف وده الرد الوحيد. */
+    toast('الربط بـ Google Sheets متوقف في النسخة دي — مفيش أي بيانات بتتحفظ.');
     render();
   }
   async function sendPending() {

@@ -113,12 +113,11 @@
 
       return {
         title: "4) تقرير الاستثناءات والمسؤولين",
-        headers: ["الكود", "الفرع", "مانح الاستثناء", "المسؤول داخل الشركة", "الشروط / الملاحظات", "المراجع", "التاريخ"],
+        headers: ["الكود", "الفرع", "مانح الاستثناء", "الشروط / الملاحظات", "المراجع", "التاريخ"],
         rows: rows.map((x) => [
           x.barcode,
           x.branchName || "-",
           x.grantedBy,
-          x.internalResp,
           x.notes || "-",
           x.approvedByName,
           x.approvedAtText

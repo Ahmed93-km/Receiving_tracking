@@ -90,7 +90,7 @@
           code_year: transferRow.code_year,
           code_month: transferRow.code_month,
           granted_by_name: (extra.exceptionGrantedBy || "").trim() || null,
-          internal_responsible_name: extra.exceptionInternalResp || null,
+          internal_responsible_name: null,
           exception_notes: (extra.exceptionNotes || "").trim() || null,
           approved_at: now
         };
@@ -147,7 +147,7 @@
       showWriteIssue("receiving", "");
       const code = document.getElementById("barcodeInput").value.trim();
       const issues = {};
-      ["barcodeInput","excGrantedBy","excInternalResp","excNotes","relRepSelect"].forEach(id => receiptIssue(id,""));
+      ["barcodeInput","excGrantedBy","excNotes","relRepSelect"].forEach(id => receiptIssue(id,""));
       const codeIssue = receiptCodeIssue(code);
       if (codeIssue) issues.barcodeInput = codeIssue;
       if (status === "accepted_exception") {
@@ -342,9 +342,40 @@
               return;
             }
           }
+          /* v225 — «مستلم صحيح»: التحويل + قفل العلاقات والاستثناء والخطأ في معاملة واحدة */
+          let atomicDelivered = null;
+          if (status === "delivered_to_sorting") {
+            try {
+              const atomicRes = await window.AlfaAtomic.call("receiveDelivered", {
+                p_idem: window.AlfaAtomic.keyFor("receive:" + code),
+                p_transfer: transferRow,
+                p_close: {
+                  relations: true,
+                  exceptions: Boolean(isActiveAdmin() || hasPerm("archive.add")),
+                  errors: Boolean(isActiveAdmin() || hasPerm("transfer.resolve_pending")),
+                  reason: "أُغلق مع استلام التحويل كتحويل صحيح"
+                }
+              });
+              if (atomicRes.ok && atomicRes.data) {
+                id = atomicRes.data.transfer_id;
+                atomicDelivered = atomicRes.data;
+                transfer.atomicClosed = atomicRes.data;
+                window.AlfaAtomic.clearKey("receive:" + code);
+              } else if (atomicRes.missing) {
+                const atomicMsg = window.AlfaAtomic.missingText("receiveDelivered");
+                showWriteIssue("receiving", atomicMsg);
+                showToast(atomicMsg);
+              }
+            } catch (atomicError) {
+              const rejection = receiptRule(atomicError, false, extra);
+              if (!field.value) { field.value = code; updateParsedPreview(); }
+              receiptIssues(rejection || ("تعذر حفظ التحويل: " + pgErrorText(atomicError)));
+              return;
+            }
+          }
           try {
             let saved;
-            if (!atomicChildId) {
+            if (!atomicChildId && !atomicDelivered) {
               saved = await insertTransferRowSafely(transferRow);
               id = isPositiveDbInteger(saved?.id) ? saved.id : await confirmedLifecycleTransferId(transfer, code);
             }
@@ -380,7 +411,7 @@
           stateStore.update("receiving.transferSaved", function () { state.transfers.unshift(transfer); });
           showReceiptExisting(null);
           const closeIssues = [];
-          if (status === "delivered_to_sorting") {
+          if (status === "delivered_to_sorting" && !transfer.atomicClosed) {
             try { await closeOpenRelationsForTransfer(transfer.id, code, "أُغلق مع استلام التحويل من شاشة الاستلام"); }
             catch (error) {
               saveState(); renderAll();
@@ -522,7 +553,7 @@
           code_year: transferRow.code_year,
           code_month: transferRow.code_month,
           granted_by_name: extra.exceptionGrantedBy || null,
-          internal_responsible_name: extra.exceptionInternalResp || null,
+          internal_responsible_name: null,
           exception_notes: extra.exceptionNotes || null,
           approved_by: user.id || null,
           approved_at: excNow,
@@ -539,7 +570,7 @@
           code,
           "RECEIVED_EXCEPTION",
           "قبول التحويل كاستثناء وتسليمه للفرز",
-          `مانح الاستثناء: ${extra.exceptionGrantedBy} | مسؤول الشركة: ${extra.exceptionInternalResp}${extra.exceptionNotes ? " | شروط: " + extra.exceptionNotes : ""}${noteText}`,
+          `مانح الاستثناء: ${extra.exceptionGrantedBy}${extra.exceptionNotes ? " | شروط: " + extra.exceptionNotes : ""}${noteText}`,
           transfer.branchName
         );
         addAuditLog("الاستلام", "قبول تحويل كاستثناء", code, transfer.branchName);
@@ -580,7 +611,6 @@
       const repField = document.getElementById("modalRelRep");
       if (repField) { repField.value = ""; updateRelationsRepHint("modalRelRep"); }
       document.getElementById("modalExcGrantedBy").value = "";
-      document.getElementById("modalExcInternalResp").value = "";
       document.getElementById("modalExcNotes").value = "";
       document.getElementById("modalCancelReason").value = "";
       RECEIPT_FIELDS.filter(id => id.startsWith("modal")).forEach(id => receiptIssue(id,""));
@@ -637,7 +667,6 @@
       const repField = document.getElementById("modalRelRep");
       if (repField) { repField.value = ""; updateRelationsRepHint("modalRelRep"); }
       document.getElementById("modalExcGrantedBy").value = "";
-      document.getElementById("modalExcInternalResp").value = "";
       document.getElementById("modalExcNotes").value = "";
       document.getElementById("modalCancelReason").value = "";
       RECEIPT_FIELDS.filter((fid) => fid.startsWith("modal")).forEach((fid) => receiptIssue(fid, ""));
@@ -794,13 +823,14 @@
         }
       }
       if (nextStatus === "accepted_exception") {
-        const grantedBy = val("modalExcGrantedBy"), internalResp = val("modalExcInternalResp"), excNotes = val("modalExcNotes");
+        /* v224 — خانة «المسؤول داخل الشركة» اتشالت من النافذة، والقيمة null */
+        const grantedBy = val("modalExcGrantedBy"), internalResp = null, excNotes = val("modalExcNotes");
         try {
           const excRow = {
             id: uuid(), transfer_id: newId, barcode_full: err.accN,
             branch_code: String(err.branchCode), branch_name: err.branch || null,
             code_year: parsed.year || null, code_month: Number(parsed.month) || null,
-            granted_by_name: grantedBy, internal_responsible_name: internalResp || null,
+            granted_by_name: grantedBy, internal_responsible_name: null,
             exception_notes: excNotes || null, approved_by: user.id || null,
             approved_at: now, is_archived: false,
             updated_by: user.id || null, updated_at: now
@@ -1036,7 +1066,7 @@
 
       if (nextStatus === "accepted_exception") {
         const grantedBy = document.getElementById("modalExcGrantedBy").value.trim();
-        const internalResp = document.getElementById("modalExcInternalResp").value.trim();
+        const internalResp = null; /* v224 — الخانة اتشالت من النافذة */
         const notes = document.getElementById("modalExcNotes").value.trim();
         if (!grantedBy || !notes) {
           showToast("أدخل مانح الاستثناء والملاحظات");
@@ -1071,7 +1101,7 @@
           code_year: storedBarcodeYear(item.year),
           code_month: Number(item.month) || null,
           granted_by_name: grantedBy,
-          internal_responsible_name: internalResp,
+          internal_responsible_name: null,
           exception_notes: notes || null,
           approved_by: user.id || null,
           approved_at: now,
@@ -1085,7 +1115,7 @@
           }
           exception.id = saved.id;
           stateStore.update("exceptions.acceptedSaved", function () { state.exceptions.unshift(exception); });
-        addLifecycleEvent(item.barcode, "STATUS_CHANGED", "تعديل الحالة إلى مقبول كاستثناء", `مانح الاستثناء: ${grantedBy} | المسؤول: ${internalResp}${notes ? " | شروط: " + notes : ""}`, item.branchName);
+        addLifecycleEvent(item.barcode, "STATUS_CHANGED", "تعديل الحالة إلى مقبول كاستثناء", `مانح الاستثناء: ${grantedBy}${notes ? " | شروط: " + notes : ""}`, item.branchName);
         addAuditLog("الاستلام", "تعديل حالة تحويل إلى مقبول كاستثناء", item.barcode, item.branchName);
         saveState();
         renderAll();
@@ -1799,12 +1829,13 @@
         if (field) field.addEventListener("input", guard(() => updateRelationsRepHint(id)));
       });
       document.getElementById("btnSaveException").addEventListener("click", guard(() => {
+        /* v222 — خانة «المسؤول عن الاستثناء داخل الشركة» اتشالت من اللوحة،
+           والقيمة بتبعت null للسجلات الجديدة. نافذة تعديل الحالة زي ما هي. */
         const grantedBy = document.getElementById("excGrantedBy").value.trim();
-        const internalResp = document.getElementById("excInternalResp").value.trim();
         const notes = document.getElementById("excNotes").value.trim();
         confirmAndAddTransfer("accepted_exception", {
           exceptionGrantedBy: grantedBy,
-          exceptionInternalResp: internalResp,
+          exceptionInternalResp: null,
           exceptionNotes: notes
         });
       }));

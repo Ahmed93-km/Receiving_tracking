@@ -825,6 +825,8 @@
   root.hasPerm = hasPerm;
   root.isActiveAdmin = isActiveAdmin;
   root.mapTransferRow = mapTransferRow;
+  root.mapErrorRow = mapErrorRow;
+  root.mapRelationRow = mapRelationRow;
   root.myDataScope = myDataScope;
   root.ownsRelationCase = ownsRelationCase;
   root.requirePerm = requirePerm;

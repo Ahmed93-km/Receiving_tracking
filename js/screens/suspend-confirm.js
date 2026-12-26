@@ -209,8 +209,8 @@
       return p;
     }
 
-    const RECEIPT_FIELDS = ["barcodeInput", "reAddReason", "excGrantedBy", "excInternalResp", "excNotes", "relRepSelect",
-      "modalNewStatus", "modalRelRep", "modalExcGrantedBy", "modalExcInternalResp", "modalExcNotes", "modalCancelReason"];
+    const RECEIPT_FIELDS = ["barcodeInput", "reAddReason", "excGrantedBy", "excNotes", "relRepSelect",
+      "modalNewStatus", "modalRelRep", "modalExcGrantedBy", "modalExcNotes", "modalCancelReason"];
     function receiptIssue(id, message) {
       const field = document.getElementById(id), issue = document.getElementById(id + "Issue");
       if (!field || !issue) return;

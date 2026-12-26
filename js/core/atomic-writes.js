@@ -9,12 +9,20 @@
 
   const SCRIPTS = {
     receive: "02_rpc_receive_atomic.sql",
-    errorDispatch: "03_rpc_error_dispatch.sql"
+    errorDispatch: "03_rpc_error_dispatch.sql",
+    receiveDelivered: "09_alfa_receive_delivered.sql",
+    errorsBulkAdd: "10_alfa_errors_bulk_add.sql",
+    restoreBackup: "11_alfa_restore_backup.sql",
+    lookupImport: "13_alfa_lookup_import.sql"
   };
 
   const RPCS = {
     receive: "alfa_receive_atomic",
-    errorDispatch: "alfa_error_dispatch"
+    errorDispatch: "alfa_error_dispatch",
+    receiveDelivered: "alfa_receive_delivered",
+    errorsBulkAdd: "alfa_errors_bulk_add",
+    restoreBackup: "alfa_restore_backup",
+    lookupImport: "alfa_lookup_import"
   };
 
   const unavailable = new Set();

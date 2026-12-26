@@ -154,6 +154,54 @@
         enqueueWrite("استيراد Excel", async () => {
           try {
             let confirmed=0; let restored=0; let failures=[];
+            /* v226 — الاستيراد كله في معاملة واحدة: إدخال + تعديل + إرجاع */
+            try {
+              const ops = pending.map(function (x) {
+                if (x.spec.renameId) return { table: x.spec.table, action: "rename", id: x.spec.renameId, value: x.spec.value };
+                if (x.spec.restoreId) return { table: x.spec.table, action: "restore", id: x.spec.restoreId, new_name: x.spec.newName || null };
+                return { table: x.spec.table, action: "insert", row: x.spec.row };
+              });
+              const atomicRes = await window.AlfaAtomic.call("lookupImport", {
+                p_idem: window.AlfaAtomic.keyFor("lookupImport:" + file.name + ":" + pending.length),
+                p_ops: ops
+              });
+              if (atomicRes.ok && atomicRes.data) {
+                const ids = Array.isArray(atomicRes.data.ids) ? atomicRes.data.ids : [];
+                let k = 0;
+                pending.forEach(function (x) {
+                  if (x.spec.renameId) {
+                    if (x.spec.renameItem) x.spec.renameItem.value = x.spec.value;
+                    const live = (BRANCHES || []).find(function (b) { return String(b.code) === String(x.spec.code); });
+                    if (live) live.name = x.spec.value;
+                    confirmed++;
+                  } else if (x.spec.restoreId) {
+                    if (x.spec.restoreItem) {
+                      x.spec.restoreItem.active = true;
+                      if (x.spec.table === "branches" && x.spec.newName) x.spec.restoreItem.value = x.spec.newName;
+                      applyLookupActiveLocally(x.spec.lookupType, x.spec.restoreItem);
+                    }
+                    restored++;
+                  } else {
+                    publishSavedLookup(x.spec, { id: ids[k] });
+                    lookupAdminList(x.spec.lookupType).push({ id: ids[k] || x.spec.row.id, value: x.spec.value, code: x.spec.code || "", active: true });
+                    confirmed++;
+                  }
+                  if (x.spec.resultRef) x.spec.resultRef.status = "تم";
+                  k++;
+                });
+                window.AlfaAtomic.clearKey("lookupImport:" + file.name + ":" + pending.length);
+                addAuditLog("الإدارة", "استيراد Excel: " + confirmed + " سجل" + (restored ? " + " + restored + " مُرجّع" : ""), "-", file.name);
+                saveState(); renderAll(); showImportResults(type, results, file.name);
+                showToast("اتحفظ " + confirmed + " سجل" + (restored ? "، ورجّعنا " + restored : "") + " — العملية كلها في معاملة واحدة");
+                return;
+              }
+              if (atomicRes.missing) showToast(window.AlfaAtomic.missingText("lookupImport"));
+            } catch (atomicError) {
+              pending.forEach(function (x) { if (x.spec.resultRef) x.spec.resultRef.status = "فشل الحفظ"; });
+              showImportResults(type, results, file.name);
+              showToast("مفيش أي صف اتحفظ — " + pgErrorText(atomicError));
+              return;
+            }
             const byTable=Object.groupBy ? Object.groupBy(pending,x=>x.spec.table) : pending.reduce((o,x)=>{(o[x.spec.table] ||= []).push(x);return o;},{});
             for (const [table, batch] of Object.entries(byTable)) {
               const renames = batch.filter(x => x.spec.renameId);
