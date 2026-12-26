@@ -186,9 +186,10 @@ function queue() { return globalThis.workVolumeQueueRead(); }
   assert.ok(Array.isArray(sent.args.p_rows), "الباراميتر p_rows بمصفوفة");
   sent.args.p_rows.forEach(function (r) {
     assert.deepEqual(Object.keys(r).sort(),
-      ["ajel_count", "branch_code", "file_name", "fingerprint", "work_day", "cash_count"].sort(),
+      ["ajel_count", "branch_code", "file_name", "fingerprint", "work_day", "cash_count", "report_month", "upload_day"].sort(),
       "مفاتيح الصف زي ما دالة القاعدة بتقراها");
     assert.match(r.work_day, /^\d{4}-\d{2}-\d{2}$/, "work_day لازم YYYY-MM-DD");
+    assert.match(String(r.upload_day), /^\d{4}-\d{2}-\d{2}$/, "upload_day يوم الرفع (v232)");
   });
   assert.ok(globalThis.__status && globalThis.__status.kind === "ok", "رسالة نجاح للمستخدم");
   assert.ok(/اتسجل/.test(globalThis.__status.text), "الرسالة بتقول إنه اتسجل");
