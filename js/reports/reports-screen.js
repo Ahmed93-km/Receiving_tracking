@@ -106,6 +106,87 @@
       if (card0) card0.classList.add("is-idle");
     }
 
+    /* ===== v239 — تفاصيل حالات فرع من تقرير الأخطاء =====
+       التقرير تجميعي (عدد / معلق / تم الحل لكل فرع)، والصفوف نفسها بتتفتح
+       من صف الفرع: قراءة من القاعدة بنفس فلاتر الشاشة + الفرع، صفحة واحدة
+       كل مرة بحجم الترقيم المشترك (٢٠/٥٠/١٠٠)، وزرار رجوع للملخص. */
+    const errorDrill = { idx: -1, branch: "", page: 0, rows: [], total: 0, loading: false, error: "", sig: "" };
+    let errorBranchList = [];
+
+    function errorDrillSize() {
+      return (window.AlfaReportDb && typeof window.AlfaReportDb.pageSize === "function")
+        ? (Number(window.AlfaReportDb.pageSize()) || 20) : 20;
+    }
+
+    function loadErrorDrill() {
+      if (!errorDrill.branch || !window.AlfaReportDb || typeof window.AlfaReportDb.branchCases !== "function") return;
+      const wantBranch = errorDrill.branch, wantPage = errorDrill.page;
+      errorDrill.loading = true;
+      errorDrill.error = "";
+      window.AlfaReportDb.branchCases(wantBranch, wantPage).then(function (res) {
+        if (errorDrill.branch !== wantBranch || errorDrill.page !== wantPage) return;
+        errorDrill.loading = false;
+        errorDrill.rows = (res && res.rows) || [];
+        errorDrill.total = Number(res && res.total) || 0;
+        errorDrill.error = (res && res.error) || "";
+        renderReports();
+      }, function (error) {
+        if (errorDrill.branch !== wantBranch || errorDrill.page !== wantPage) return;
+        errorDrill.loading = false;
+        errorDrill.error = String(error && error.message || error);
+        renderReports();
+      });
+    }
+
+    function openErrorBranch(idx) {
+      const i = Number(idx);
+      const name = errorBranchList[i];
+      if (!name) return;
+      const meta = (window.AlfaReportDb && window.AlfaReportDb.metaFor) ? window.AlfaReportDb.metaFor("r_errors") : null;
+      errorDrill.idx = i;
+      errorDrill.branch = name;
+      errorDrill.page = 0;
+      errorDrill.rows = [];
+      errorDrill.total = 0;
+      errorDrill.error = "";
+      errorDrill.sig = meta && meta.sig ? meta.sig : "";
+      renderReports();
+      loadErrorDrill();
+    }
+
+    function closeErrorBranch() {
+      errorDrill.idx = -1;
+      errorDrill.branch = "";
+      errorDrill.page = 0;
+      errorDrill.rows = [];
+      errorDrill.total = 0;
+      errorDrill.loading = false;
+      errorDrill.error = "";
+      renderReports();
+      try {
+        const el = document.getElementById("errorBranchDetail");
+        if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
+      } catch (e) {}
+    }
+
+    function errorBranchGo(delta) {
+      if (!errorDrill.branch) return;
+      const size = errorDrillSize();
+      const pages = Math.max(1, Math.ceil(errorDrill.total / size));
+      const next = Math.max(0, Math.min(pages - 1, errorDrill.page + Number(delta || 0)));
+      if (next === errorDrill.page) return;
+      errorDrill.page = next;
+      renderReports();
+      loadErrorDrill();
+    }
+
+    function errorBranchSetSize(value) {
+      if (typeof root.reportSetPageSize === "function") root.reportSetPageSize(value);
+      if (!errorDrill.branch) return;
+      errorDrill.page = 0;
+      loadErrorDrill();
+    }
+
     function renderReports() {
       /* v212 — تبويب «حجم عمل الفروع» للمدير والمشرف بس */
       const wvAllowed = workVolumeAllowed();
@@ -288,14 +369,50 @@
         const summaryError = branchSummary && branchSummary.error ? branchSummary.error : "";
         const summaryRows = branchSummary && !summaryError && Array.isArray(branchSummary.rows) ? branchSummary.rows : [];
 
+        /* الفلاتر اتغيرت → الحالات المفتوحة بتتقفل (مش نفس النتيجة) */
+        const liveSig = dbMeta && dbMeta.sig ? dbMeta.sig : "";
+        if (errorDrill.branch && errorDrill.sig && liveSig && errorDrill.sig !== liveSig) {
+          errorDrill.idx = -1; errorDrill.branch = ""; errorDrill.page = 0;
+          errorDrill.rows = []; errorDrill.total = 0; errorDrill.loading = false; errorDrill.error = "";
+        }
+        /* v239 — النسب من الدالة 20: اسم الفرع → { rate_total, rate_cash, rate_ajel, vol_total } */
+        const rateRows = (dbMeta && dbMeta.rates && !dbMeta.rates.error && Array.isArray(dbMeta.rates.rows))
+          ? dbMeta.rates.rows : [];
+        const rateError = (dbMeta && dbMeta.rates && dbMeta.rates.error) ? dbMeta.rates.error : "";
+        const rateOf = Object.create(null);
+        rateRows.forEach(function (r) { rateOf[String(r.br_name || "-")] = r; });
+        const pctCell = function (value, total) {
+          if (value === null || value === undefined || !Number(total)) {
+            return '<span title="مفيش حجم عمل للفرع في الفترة دي، أو نوع العمل مش متحدد">—</span>';
+          }
+          const n = Number(value);
+          const cls = n >= 10 ? "b-red" : n >= 5 ? "b-amber" : "b-green";
+          return '<span class="badge ' + cls + '">' + n.toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "%</span>";
+        };
         const statusBadge = (e) => e.resolved
           ? '<span class="badge b-green">تم الحل</span>'
           : '<span class="badge b-amber">معلق</span>';
+        /* v239 — كل صف فرع بيفتح حالاته؛ الأسماء في مصفوفة بالترتيب
+           عشان زرار الصف يبعت رقم بس (مفيش نص فرع جوه onclick). */
+        errorBranchList = summaryRows.length
+          ? summaryRows.map((r) => String(r.br_name || "-"))
+          : (summaryError ? [] : data.rawItems.map((pair) => String(pair[0] || "-")));
+        const casesBtn = (idx) => `<button type="button" class="btn-light" style="padding:3px 10px; font-size:11px;" data-onclick="openErrorBranch(${idx})">الحالات</button>`;
         const rankRowsHtml = summaryRows.length
-          ? summaryRows.map((r, idx) => `<tr><td>${idx + 1}</td><td>${escapeHtml(r.br_name || "-")}</td><td><span class="badge b-red">${Number(r.br_total || 0).toLocaleString("en-US")}</span></td><td>${Number(r.br_open || 0).toLocaleString("en-US")}</td><td>${Number(r.br_resolved || 0).toLocaleString("en-US")}</td></tr>`).join("")
+          ? summaryRows.map((r, idx) => {
+              const rt = rateOf[String(r.br_name || "-")] || null;
+              return `<tr><td>${idx + 1}</td><td>${escapeHtml(r.br_name || "-")}</td>`
+                + `<td><span class="badge b-red">${Number(r.br_total || 0).toLocaleString("en-US")}</span></td>`
+                + `<td>${Number(r.br_open || 0).toLocaleString("en-US")}</td>`
+                + `<td>${Number(r.br_resolved || 0).toLocaleString("en-US")}</td>`
+                + `<td>${pctCell(rt ? rt.rate_cash : null, rt ? rt.vol_cash : 0)}</td>`
+                + `<td>${pctCell(rt ? rt.rate_ajel : null, rt ? rt.vol_ajel : 0)}</td>`
+                + `<td>${pctCell(rt ? rt.rate_total : null, rt ? rt.vol_total : 0)}</td>`
+                + `<td>${casesBtn(idx)}</td></tr>`;
+            }).join("")
           : (summaryError ? "" : data.rawItems
-              .map(([br, g], idx) => `<tr><td>${idx + 1}</td><td>${escapeHtml(br)}</td><td><span class="badge b-red">${g.total}</span></td><td>${g.open}</td><td>${g.resolved}</td></tr>`)
-              .join("") || reportEmptyRow(5, data.stats));
+              .map(([br, g], idx) => `<tr><td>${idx + 1}</td><td>${escapeHtml(br)}</td><td><span class="badge b-red">${g.total}</span></td><td>${g.open}</td><td>${g.resolved}</td><td>—</td><td>—</td><td>—</td><td>${casesBtn(idx)}</td></tr>`)
+              .join("") || reportEmptyRow(9, data.stats));
         const rankTable = summaryError
           ? `<div class="table-wrap"><table><tbody><tr><td class="report-empty" style="text-align:center; padding:18px 8px; line-height:24px;">
                <div style="font-weight:700; color:var(--danger, #b3261e);">ملخص الفروع مش متاح دلوقتي</div>
@@ -304,12 +421,12 @@
           : `
           <div class="table-wrap">
             <table>
-              <thead><tr><th>الترتيب</th><th>الفرع</th><th>عدد الأخطاء</th><th>معلق</th><th>تم الحل</th></tr></thead>
+              <thead><tr><th>الترتيب</th><th>الفرع</th><th>عدد الأخطاء</th><th>معلق</th><th>تم الحل</th><th title="أخطاء النقدي ÷ حجم العمل النقدي لنفس الفرع ونفس الفترة">نسبة النقدي</th><th title="أخطاء الآجل ÷ حجم العمل الآجل">نسبة الآجل</th><th title="إجمالي الأخطاء ÷ إجمالي حجم العمل">النسبة الإجمالية</th><th>الحالات</th></tr></thead>
               <tbody>${rankRowsHtml}</tbody>
             </table>
           </div>`;
         const detailTable = data.details.length ? `
-          <div style="margin-top:14px; font-weight:700; font-size:13px;">تفاصيل الأخطاء</div>
+          <div style="margin-top:14px; font-weight:700; font-size:13px;">تفاصيل الصفحة المعروضة (${Number(data.details.length).toLocaleString("en-US")} صف)</div>
           <div class="table-wrap">
             <table>
               <thead><tr><th>الكود</th><th>الفرع</th><th>المريض</th><th>الشركة</th><th>نوع الخطأ</th><th>الحالة</th><th>وقت التسجيل</th><th>وقت الحل</th></tr></thead>
@@ -365,7 +482,34 @@
             });
           }
         } catch (e) { errKpis = ""; errChart = ""; }
-        box.innerHTML = errKpis + errChart + rankTable + detailTable;
+        /* v239 — لوحة حالات الفرع اللي اتفتح من صف الملخص
+           (الشكل في js/reports/error-branch-detail.js) */
+        let drillHtml = "";
+        if (errorDrill.branch && window.AlfaErrorBranchDetail) {
+          drillHtml = window.AlfaErrorBranchDetail.html({
+            branch: errorDrill.branch,
+            rows: errorDrill.rows,
+            total: errorDrill.total,
+            page: errorDrill.page,
+            size: errorDrillSize(),
+            loading: errorDrill.loading,
+            error: errorDrill.error,
+            sizes: (window.AlfaReportDb && window.AlfaReportDb.PAGE_SIZES) || [20, 50, 100],
+            escape: escapeHtml,
+            statusBadge: statusBadge
+          });
+        }
+        let rateNote = "";
+        if (rateError) {
+          rateNote = '<p class="wv-note" style="margin:8px 0 0; padding:8px 10px; border-radius:8px; background:var(--surface-2, #f3f6fa); font-size:12px; line-height:1.8;">'
+            + escapeHtml("النسب مش متاحة دلوقتي: " + rateError) + '</p>';
+        } else if (rateRows.length) {
+          rateNote = '<p class="wv-note" style="margin:8px 0 0; padding:8px 10px; border-radius:8px; background:var(--surface-2, #f3f6fa); font-size:12px; line-height:1.8;">'
+            + escapeHtml("النسب = أخطاء الفرع ÷ حجم عمله في نفس الفترة (الأخطاء بتاريخ التسجيل، والحجم بتاريخ اليومية). "
+              + "«—» يعني مفيش حجم عمل للفرع في الفترة أو نوع العمل مش متحدد. برتقالي من ٥٪ وأحمر من ١٠٪.")
+            + '</p>';
+        }
+        box.innerHTML = errKpis + errChart + rankTable + rateNote + drillHtml + detailTable;
       } else if (activeReportTab === "r_relations") {
         const data = getFilteredReportData("r_relations");
         /* v236 — كروت ورسم من صفوف التقرير المعروضة بس */
@@ -438,7 +582,7 @@
             const totals = data.totals || {};
             if (window.AlfaReportUI && window.AlfaReportUI.kpis) {
               kpiHtml = window.AlfaReportUI.kpis([
-                { label: "إجمالي الأعداد", value: Number(totals.total || 0).toLocaleString("en-US"), sub: "نقدي + آجل" },
+                { label: "إجمالي حجم العمل", value: Number(totals.total || 0).toLocaleString("en-US"), sub: "نقدي + آجل" },
                 { label: "النقدي", value: Number(totals.cash || 0).toLocaleString("en-US"), sub: "أكواد نقدي" },
                 { label: "الآجل", value: Number(totals.ajel || 0).toLocaleString("en-US"), sub: "أكواد آجل" },
                 { label: "عدد الفروع", value: Number(totals.branches || 0).toLocaleString("en-US"), sub: "فروع عندها أعداد" }
@@ -458,7 +602,9 @@
             if (svg && window.AlfaReportUI && window.AlfaReportUI.chartCard) {
               chartHtml = window.AlfaReportUI.chartCard({
                 title: "أعلى 6 فروع — نقدي وآجل",
-                caption: "أعداد أكواد من ملفات Work amount، والشركات المستثناة مش داخلة",
+                caption: "الإجمالي " + Number(totals.total || 0).toLocaleString("en-US")
+                  + " (نقدي " + Number(totals.cash || 0).toLocaleString("en-US")
+                  + " + آجل " + Number(totals.ajel || 0).toLocaleString("en-US") + ")",
                 svg: svg
               });
             }
@@ -634,8 +780,92 @@
     }
 
 
+    /* v239 — أخطاء الفروع في إكسل: ورقة «ملخص» بالأعداد، وورقة «الحالات»
+       بكل الأكواد المطابقة (الفرع والمراجع في كل سطر). لو مكتبة XLSX مش
+       متاحة، التصدير بيرجع لملف HTML .xls بنفس الاتنين. */
+    function buildErrorsWorkbook(data) {
+      const XLSX = window.XLSX;
+      if (!XLSX || !XLSX.utils || typeof XLSX.writeFile !== "function") return false;
+      const period = reportDateAndCodeMonthText();
+      const summary = data.rawItems || [];
+      const cases = data.details || [];
+      /* v239 — النسب من الدالة 20 (لو السكربت لسه ما اتشغّلش، الأعمدة بتطلع فاضية) */
+      const meta = (window.AlfaReportDb && window.AlfaReportDb.metaFor) ? window.AlfaReportDb.metaFor("r_errors") : null;
+      const rateRows = (meta && meta.rates && !meta.rates.error && Array.isArray(meta.rates.rows)) ? meta.rates.rows : [];
+      const rateOf = Object.create(null);
+      rateRows.forEach(function (r) { rateOf[String(r.br_name || "-")] = r; });
+      const num = function (v) { return (v === null || v === undefined || !Number(v)) ? "—" : Number(v); };
+      let tTotal = 0, tOpen = 0, tResolved = 0;
+      const sumAoa = [
+        ["تقرير أخطاء الفروع — ملخص", period], [],
+        ["الترتيب", "الفرع", "عدد الأخطاء", "معلق", "تم الحل", "أخطاء نقدي", "أخطاء آجل", "غير محدد",
+          "حجم نقدي", "حجم آجل", "إجمالي الحجم", "نسبة النقدي %", "نسبة الآجل %", "النسبة الإجمالية %"]
+      ];
+      summary.forEach((pair, i) => {
+        const g = pair[1] || {};
+        const name = String(pair[0] || "-");
+        const rt = rateOf[name] || null;
+        const tot = Number(g.total || 0), op = Number(g.open || 0), re = Number(g.resolved || 0);
+        tTotal += tot; tOpen += op; tResolved += re;
+        sumAoa.push([
+          i + 1, name, tot, op, re,
+          rt ? Number(rt.br_cash || 0) : "—",
+          rt ? Number(rt.br_ajel || 0) : "—",
+          rt ? Number(rt.br_unknown || 0) : "—",
+          rt ? Number(rt.vol_cash || 0) : "—",
+          rt ? Number(rt.vol_ajel || 0) : "—",
+          rt ? Number(rt.vol_total || 0) : "—",
+          rt ? num(rt.rate_cash) : "—",
+          rt ? num(rt.rate_ajel) : "—",
+          rt ? num(rt.rate_total) : "—"
+        ]);
+      });
+      sumAoa.push([]);
+      sumAoa.push(["الإجمالي", "", tTotal, tOpen, tResolved, "", "", "", "", "", "", "", "", ""]);
+      sumAoa.push([]);
+      sumAoa.push(["ملاحظة: النسب = أخطاء الفرع ÷ حجم عمله في نفس الفترة (الأخطاء بتاريخ التسجيل، والحجم بتاريخ اليومية). «—» = مفيش حجم عمل أو نوع العمل غير محدد."]);
+      const casesAoa = [
+        ["الحالات — كل الأكواد المطابقة", period], [],
+        ["الفرع", "الكود", "المريض", "الشركة", "نوع الخطأ", "نوع العمل", "الحالة", "وقت التسجيل", "المراجع"]
+      ];
+      cases.forEach((e) => {
+        casesAoa.push([
+          e.branch || "-",
+          e.accN || "",
+          e.patientName || "-",
+          e.contract || "-",
+          e.mistake || "-",
+          e.workType === "cash" ? "نقدي" : e.workType === "ajel" ? "آجل" : "غير محدد",
+          e.resolved ? "تم الحل" : "معلق",
+          e.createdAtText || "-",
+          e.createdByName || "-"
+        ]);
+      });
+      const wb = XLSX.utils.book_new();
+      const ws1 = XLSX.utils.aoa_to_sheet(sumAoa);
+      ws1["!cols"] = [{ wch: 8 }, { wch: 32 }, { wch: 12 }, { wch: 9 }, { wch: 9 }, { wch: 11 }, { wch: 11 }, { wch: 11 },
+        { wch: 11 }, { wch: 11 }, { wch: 12 }, { wch: 13 }, { wch: 13 }, { wch: 15 }];
+      const ws2 = XLSX.utils.aoa_to_sheet(casesAoa);
+      ws2["!cols"] = [{ wch: 30 }, { wch: 16 }, { wch: 24 }, { wch: 22 }, { wch: 18 }, { wch: 12 }, { wch: 10 }, { wch: 18 }, { wch: 18 }];
+      try { ws1["!views"] = [{ RTL: true }]; ws2["!views"] = [{ RTL: true }]; } catch (e) {}
+      XLSX.utils.book_append_sheet(wb, ws1, "ملخص");
+      XLSX.utils.book_append_sheet(wb, ws2, "الحالات");
+      XLSX.writeFile(wb, `r_errors_${buildPeriodSuffixForFile()}.xlsx`, { bookType: "xlsx" });
+      return { total: tTotal, cases: cases.length };
+    }
+
     function exportCurrentReportExcelBody() {
       const data = getFilteredReportData(activeReportTab);
+      if (activeReportTab === "r_errors") {
+        let made = false;
+        try { made = buildErrorsWorkbook(data); } catch (error) { made = false; }
+        if (made) {
+          addAuditLog("التقارير", `تصدير ${data.title} Excel (ملخص + حالات)`, "-", getPeriodLabelText());
+          saveState();
+          showToast("تم تصدير التقرير: ورقة «ملخص» وورقة «حالات» (" + made.cases.toLocaleString("en-US") + " حالة)");
+          return;
+        }
+      }
       const html = buildExcelHtmlTable([data]);
       downloadFileBlob(`${activeReportTab}_${buildPeriodSuffixForFile()}.xls`, "\uFEFF" + html, "application/vnd.ms-excel;charset=utf-8;");
       addAuditLog("التقارير", `تصدير ${data.title} Excel`, "-", getPeriodLabelText());
@@ -710,6 +940,11 @@
   };
   root.reportIsIdle = function () { return reportsIdle; };
   /* v238 — تغيير عدد الصفوف في الصفحة (٢٠ / ٥٠ / ١٠٠) */
+  /* v239 — تفاصيل حالات الفرع من تقرير الأخطاء */
+  root.openErrorBranch = openErrorBranch;
+  root.closeErrorBranch = closeErrorBranch;
+  root.errorBranchGo = errorBranchGo;
+  root.errorBranchSetSize = errorBranchSetSize;
   root.reportSetPageSize = function (value) {
     if (!window.AlfaReportDb || typeof window.AlfaReportDb.setPageSize !== "function") return;
     window.AlfaReportDb.setPageSize(value);

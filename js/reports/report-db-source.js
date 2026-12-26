@@ -154,6 +154,29 @@
     }
   }
 
+  /* v239 — نسبة الأخطاء من حجم العمل لكل فرع (سكربت 20)، نفس فلاتر الشاشة */
+  async function loadErrorRates(f) {
+    try {
+      const res = await root.sb.rpc("alfa_error_rate_by_branch", {
+        p_from: f.from ? cairoStartIso(f.from) : null,
+        p_to: f.to ? cairoEndIso(f.to) : null,
+        p_branch: f.branch || null,
+        p_search: f.search || null,
+        p_status: f.status || null,
+        p_own: Boolean(f.ownOnly),
+        p_archived: Boolean(f.showArchived)
+      });
+      if (res && res.error) {
+        const missing = String(res.error.code || "") === "PGRST202"
+          || /could not find the function|schema cache/i.test(String(res.error.message || ""));
+        return { rows: [], error: missing ? "دالة النسب (20) مش متعملة في القاعدة — شغّل 20_alfa_error_work_type.sql." : (root.pgErrorText ? root.pgErrorText(res.error) : String(res.error.message || res.error)) };
+      }
+      return { rows: Array.isArray(res.data) ? res.data : [], error: "" };
+    } catch (error) {
+      return { rows: [], error: (root.pgErrorText ? root.pgErrorText(error) : String(error && error.message || error)) };
+    }
+  }
+
   function metaFor(key) { return cache[key] || null; }
   function rowsFor(key) { const c = cache[key]; return c && c.rows ? c.rows : []; }
 
@@ -173,10 +196,15 @@
       if (res && res.error) throw res.error;
       /* v220 — ملخص الفروع بيتحسب في القاعدة بـ group by (سكربت 08)، مش من الصفحة */
       let summary = null;
-      if (key === "r_errors") summary = await loadBranchSummary(f);
+      let rates = null;
+      if (key === "r_errors") {
+        summary = await loadBranchSummary(f);
+        /* النسب اختيارية: لو السكربت 20 لسه ما اتشغّلش، التقرير بيكمل من غيرها */
+        rates = await loadErrorRates(f);
+      }
       const map = mapperFor(key);
       const rows = (res.data || []).map(function (r) { try { return map(r); } catch (e) { return null; } }).filter(Boolean);
-      cache[key] = { sig: sig, page: page, rows: rows, total: typeof res.count === "number" ? res.count : rows.length, error: "", loading: false, summary: summary };
+      cache[key] = { sig: sig, page: page, rows: rows, total: typeof res.count === "number" ? res.count : rows.length, error: "", loading: false, summary: summary, rates: rates };
     } catch (error) {
       cache[key] = { sig: sig, page: page, rows: [], total: null, error: (typeof root.pgErrorText === "function" ? root.pgErrorText(error) : String(error && error.message || error)), loading: false };
     } finally {
@@ -253,6 +281,76 @@
   function isBusy() { return busy; }
 
 
+  /* ===== v239 — حالات فرع واحد من تقرير الأخطاء =====
+     نفس فلاتر الشاشة بالظبط (buildQuery فوق)، بزيادة مطابقة الفرع، وصفحة
+     واحدة كل مرة بحجم الترقيم المشترك (٢٠/٥٠/١٠٠). قراءة بس. */
+  function errorCasesQuery(f) {
+    const src = SOURCES.r_errors;
+    let q = root.sb.from(src.table).select("*", { count: "exact" });
+    if (f.from) q = q.gte(src.dateCol, cairoStartIso(f.from));
+    if (f.to) q = q.lte(src.dateCol, cairoEndIso(f.to));
+    if (!f.showArchived) q = q.eq("is_archived", false);
+    if (f.ownOnly && f.userId) q = q.eq(src.ownerCol, f.userId);
+    if (f.status) q = q.eq("is_resolved", f.status === "resolved");
+    if (f.search) {
+      const like = "%" + f.search.replace(/[%,()]/g, " ").trim() + "%";
+      q = q.or(src.search.map(function (c) { return c + ".ilike." + like; }).join(","));
+    }
+    return q;
+  }
+
+  /* اسم الفرع زي ما الدالة 08 بترجّعه (coalesce(btrim(branch), '-')) */
+  function withBranch(q, name) {
+    const nm = String(name == null ? "" : name).trim();
+    if (!nm || nm === "-") return q.or('branch.is.null,branch.eq.""');
+    return q.eq("branch", nm);
+  }
+
+  async function branchCases(name, page) {
+    const f = filtersFor("r_errors");
+    const size = (root.AlfaPager && typeof root.AlfaPager.size === "function")
+      ? (Number(root.AlfaPager.size()) || 20) : 20;
+    const p = Math.max(0, Number(page) || 0);
+    try {
+      const res = await withBranch(errorCasesQuery(f), name)
+        .order("created_at", { ascending: false })
+        .range(p * size, p * size + size - 1);
+      if (res && res.error) throw res.error;
+      const map = mapperFor("r_errors");
+      const rows = (res.data || []).map(function (r) { try { return map(r); } catch (e) { return null; } }).filter(Boolean);
+      return { rows: rows, total: typeof res.count === "number" ? res.count : rows.length, page: p, size: size, error: "" };
+    } catch (error) {
+      return { rows: [], total: 0, page: p, size: size,
+        error: (root.pgErrorText ? root.pgErrorText(error) : String(error && error.message || error)) };
+    }
+  }
+
+  /* تصدير: كل الحالات المطابقة (مش التجميع)، بنفس سقف التصدير ٥٠٠٠ */
+  async function allErrorCases() {
+    const f = filtersFor("r_errors");
+    const map = mapperFor("r_errors");
+    const rows = [];
+    let total = null;
+    let from = 0;
+    while (from < EXPORT_CEILING) {
+      const to = Math.min(from + EXPORT_PAGE, EXPORT_CEILING) - 1;
+      let res;
+      try { res = await errorCasesQuery(f).order("created_at", { ascending: false }).range(from, to); }
+      catch (error) { return { rows: [], total: null, truncated: false,
+        error: (root.pgErrorText ? root.pgErrorText(error) : String(error && error.message || error)) }; }
+      if (res && res.error) return { rows: [], total: null, truncated: false,
+        error: (root.pgErrorText ? root.pgErrorText(res.error) : String(res.error)) };
+      const batch = res.data || [];
+      if (typeof res.count === "number") total = res.count;
+      batch.forEach(function (r) { try { const m = map(r); if (m) rows.push(m); } catch (e) {} });
+      if (batch.length < EXPORT_PAGE) break;
+      from += EXPORT_PAGE;
+      if (total !== null && rows.length >= total) break;
+    }
+    if (total !== null && total > EXPORT_CEILING) return { rows: [], total: total, truncated: true, error: "" };
+    return { rows: rows, total: total === null ? rows.length : total, truncated: false, error: "" };
+  }
+
   /* v219 — التنقل بين الصفحات: نفس الاستعلام، نفس الترتيب، الإجمالي من count. */
   function pageFor(key) { const c = cache[key]; return c ? (c.page || 0) : 0; }
   function pageCount(key) {
@@ -287,6 +385,8 @@
     setBusy: setBusy,
     isBusy: isBusy,
     EXPORT_CEILING: EXPORT_CEILING,
+    branchCases: branchCases,
+    allErrorCases: allErrorCases,
     clearAll: function () { Object.keys(cache).forEach(function (k) { delete cache[k]; }); }
   };
 })(window);
