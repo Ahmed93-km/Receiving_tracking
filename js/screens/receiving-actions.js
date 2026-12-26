@@ -217,6 +217,22 @@
         return null;
       }
 
+      /* v233 — منع تكرار سطر الاستثناء: بنسأل القاعدة قبل أي كتابة، حتى لو
+         الصفحة قديمة أو سطر الاستثناء القديم مش في الشريحة المحمّلة. */
+      if (status === "accepted_exception") {
+        let openExc = null;
+        try { openExc = await fetchOpenException(code); }
+        catch (error) {
+          receiptIssues({ barcodeInput: "تعذّر التأكد من سجل الاستثناءات في قاعدة البيانات: " + pgErrorText(error) });
+          return null;
+        }
+        if (openExc) {
+          receiptIssues({ barcodeInput: openExceptionMessage(openExc) });
+          showToast("الكود ده مقبول كاستثناء بالفعل");
+          return null;
+        }
+      }
+
       const parsed = parseCode(code);
       const user = getCurrentUser();
       const method = document.getElementById("entryMethodSelect").value;
@@ -737,6 +753,20 @@
         receiptIssues({ modalNewStatus: "الكود ده ليه تحويل في القاعدة (حالته: " + ((STATUS_LABELS[existingTransfer.status] || {}).text || existingTransfer.status) + "). حدّث الصفحة عشان تعدّل حالته من زرار التحويل العادي." });
         return;
       }
+      /* v233 — نفس الكود ماينفعش يتقبل استثناء تاني وسطر استثنائه لسه مفتوح */
+      if (nextStatus === "accepted_exception") {
+        let openExc = null;
+        try { openExc = await fetchOpenException(err.accN); }
+        catch (error) {
+          receiptIssues({ modalNewStatus: "تعذّر التأكد من سجل الاستثناءات في قاعدة البيانات: " + pgErrorText(error) });
+          return;
+        }
+        if (openExc) {
+          receiptIssues({ modalNewStatus: openExceptionMessage(openExc) });
+          showToast("الكود ده مقبول كاستثناء بالفعل");
+          return;
+        }
+      }
       const val = (fid) => document.getElementById(fid).value.trim();
       const issues = {};
       if (nextStatus === "pending_relations" && !val("modalRelRep")) issues.modalRelRep = "اكتب أو اختر مسؤول العلاقات العامة.";
@@ -967,6 +997,21 @@
       if (nextStatus === "cancelled" && !val("modalCancelReason")) issues.modalCancelReason = "اكتب سبب الإلغاء.";
       if (!receiptIssues(issues)) return;
       if (item.archived) { receiptIssues({modalNewStatus:"أخرج السجل من الأرشيف قبل تعديل حالته."}); return; }
+      /* v233 — تعديل الحالة لـ«مقبول كاستثناء» ممنوع لو فيه سطر استثناء مفتوح
+         لنفس الكود (من تحويل قديم أو محاولة سابقة) */
+      if (nextStatus === "accepted_exception") {
+        let openExc = null;
+        try { openExc = await fetchOpenException(item.barcode); }
+        catch (error) {
+          receiptIssues({ modalNewStatus: "تعذّر التأكد من سجل الاستثناءات في قاعدة البيانات: " + pgErrorText(error) });
+          return;
+        }
+        if (openExc) {
+          receiptIssues({ modalNewStatus: openExceptionMessage(openExc) });
+          showToast("الكود ده مقبول كاستثناء بالفعل");
+          return;
+        }
+      }
       // Confirm the main row before changing the UI or creating a related row/event.
       const button = document.getElementById("btnConfirmStatusModal");
       if (button.disabled) return;
@@ -1217,6 +1262,62 @@
        بالباركود. من غير كده الأرشفة كانت بترفض كود موجود في القاعدة لمجرد إنه
        مش في الصفحة الحالية. */
     const codeTransferCache = new Map();
+
+    /* v233 — هل الكود ده ليه سطر استثناء مفتوح في القاعدة؟ بنسأل القاعدة نفسها
+       مش الشاشة، عشان المنع يشتغل حتى لو الصفحة قديمة أو السطر مش في الشريحة
+       المحمّلة. بيرجع null لو مفيش منع. */
+    async function fetchOpenException(code) {
+      const key = String(code || "").trim();
+      if (!key) return null;
+      if (typeof sb === "undefined" || !sb) return null;
+      const res = await sb.from("transfer_exceptions")
+        .select("id,transfer_id,barcode_full,granted_by_name,approved_by,approved_at,is_archived")
+        .eq("barcode_full", key)
+        .eq("is_archived", false)
+        .order("approved_at", { ascending: false })
+        .limit(10);
+      if (res && res.error) throw res.error;
+      const rows = (res && res.data) || [];
+      if (!rows.length) return null;
+      const newest = rows[0];
+      /* السطر بيمنع بس لو التحويل بتاعه لسه «مقبول كاستثناء». لو التحويل
+         اتحرك (اتسلّم مثلًا) والسطر فضل مفتوح، ده سطر قديم مش بيمنع. */
+      let status = "accepted_exception";
+      if (newest.transfer_id != null) {
+        const tr = await sb.from("transfers").select("id,status")
+          .eq("id", newest.transfer_id).limit(1);
+        if (tr && tr.error) throw tr.error;
+        const row = (tr && tr.data && tr.data[0]) || null;
+        status = row ? String(row.status || "") : "accepted_exception";
+      }
+      if (status !== "accepted_exception") return null;
+      const local = (state.exceptions || []).find(function (x) { return sameId(x.id, newest.id); });
+      const approverName = (local && local.approvedByName && local.approvedByName !== "-")
+        ? local.approvedByName
+        : ((typeof profileNames !== "undefined" && profileNames) ? (profileNames[newest.approved_by] || "") : "");
+      return {
+        id: newest.id,
+        barcode: key,
+        grantedBy: String(newest.granted_by_name || (local && local.grantedBy) || ""),
+        approvedAt: String(newest.approved_at || (local && local.createdAt) || ""),
+        approvedBy: String(approverName || ""),
+        openCount: rows.length
+      };
+    }
+
+    function openExceptionMessage(info) {
+      const parts = ["الكود " + info.barcode + " مقبول كاستثناء بالفعل"];
+      if (info.grantedBy) parts.push("مانح الاستثناء: " + info.grantedBy);
+      if (info.approvedAt) {
+        const when = (typeof formatTimestamp === "function") ? formatTimestamp(info.approvedAt) : String(info.approvedAt);
+        if (when && when !== "-") parts.push("بتاريخ " + when);
+      }
+      if (info.approvedBy) parts.push("سجّله: " + info.approvedBy);
+      let text = parts.join(" · ");
+      if (info.openCount > 1) text += " · عليه " + info.openCount + " سطور مفتوحة، يستحق مراجعة";
+      return text + ". عدّل السطر الموجود في «سجل الاستثناءات» بدل ما تعمل واحد جديد.";
+    }
+
     async function fetchTransferByCode(code) {
       const key = String(code || "");
       if (!key) return null;
@@ -1827,6 +1928,8 @@
   root.renderTransfersTable = renderTransfersTable;
   root.getFilteredErrorsForSelectedBranch = getFilteredErrorsForSelectedBranch;
   root.fetchTransferByCode = fetchTransferByCode;
+  root.fetchOpenException = fetchOpenException;
+  root.openExceptionMessage = openExceptionMessage;
   root.markCodeDispatched = markCodeDispatched;
   root.transferOfCode = transferOfCode;
   root.archiveWholeCode = archiveWholeCode;
