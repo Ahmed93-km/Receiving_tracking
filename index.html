@@ -6,7 +6,8 @@
   <meta name="theme-color" content="#0f4c81" />
   <link rel="icon" href="data:," />
   <title>نظام استلام ومتابعة التحويلات</title>
-    <meta name="alfa-ui-build" content="v216-site" />
+  <link rel="manifest" href="manifest.json" />
+    <meta name="alfa-ui-build" content="v226" />
   <link rel="stylesheet" href="vendor/fonts.css" />
     <link rel="stylesheet" href="app.css" />
   
@@ -254,14 +255,10 @@
           <!-- لوحة تسجيل شروط قبول كاستثناء -->
           <div id="panelException" class="sub-panel">
             <div class="card-title">تسجيل شروط / بيانات قبول التحويل كاستثناء</div>
-            <div class="grid-3">
+            <div class="grid-2">
               <div class="field">
                 <label for="excGrantedBy">من أعطى الاستثناء</label>
                 <input type="text" id="excGrantedBy" aria-describedby="excGrantedByIssue" list="authoritiesList" placeholder="اسم مانح الاستثناء..." /><small id="excGrantedByIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
-              </div>
-              <div class="field">
-                <label for="excInternalResp">المسؤول عن الاستثناء داخل الشركة (اختياري)</label>
-                <input type="text" id="excInternalResp" aria-describedby="excInternalRespIssue" list="authoritiesList" placeholder="اسم المسؤول داخل الشركة..." /><small id="excInternalRespIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
               </div>
               <div class="field">
                 <label for="excNotes">شروط / ملاحظات الاستثناء</label>
@@ -840,7 +837,6 @@
                   <th>الاسم</th>
                   <th>الشركة</th>
                   <th>مانح الاستثناء</th>
-                  <th>المسؤول داخل الشركة</th>
                   <th>الشروط / الملاحظات</th>
                   <th>المراجع</th>
                   <th>حالة التحويل</th>
@@ -965,6 +961,10 @@
             <div class="report-field" id="reportStatusField">
               <label for="reportStatusFilter">الحالة</label>
               <select id="reportStatusFilter"><option value="">كل الحالات</option></select>
+            </div>
+            <div class="report-field" id="reportBranchField" style="display:none;">
+              <label for="reportBranchFilter">الفرع</label>
+              <select id="reportBranchFilter" title="فلتر الفرع — تقرير الأخطاء بس"><option value="">كل الفروع</option></select>
             </div>
             <div class="report-field report-search-field">
               <label for="reportSearchInput">البحث</label>
@@ -1546,10 +1546,6 @@
           <input type="text" id="modalExcGrantedBy" aria-describedby="modalExcGrantedByIssue" list="authoritiesList" placeholder="اسم مانح الاستثناء..." /><small id="modalExcGrantedByIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
         </div>
         <div class="field">
-          <label for="modalExcInternalResp">المسؤول عن الاستثناء داخل الشركة (اختياري)</label>
-          <input type="text" id="modalExcInternalResp" aria-describedby="modalExcInternalRespIssue" list="authoritiesList" placeholder="اسم المسؤول داخل الشركة..." /><small id="modalExcInternalRespIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
-        </div>
-        <div class="field">
           <label for="modalExcNotes">شروط / ملاحظات الاستثناء</label>
           <input type="text" id="modalExcNotes" aria-describedby="modalExcNotesIssue" placeholder="اكتب شروط الاستثناء..." /><small id="modalExcNotesIssue" class="receipt-field-issue" aria-live="polite" hidden></small>
         </div>
@@ -1591,7 +1587,32 @@
 </body>
 </html>
 
+  
+
+  
+
+  
+
+  
+
+  
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
+  
+
   <!-- v179-site — تنقّل الأسهم بين كل الزراير (نفس ملف التجربة، مضموم هنا لأن الموقع ملف واحد) -->
+  
+
 
   <!-- app code: vendor libs first, then the program -->
   <script src="config.js"></script>
@@ -1636,6 +1657,7 @@
 <script src="js/screens/error-followup-log.js"></script>
 <script src="js/core/admin-panel.js"></script>
 <script src="js/reports/report-search.js"></script>
+<script src="js/reports/report-db-source.js"></script>
 <script src="js/screens/code-label.js"></script>
 <script src="js/screens/code-actions.js"></script>
 <script src="js/screens/code-data.js"></script>
