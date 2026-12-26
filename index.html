@@ -7,7 +7,7 @@
   <link rel="icon" href="data:," />
   <title>نظام استلام ومتابعة التحويلات</title>
   <link rel="manifest" href="manifest.json" />
-    <meta name="alfa-ui-build" content="v238" />
+    <meta name="alfa-ui-build" content="v239" />
   <link rel="stylesheet" href="vendor/fonts.css" />
     <link rel="stylesheet" href="app.css" />
     <link rel="stylesheet" href="report-ui.css" />
@@ -693,7 +693,15 @@
               <input type="text" id="errMistakeSelect" list="mistakesDatalist" placeholder="اكتب نوع الخطأ أو اختر من الاقتراحات" />
               <small id="errMistakeHint" class="receipt-field-issue" aria-live="polite" hidden></small>
             </div>
-            <div class="field" style="grid-column: span 3;">
+            <div class="field">
+              <label for="errWorkType">نوع العمل</label>
+              <select id="errWorkType">
+                <option value="">غير محدد</option>
+                <option value="cash">نقدي</option>
+                <option value="ajel">آجل</option>
+              </select>
+            </div>
+            <div class="field" style="grid-column: span 2;">
               <label for="errNotes">notes (المطلوب / ملاحظات)</label>
               <input type="text" id="errNotes" placeholder="المطلوب استيفاؤه من الفرع..." />
             </div>
@@ -1153,6 +1161,10 @@
                 </select>
               </div>
               <div class="field">
+                <label for="lookupAdminSearch">بحث بالاسم أو الكود</label>
+                <input type="text" id="lookupAdminSearch" data-oninput="renderLookupAdmin()" placeholder="اكتب اسم الفرع أو رقمه..." autocomplete="off" />
+              </div>
+              <div class="field">
                 <label for="lookupShowDisabled">العناصر المعطّلة</label>
                 <label style="display:flex;align-items:center;gap:8px;font-size:13px;">
                   <input type="checkbox" id="lookupShowDisabled" data-onchange="renderLookupAdmin()" />
@@ -1160,7 +1172,12 @@
                 </label>
               </div>
             </div>
-            <div class="table-wrap">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 8px;">
+              <button type="button" class="btn-primary" style="padding:7px 14px;font-size:12.5px;" data-onclick="exportLookupAdmin()">تصدير إكسل</button>
+              <span id="lookupAdminCount" style="font-size:12px;color:var(--muted);"></span>
+            </div>
+            <p id="lookupAdminHint" style="margin:0 0 8px;font-size:12.5px;color:var(--muted);">اكتب اسم الفرع أو رقمه عشان تظهر النتيجة، أو صدّر القائمة كلها إكسل. القائمة الكاملة مش بتتعرض على الشاشة.</p>
+            <div class="table-wrap" id="lookupAdminTableWrap" style="display:none;">
               <table>
                 <thead>
                   <tr><th>القيمة</th><th>الكود</th><th>الحالة</th><th>إجراء</th></tr>
@@ -1412,6 +1429,12 @@
       <div class="field">
         <label for="editErrorMistake">نوع الخطأ (mistake)</label>
         <input type="text" id="editErrorMistake" list="editMistakesDatalist" placeholder="اكتب نوع الخطأ أو اختر من الاقتراحات" />
+        <label for="editErrorWorkType">نوع العمل</label>
+        <select id="editErrorWorkType">
+          <option value="">غير محدد</option>
+          <option value="cash">نقدي</option>
+          <option value="ajel">آجل</option>
+        </select>
       </div>
       <div class="field">
         <label for="editErrorNotes">المطلوب / ملاحظات (notes)</label>
@@ -1714,6 +1737,7 @@
 <script src="js/reports/report-chart.js"></script>
 <script src="js/core/record-identity.js"></script>
 <script src="js/reports/work-volume-report.js"></script>
+<script src="js/reports/error-branch-detail.js"></script>
 <script src="js/reports/reports-screen.js"></script>
 <script src="js/core/admin-perms.js"></script>
 <script src="js/core/chrome-events.js"></script>
