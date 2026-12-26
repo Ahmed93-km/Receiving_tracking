@@ -238,12 +238,66 @@
     }
 
     window.printDispatchHandover = printDispatchHandover;
-    window.printDeliveredDispatches = function () {
-      const rows = scopeRows(state.dispatches, "dispatchedBy")
-        .filter(dispatchDeliveredRow)
-        .sort(function (a, b) { return String(b.deliveredAt || "").localeCompare(String(a.deliveredAt || "")); })
-        .map(handoverRowOf);
-      printDispatchHandover(rows, { at: nowIso(), by: (getCurrentUser() || {}).fullName || "-" });
+    /* v239 — «طباعة تقرير التسليم»: بتطبع كل التحويلات المتسلّمة المطابقة من
+       القاعدة (مش الشريحة المحمّلة بس)، بسقف ٥٠٠٠ صف. لو القاعدة مش متاحة
+       بنطبع المحمّل زي الأول مع تنبيه — مش بنطبع كشف ناقص من غير ما نقول. */
+    async function allDeliveredDispatchRows() {
+      const fallback = function () {
+        return scopeRows(state.dispatches, "dispatchedBy")
+          .filter(dispatchDeliveredRow)
+          .sort(function (a, b) { return String(b.deliveredAt || "").localeCompare(String(a.deliveredAt || "")); });
+      };
+      if (!root.sb) return { rows: fallback(), truncated: false, fromDb: false };
+      const CEIL = 5000, PAGE = 1000;
+      const ownOnly = typeof myDataScope === "function" && myDataScope() !== "all";
+      const me = (typeof getCurrentUser === "function" ? getCurrentUser() : null) || {};
+      const out = [];
+      let total = null, from = 0;
+      try {
+        while (from < CEIL) {
+          const to = Math.min(from + PAGE, CEIL) - 1;
+          let q = root.sb.from("branch_dispatches").select("*", { count: "exact" })
+            .not("delivered_at", "is", null).eq("is_archived", false);
+          if (ownOnly && me.id) q = q.eq("dispatched_by", me.id);
+          const res = await q.order("delivered_at", { ascending: false }).range(from, to);
+          if (res && res.error) throw res.error;
+          const batch = res.data || [];
+          if (typeof res.count === "number") total = res.count;
+          batch.forEach(function (r) { out.push(r); });
+          if (batch.length < PAGE) break;
+          from += PAGE;
+          if (total !== null && out.length >= total) break;
+        }
+      } catch (e) {
+        return { rows: fallback(), truncated: false, fromDb: false,
+          error: (typeof pgErrorText === "function" ? pgErrorText(e) : String(e && e.message || e)) };
+      }
+      if (total !== null && total > CEIL) return { rows: [], truncated: true, fromDb: true, total: total };
+      const nameOf = function (id) { return id ? (root.profileNames || {})[id] || "" : ""; };
+      const rows = out.map(function (r) {
+        return {
+          barcode: r.barcode_full || "",
+          patientName: "",
+          contractName: "",
+          targetBranchName: r.target_branch_name || "-",
+          dispatchedByName: nameOf(r.dispatched_by) || "-",
+          deliveredAt: r.delivered_at || ""
+        };
+      });
+      return { rows: rows, truncated: false, fromDb: true };
+    }
+
+    window.printDeliveredDispatches = async function () {
+      const meta = { at: nowIso(), by: (getCurrentUser() || {}).fullName || "-" };
+      const res = await allDeliveredDispatchRows();
+      if (res.truncated) {
+        showToast("المتسلّم أكتر من " + Number(res.total || 0).toLocaleString("en-US") + " — ضيّق الفترة، مفيش كشف اتطبع.");
+        return;
+      }
+      const rows = (res.rows || []).map(handoverRowOf);
+      if (!rows.length) { showToast("مفيش تحويلات اتسلّمت لسه."); return; }
+      printDispatchHandover(rows, meta);
+      if (res.error) showToast("مش قادر أجيب كل المتسلّم من القاعدة، اطبع المحمّل: " + res.error);
     };
 
     window.deliverSelectedDispatches = async function () {
