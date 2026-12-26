@@ -30,8 +30,12 @@
     const head = '<div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin:0 0 8px;">'
       + '<div style="font-weight:700; font-size:13px;">حالات فرع «' + escape(o.branch || "-") + "»"
       + (loading ? "" : " — " + total.toLocaleString("en-US") + " حالة") + "</div>"
+      + '<div style="display:flex; gap:6px; flex-wrap:wrap;">'
+      + (loading ? "" : '<button type="button" class="btn-light" style="padding:4px 12px; font-size:11.5px;" '
+          + 'data-onclick="printErrorBranchCases()" title="يطبع كل حالات الفرع المطابقة للفلاتر، مش الصفحة المعروضة">طباعة الحالات</button>')
       + '<button type="button" class="btn-light" style="padding:4px 12px; font-size:11.5px;" '
       + 'data-onclick="closeErrorBranch()">رجوع للملخص</button>'
+      + "</div>"
       + "</div>";
 
     let body;

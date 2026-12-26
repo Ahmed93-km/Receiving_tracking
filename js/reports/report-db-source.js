@@ -351,6 +351,32 @@
     return { rows: rows, total: total === null ? rows.length : total, truncated: false, error: "" };
   }
 
+  /* v239 — كل حالات فرع واحد (مش صفحة): للطباعة، بنفس سقف التصدير ٥٠٠٠. */
+  async function branchCasesAll(name) {
+    const f = filtersFor("r_errors");
+    const map = mapperFor("r_errors");
+    const rows = [];
+    let total = null;
+    let from = 0;
+    while (from < EXPORT_CEILING) {
+      const to = Math.min(from + EXPORT_PAGE, EXPORT_CEILING) - 1;
+      let res;
+      try { res = await withBranch(errorCasesQuery(f), name).order("created_at", { ascending: false }).range(from, to); }
+      catch (error) { return { rows: [], total: null, truncated: false,
+        error: (root.pgErrorText ? root.pgErrorText(error) : String(error && error.message || error)) }; }
+      if (res && res.error) return { rows: [], total: null, truncated: false,
+        error: (root.pgErrorText ? root.pgErrorText(res.error) : String(res.error)) };
+      const batch = res.data || [];
+      if (typeof res.count === "number") total = res.count;
+      batch.forEach(function (r) { try { const m = map(r); if (m) rows.push(m); } catch (e) {} });
+      if (batch.length < EXPORT_PAGE) break;
+      from += EXPORT_PAGE;
+      if (total !== null && rows.length >= total) break;
+    }
+    if (total !== null && total > EXPORT_CEILING) return { rows: [], total: total, truncated: true, error: "" };
+    return { rows: rows, total: total === null ? rows.length : total, truncated: false, error: "" };
+  }
+
   /* v219 — التنقل بين الصفحات: نفس الاستعلام، نفس الترتيب، الإجمالي من count. */
   function pageFor(key) { const c = cache[key]; return c ? (c.page || 0) : 0; }
   function pageCount(key) {
@@ -387,6 +413,7 @@
     EXPORT_CEILING: EXPORT_CEILING,
     branchCases: branchCases,
     allErrorCases: allErrorCases,
+    branchCasesAll: branchCasesAll,
     clearAll: function () { Object.keys(cache).forEach(function (k) { delete cache[k]; }); }
   };
 })(window);

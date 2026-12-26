@@ -714,7 +714,7 @@
     async function withFullExport(keys, run) {
       const dbKeys = keys.filter(function (k) { return window.AlfaReportDb && window.AlfaReportDb.isDbReport(k); });
       if (!dbKeys.length) { run(); return; }
-      if (window.AlfaReportDb.isBusy()) return;
+      if (window.AlfaReportDb.isBusy()) { showToast("فيه تصدير شغّال دلوقتي — استنى ثانية وكرر."); return; }
       window.AlfaReportDb.setBusy(true);
       showToast("جارٍ تجهيز التصدير — بنجيب كل السجلات المطابقة…");
       try {
@@ -893,6 +893,49 @@
       openPdfPrintView(datasets, "جميع التقارير");
     }
 
+    /* v239 — طباعة حالات الفرع المفتوح: كل حالات الفرع المطابقة للفلاتر
+       (مش الصفحة المعروضة)، بسقف التصدير نفسه. */
+    async function printErrorBranchCases() {
+      const branch = String(errorDrill.branch || "");
+      if (!branch) return;
+      if (typeof requirePerm === "function" && !requirePerm("reports.export", "ليس لديك صلاحية الطباعة")) return;
+      if (!window.AlfaReportDb || typeof window.AlfaReportDb.branchCasesAll !== "function") return;
+      if (window.AlfaReportDb.isBusy()) { showToast("فيه تصدير شغّال دلوقتي — استنى ثانية وكرر."); return; }
+      window.AlfaReportDb.setBusy(true);
+      showToast("بنجهّز كل حالات الفرع للطباعة…");
+      try {
+        const res = await window.AlfaReportDb.branchCasesAll(branch);
+        if (res.error) { showToast("تعذر تجهيز الطباعة: " + res.error + " — مفيش ملف اتصدّر."); return; }
+        if (res.truncated) {
+          showToast("حالات الفرع أكتر من " + window.AlfaReportDb.EXPORT_CEILING.toLocaleString("en-US") + "، ضيّق الفترة الأول — مفيش ملف اتصدّر.");
+          return;
+        }
+        const rows = res.rows || [];
+        if (!rows.length) { showToast("مفيش حالات للفرع ده بالفلاتر الحالية."); return; }
+        const ds = {
+          title: "حالات فرع «" + branch + "»",
+          headers: ["الكود", "المريض", "الشركة", "نوع الخطأ", "نوع العمل", "الحالة", "وقت التسجيل", "المراجع"],
+          rows: rows.map(function (e) {
+            return [
+              e.accN || "-",
+              e.patientName || "-",
+              e.contract || "-",
+              e.mistake || "-",
+              e.workType === "cash" ? "نقدي" : e.workType === "ajel" ? "آجل" : "غير محدد",
+              e.resolved ? "تم الحل" : "معلق",
+              e.createdAtText || "-",
+              e.createdByName || "-"
+            ];
+          }),
+          rawItems: rows,
+          stats: {}
+        };
+        openPdfPrintView([ds], "حالات فرع «" + branch + "»");
+      } finally {
+        window.AlfaReportDb.setBusy(false);
+      }
+    }
+
     window.openBarcodeTimeline = function (barcode) {
       document.getElementById("lifecycleSearchInput").value = barcode;
       renderLifecycle(barcode);
@@ -973,6 +1016,7 @@
   root.downloadFileBlob = downloadFileBlob;
   root.formatCsvRow = formatCsvRow;
   root.buildExcelHtmlTable = buildExcelHtmlTable;
+  root.printErrorBranchCases = printErrorBranchCases;
   root.openPdfPrintView = openPdfPrintView;
   root.exportCurrentReportCsv = exportCurrentReportCsv;
   root.exportAllReportsCsv = exportAllReportsCsv;
@@ -1067,6 +1111,18 @@
         }));
       });
     }
+
+  /* v239 — Ctrl+P / Cmd+P على شاشة التقارير: بدل طباعة الشاشة (الصفحة المعروضة)،
+     بنفتح نافذة الطباعة الكاملة اللي فيها كل الصفوف المطابقة بكل الأقسام. */
+  document.addEventListener("keydown", function (event) {
+    const isPrint = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey
+      && String(event.key || "").toLowerCase() === "p";
+    if (!isPrint) return;
+    if (typeof activeScreen === "undefined" || activeScreen !== "reports") return;
+    event.preventDefault();
+    if (typeof requirePerm === "function" && !requirePerm("reports.export", "ليس لديك صلاحية الطباعة")) return;
+    exportCurrentReportPdf();
+  });
 
   root.bindReportsScreenEvents = bindReportsScreenEvents;
   })(window);
