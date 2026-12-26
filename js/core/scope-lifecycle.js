@@ -455,7 +455,11 @@
       sidebar.querySelectorAll(".nav-btn").forEach((btn) => {
         btn.addEventListener("click", guard(async () => {
           activeScreen = btn.dataset.nav;
-          try { await ensureScreenData(); } catch (e) { console.warn("screen load", e); }
+          /* v237 — شاشة التقارير مش بتحمّل حاجة أول ما تتفتح: البيانات
+             بتيجي أول ما المستخدم يبحث أو يختار فلتر أو يدوس «عرض» */
+          if (activeScreen !== "reports") {
+            try { await ensureScreenData(); } catch (e) { console.warn("screen load", e); }
+          }
           /* v192 — كل مرة تدخل «متابعة المراجعين» بنقرا سجل الحركة من جديد،
              مش بنرسم قايمة الجلسة القديمة (كان الملخص بيفضل ثابت) */
           if (activeScreen === "reviewers") { reviewersCache.day = ""; reviewersCache.rows = null; }

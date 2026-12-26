@@ -287,7 +287,7 @@
     };
 
     /* مفاتيح الشاشات الحقيقية في هذا الملف — أي مفتاح آخر في ui_navigation_items لا يقود إلى شاشة */
-    const SCREEN_KEYS = ["receiving", "branchreceipt", "cashreview", "reviewers", "errors", "errorlog", "relations", "exceptions", "dispatch", "reports", "admin"];
+    const SCREEN_KEYS = ["receiving", "branchreceipt", "cashreview", "reviewers", "errors", "errorlog", "relations", "exceptions", "dispatch", "reports", "volume", "admin"];
 
     function defaultNavItems() {
       return [
@@ -305,6 +305,9 @@
         { key: "exceptions", label: "سجل الاستثناءات", perm: "report.exceptions", visible: true },
         { key: "dispatch", label: "إنزال التحويلات للفروع", perm: "screen.dispatch", visible: true },
         { key: "reports", label: "التقارير وتاريخ الكود", perm: "screen.reports", visible: true },
+        /* v234 — شاشة تغيّر حجم العمل: كل فرع مقارنة بمتوسطه. نفس صلاحية التقارير،
+           والبيانات نفسها محجوبة في القاعدة على المدير والمشرف زي تبويب حجم العمل. */
+        { key: "volume", label: "تغيّر حجم العمل", perm: "screen.reports", visible: true },
         { key: "admin", label: "لوحة الأدمن والواجهة", perm: "screen.admin_panel", visible: true }
       ];
     }
@@ -383,6 +386,13 @@
         const movedRec = merged.splice(unstoredBranchRecIdx, 1)[0];
         const recvAnchor = merged.findIndex(function (x) { return x.key === "receiving"; });
         merged.splice(recvAnchor === -1 ? 0 : recvAnchor + 1, 0, movedRec);
+      }
+      /* v234 — الشاشة الجديدة بتتقري جنب التقارير لحد ما يبقى لها صف مخزّن */
+      const unstoredVolumeIdx = merged.findIndex(function (x) { return x.key === "volume" && !x.id; });
+      if (unstoredVolumeIdx !== -1) {
+        const movedVolume = merged.splice(unstoredVolumeIdx, 1)[0];
+        const reportsAnchor = merged.findIndex(function (x) { return x.key === "reports"; });
+        merged.splice(reportsAnchor === -1 ? merged.length : reportsAnchor + 1, 0, movedVolume);
       }
       const unstoredLogIdx = merged.findIndex(function (x) { return x.key === "errorlog" && !x.id; });
       if (unstoredLogIdx !== -1) {

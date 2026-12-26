@@ -317,6 +317,10 @@
       renderDispatchTable();
       renderLifecycle(document.getElementById("lifecycleSearchInput").value);
       renderReports();
+      /* v234 — شاشة تغيّر حجم العمل بترسم بس وهي مفتوحة */
+      if (activeScreen === "volume" && typeof renderWorkVolumeTrend === "function") {
+        try { renderWorkVolumeTrend(); } catch (e) { console.warn("work volume trend render", e); }
+      }
       renderAdminPanels();
       renderLookupAdmin();
       renderImportResults();

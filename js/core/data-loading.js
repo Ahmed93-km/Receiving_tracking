@@ -164,6 +164,40 @@
         }, r);
     }
 
+    /* v237 — خريطة صف الاستثناء بقت دالة باسم عشان شاشة الاستثناءات
+       تقدر تجيب شهر تاني عند الطلب بنفس الشكل */
+    function mapExceptionRow(r) {
+      const nameOf = function (id) { return id ? profileNames[id] || "" : ""; };
+      return withArchivedFields({
+        id: r.id,
+        transferId: r.transfer_id || null,
+        barcode: r.barcode_full || "",
+        branchName: r.branch_name || "",
+        grantedBy: r.granted_by_name || "",
+        codeYear: r.code_year,
+        codeMonth: r.code_month,
+        internalResp: r.internal_responsible_name || "",
+        notes: r.exception_notes || "",
+        approvedBy: r.approved_by || "",
+        approvedByName: nameOf(r.approved_by) || "-",
+        createdAt: r.approved_at || "",
+        approvedAtText: formatTimestamp(r.approved_at),
+        archived: Boolean(r.is_archived)
+      }, r);
+    }
+
+    /* v237 — مدى شهر كامل بتوقيت القاهرة: [بداية الشهر، بداية الشهر اللي بعده) */
+    function cairoMonthRangeIso(ym) {
+      const m = String(ym || "").slice(0, 7);
+      if (!/^\d{4}-\d{2}$/.test(m)) return null;
+      const y = Number(m.slice(0, 4)), mo = Number(m.slice(5, 7));
+      const nextY = mo === 12 ? y + 1 : y, nextM = mo === 12 ? 1 : mo + 1;
+      return {
+        start: cairoMidnightIso(m + "-01"),
+        end: cairoMidnightIso(nextY + "-" + String(nextM).padStart(2, "0") + "-01")
+      };
+    }
+
     function mapRelationRow(r) {
       const nameOf = function (id) { return id ? profileNames[id] || "" : ""; };
       return withArchivedFields({
@@ -303,6 +337,14 @@
          المرجعية (فروع، عقود، صلاحيات...) تفضل كاملة لأنها صغيرة. */
       const todayStartIso = cairoMidnightIso(todayCairoStr());
       const monthStartIso = cairoMidnightIso(firstDayOfCairoMonthStr());
+      /* v237 — بداية الشهر اللي فات: «آخر شهرين» لشاشة العلاقات */
+      const twoMonthsStartIso = (function () {
+        const base = String(firstDayOfCairoMonthStr() || "");
+        if (!/^\d{4}-\d{2}/.test(base)) return monthStartIso;
+        let y = Number(base.slice(0, 4)), m = Number(base.slice(5, 7)) - 1;
+        if (m < 1) { m = 12; y -= 1; }
+        return cairoMidnightIso(y + "-" + String(m).padStart(2, "0") + "-01");
+      })();
       const defs = [
         ["profiles", function (q) { return q.order("created_at", { ascending: true }); }],
         ["roles", null],
@@ -321,7 +363,9 @@
         /* الشريحة اليومية بتيجي من ensureScreenData، فمفيش تحميل كامل هنا */
         ["transfers", function (q) { return q.gte("received_at", todayStartIso).order("received_at", { ascending: false }); }, { max: SCREEN_PAGE }],
         ["transfer_errors", function (q) { return q.eq("is_resolved", false).order("created_at", { ascending: false }); }, { max: SCREEN_PAGE }],
-        ["relations_cases", function (q) { return q.eq("case_status", "pending").order("opened_at", { ascending: false }); }, { max: SCREEN_PAGE }],
+        /* v237 — شاشة العلاقات بتحمّل آخر شهرين بس (المعلّق والمستلَم)،
+           والأقدم مكانه التقارير */
+        ["relations_cases", function (q) { return q.gte("opened_at", twoMonthsStartIso).order("opened_at", { ascending: false }); }, { max: SCREEN_PAGE }],
         ["transfer_exceptions", function (q) { return q.gte("approved_at", monthStartIso).order("approved_at", { ascending: false }); }, { max: SCREEN_PAGE }],
         ["branch_dispatches", function (q) { return q.gte("dispatched_at", monthStartIso).order("dispatched_at", { ascending: false }); }, { max: SCREEN_PAGE }],
         /* تاريخ الكود بقى من الدالة المخصصة، فمش محتاجين الجدول كله في الذاكرة */
@@ -350,11 +394,7 @@
 
       /* آخر 200 خطأ تم حله، وآخر 200 ملف علاقات تم استلامه */
       T.transfer_errors = T.transfer_errors.concat(await closedTail("transfer_errors", "is_resolved", true, 200));
-      try {
-        const relRes = await sb.from("relations_cases").select("*", { count: "exact" })
-          .neq("case_status", "pending").order("opened_at", { ascending: false }).range(0, 199);
-        if (!relRes.error) T.relations_cases = T.relations_cases.concat(relRes.data || []);
-      } catch (e) {}
+      /* v237 — المستلَم بقى داخل نطاق الشهرين، فمفيش قراءة زيادة لهنا */
 
       if (loaded[0] === null) {
         const err = loadErrors.find(function (e) { return e.table === "profiles"; });
@@ -514,24 +554,7 @@
 
       state.relationsCases = T.relations_cases.map(mapRelationRow);
 
-      state.exceptions = T.transfer_exceptions.map(function (r) {
-        return withArchivedFields({
-          id: r.id,
-          transferId: r.transfer_id || null,
-          barcode: r.barcode_full || "",
-          branchName: r.branch_name || "",
-          grantedBy: r.granted_by_name || "",
-          codeYear: r.code_year,
-          codeMonth: r.code_month,
-          internalResp: r.internal_responsible_name || "",
-          notes: r.exception_notes || "",
-          approvedBy: r.approved_by || "",
-          approvedByName: nameOf(r.approved_by) || "-",
-          createdAt: r.approved_at || "",
-          approvedAtText: formatTimestamp(r.approved_at),
-          archived: Boolean(r.is_archived)
-        }, r);
-      });
+      state.exceptions = T.transfer_exceptions.map(mapExceptionRow);
 
       state.dispatches = T.branch_dispatches.map(function (r) {
         return withArchivedFields({
@@ -833,6 +856,8 @@
   root.hasPerm = hasPerm;
   root.isActiveAdmin = isActiveAdmin;
   root.mapTransferRow = mapTransferRow;
+  root.mapExceptionRow = mapExceptionRow;
+  root.cairoMonthRangeIso = cairoMonthRangeIso;
   root.mapErrorRow = mapErrorRow;
   root.mapRelationRow = mapRelationRow;
   root.myDataScope = myDataScope;
@@ -847,6 +872,8 @@
   /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
   root.ensureScreenData = ensureScreenData;
   root.mapTransferRow = mapTransferRow;
+  root.mapExceptionRow = mapExceptionRow;
+  root.cairoMonthRangeIso = cairoMonthRangeIso;
   root.loadEverything = loadEverything;
   root.buildArchiveList = buildArchiveList;
   root.saveState = saveState;
