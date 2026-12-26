@@ -41,6 +41,51 @@
       return Boolean(d && d.deliveredAt);
     }
 
+    /* ============================================================
+       v230 — سطر الإنزال بيختفي لما حالة الكود تتغيّر بعده.
+
+       الإنزال بيسجّل حركة في `branch_dispatches`، وحالة التحويل ممكن تتغيّر
+       بعد كده من شاشة الاستلام (معلق علاقات / معلق خطأ / مستلم صحيح / ملغي /
+       استثناء) والسطر يفضل في قايمة «الإنزالات» مكتوب عليه حالة قديمة.
+       القاعدة: بنقارن وقت الإنزال بوقت آخر تحديث للتحويل. التحويل اللي اتحدّث
+       بعد الإنزال (وقبل التسليم) مش شغل حالي، فالسطر بيختفي من قايمة «الإنزالات».
+       سجل التسليم مابيتغيّرش: السطر اللي اتسلّم للفرع بيفضل في السجل بتاريخه،
+       ولو حالته اتغيّرت بعد التسليم بتتسجل في تاريخ الكود.
+       الحالة اللي الإنزال نفسه بيكتبها (`dispatched_to_branch`) مش تغيير حالة.
+       التحويل اللي مش في الشريحة المحمّلة مابنخبّيش سطره (زي ما بنعمل في القوايم
+       التانية)، والسطور القديمة اللي حالتها ما اتغيّرتش بعد الإنزال بتفضل ظاهرة.
+       ============================================================ */
+    /* الحالات اللي الكود بيسيبها بيها الإنزال: الحالة اللي الإنزال نفسه بيكتبها،
+       والحالات القديمة اللي الإنزال كان بيسيبها زي ما هي (قبل v228). */
+    const DISPATCH_HOLDING_STATUSES = ["dispatched_to_branch", "pending_error", "pending_relations", "cancelled"];
+
+    function dispatchRowIsStale(d, linkedTransfer) {
+      if (!d) return false;
+      const t = linkedTransfer || null;
+      if (!t) return false;
+      /* حالة الكود خلاص مش حالة إنزال (مستلم صحيح / مقبول كاستثناء): السطر مش شغل
+         حالي، حتى لو القاعدة ما حدّثتش `updated_at` في نفس الحركة. */
+      if (DISPATCH_HOLDING_STATUSES.indexOf(String(t.status || "")) === -1) return true;
+      /* الحالة دي بيكتبها الإنزال نفسه وقت الإنزال — مش تغيير حالة بعده */
+      if (String(t.status || "") === "dispatched_to_branch") return false;
+      const dispatchedAt = Date.parse(String(d.createdAt || ""));
+      const updatedAt = Date.parse(String(t.updatedAt || ""));
+      if (!Number.isFinite(dispatchedAt) || !Number.isFinite(updatedAt)) return false;
+      /* التحويل اتحدّث بعد الإنزال: حالته اتغيّرت، فالسطر بيخرج من القايمة */
+      return updatedAt > dispatchedAt;
+    }
+
+    function linkedTransferOfDispatch(d) {
+      if (!d) return null;
+      return (state.transfers || []).find(function (x) {
+        return (d.transferId && sameId(x.id, d.transferId)) || (d.barcode && String(x.barcode) === String(d.barcode));
+      }) || null;
+    }
+
+    function dispatchRowIsStaleNow(d) {
+      return dispatchRowIsStale(d, linkedTransferOfDispatch(d));
+    }
+
     window.toggleDispatchDeliveredPanel = function () {
       if (!canSeeDispatchDelivery()) { showToast("سجل التسليم للمشرف والمدير فقط"); return; }
       dispatchDeliveredShown = !dispatchDeliveredShown;
@@ -246,7 +291,7 @@
     };
 
     function renderDispatchTable() {
-      const rows = scopeRows(state.dispatches, "dispatchedBy").filter((d) => !d.archived && !dispatchDeliveredRow(d));
+      const rows = scopeRows(state.dispatches, "dispatchedBy").filter((d) => !d.archived && !dispatchDeliveredRow(d) && !dispatchRowIsStaleNow(d));
       const branchSelectHtml = (currentCode, id) =>
         `<select data-onchange="updateDispatchBranch('${escapeHtml(id)}', this.value)" style="padding: 4px 6px; font-size: 11px;">` +
         BRANCHES.map((b) => `<option value="${b.code}" ${Number(b.code) === Number(currentCode) ? "selected" : ""}>${formatBranch3(b.code)} - ${escapeHtml(b.name)}</option>`).join("") +
@@ -613,4 +658,6 @@
       if (btnDelivered) btnDelivered.addEventListener("click", guard(function () { window.toggleDispatchDeliveredPanel(); }));
   }
   root.bindDispatchListEvents = bindDispatchListEvents;
+  root.dispatchRowIsStale = dispatchRowIsStale;
+  root.dispatchRowIsStaleNow = dispatchRowIsStaleNow;
   })(window);

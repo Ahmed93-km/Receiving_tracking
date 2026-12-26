@@ -904,8 +904,11 @@
           // The verified DB trigger handles the related transfer in the same write. Refresh its status, don't invent it.
           const linked = state.transfers.find(t => sameId(t.id,rel.transferId));
           if (linked) {
-            const res=await sb.from("transfers").select("status").eq("id",realIdOf(linked.id)).limit(1);
-            if (!res.error && res.data?.[0]?.status) linked.status=res.data[0].status;
+            const res=await sb.from("transfers").select("status,updated_at").eq("id",realIdOf(linked.id)).limit(1);
+            if (!res.error && res.data?.[0]?.status) {
+              linked.status=res.data[0].status;
+              linked.updatedAt=res.data[0].updated_at || now;
+            }
           }
           saveState(); renderAll(); showToast("تم حفظ استلام معلق العلاقات");
         } catch (error) { showWriteIssue("relations",writeIssueText("استلام معلق العلاقات",error)); }

@@ -995,6 +995,9 @@
         receiptIssues(fields, "modalNewStatus");
         return;
       } finally { disabledForWrite.forEach(el => { el.disabled = false; }); }
+      /* v230 — وقت آخر تحديث بيتسجّل محليًا كمان، عشان سطر الإنزال يختفي من
+         قايمة «الإنزالات» على طول من غير ما الصفحة تتحمّل تاني. */
+      item.updatedAt = patch.updated_at;
       if (statusEditOrigin === "errors") {
         try { await syncErrorRowForTransfer(item, nextStatus); }
         catch (error) {
@@ -1256,6 +1259,7 @@
         return { ok: false, error: error };
       }
       transfer.status = "dispatched_to_branch";
+      transfer.updatedAt = nowIso();
       try {
         addLifecycleEvent(code, "STATUS_CHANGED", "تم إنزال الكود للفرع",
           "من " + ((STATUS_LABELS[oldStatus] || {}).text || oldStatus) + " إلى تم الإنزال للفرع",

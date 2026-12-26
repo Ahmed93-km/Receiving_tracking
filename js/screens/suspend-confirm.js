@@ -82,8 +82,11 @@
       const linked = state.transfers.find(function (t) { return (transferId && sameId(t.id, transferId)) || t.barcode === code; });
       if (!linked) return;
       try {
-        const res = await sb.from("transfers").select("id,status,received_by,received_at").eq("id", realIdOf(linked.id)).limit(1);
-        if (!res.error && res.data && res.data[0]) linked.status = res.data[0].status;
+        const res = await sb.from("transfers").select("id,status,received_by,received_at,updated_at").eq("id", realIdOf(linked.id)).limit(1);
+        if (!res.error && res.data && res.data[0]) {
+          linked.status = res.data[0].status;
+          linked.updatedAt = res.data[0].updated_at || "";
+        }
       } catch (_) {}
     }
     window.openReceiveOnBehalf = function () {

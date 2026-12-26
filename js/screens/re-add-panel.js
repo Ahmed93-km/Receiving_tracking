@@ -115,6 +115,7 @@
             row.createdAtText = formatTimestamp(now);
             row.deliveredAtText = formatTimestamp(now);
             row.receiptNotes = reason;
+            row.updatedAt = now;
           }
           addLifecycleEvent(code, "RECEIVED_VALID", "استلام تاني لنفس الكود",
             "السبب: " + reason + " | الاستلام السابق: " + previous.status + " بتاريخ " + previous.at + " بواسطة " + previous.who,
