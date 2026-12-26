@@ -336,8 +336,13 @@
         }
       } catch (e) { /* الكروت ما تمنعش السجل */ }
 
+      /* v238 — ترقيم: ٢٠ صف في الصفحة افتراضيًا (٢٠/٥٠/١٠٠) */
+      const pgDispatch = (window.AlfaPager && typeof window.AlfaPager.slice === "function")
+        ? window.AlfaPager.slice("dispatch", rows) : null;
+      const pageRows = pgDispatch ? pgDispatch.rows : rows;
+      if (pgDispatch) { try { window.AlfaPager.mount("dispatch", document.getElementById("dispatchTableBody"), pgDispatch); } catch (e) {} }
       document.getElementById("dispatchTableBody").innerHTML =
-        rows
+        pageRows
           .map((d) => {
             const sameDayEditable = canEditSameDay(d.createdAt, d.dispatchedBy) && canUpdateDispatchRow();
             const editable = sameDayEditable && canChangeDispatchBranch();

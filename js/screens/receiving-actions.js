@@ -1852,6 +1852,13 @@
         }
       } catch (e) { /* الكروت ما تمنعش السجل */ }
 
+      /* v238 — ترقيم: ٢٠ صف في الصفحة افتراضيًا (٢٠/٥٠/١٠٠) */
+      const pgTransfers = (window.AlfaPager && typeof window.AlfaPager.slice === "function")
+        ? window.AlfaPager.slice("receiving", rows) : null;
+      if (pgTransfers) {
+        rows = pgTransfers.rows;
+        try { window.AlfaPager.mount("receiving", document.getElementById("transfersTableBody"), pgTransfers); } catch (e) {}
+      }
       document.getElementById("transfersTableBody").innerHTML =
         rows
           .map((item) => {

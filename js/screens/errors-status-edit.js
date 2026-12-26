@@ -576,7 +576,7 @@
       }
       const rawQ = String(document.getElementById("searchRelationsInput")?.value || "").trim();
       const q = rawQ.toLowerCase();
-      const rows = !q ? all : all.filter((r) => {
+      let rows = !q ? all : all.filter((r) => {
         const hay = [r.barcode, r.branchName, r.repName, r.notes, relationPatientName(r)]
           .map((v) => String(v || ""))
           .join(" ")
@@ -585,6 +585,13 @@
       });
       const countEl = document.getElementById("relationsMatchCount");
       if (countEl) countEl.textContent = q ? `مطابق: ${rows.length} من ${all.length}` : `المعلقات: ${all.length}`;
+      /* v238 — ترقيم: ٢٠ صف في الصفحة افتراضيًا (٢٠/٥٠/١٠٠) */
+      const pgRelations = (window.AlfaPager && typeof window.AlfaPager.slice === "function")
+        ? window.AlfaPager.slice("relations", rows) : null;
+      if (pgRelations) {
+        rows = pgRelations.rows;
+        try { window.AlfaPager.mount("relations", document.getElementById("relationsTableBody"), pgRelations); } catch (e) {}
+      }
       const emptyRow = q
         ? `<tr><td colspan="9" style="text-align:center; color: var(--muted);">مفيش أي نتيجة مطابقة لـ «${escapeHtml(rawQ)}»</td></tr>`
         : `<tr><td colspan="9" style="text-align:center; color: var(--muted);">لا توجد تحويلات معلقة علاقات</td></tr>`;

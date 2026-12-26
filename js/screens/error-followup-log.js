@@ -204,8 +204,13 @@
       const countEl = document.getElementById("exceptionsCount");
       if (countEl) countEl.textContent = rows.length;
       renderExceptionsCompleted();
-      body.innerHTML = rows.length
-        ? rows.map((x) => {
+      /* v238 — ترقيم: ٢٠ صف في الصفحة افتراضيًا (٢٠/٥٠/١٠٠) */
+      const pgExceptions = (window.AlfaPager && typeof window.AlfaPager.slice === "function")
+        ? window.AlfaPager.slice("exceptions", rows) : null;
+      const pageRows = pgExceptions ? pgExceptions.rows : rows;
+      if (pgExceptions) { try { window.AlfaPager.mount("exceptions", body, pgExceptions); } catch (e) {} }
+      body.innerHTML = pageRows.length
+        ? pageRows.map((x) => {
             /* v61 — السجل ما يصدّقش سطره لوحده: بيعرض حالة التحويل الحقيقية،
                والاستثناء اللي تحويله اتقفل بيتقفل بزرار أرشفة صريح (كتابة حقيقية بسبب). */
             const linked = linkedOf(x);

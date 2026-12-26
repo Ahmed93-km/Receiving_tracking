@@ -38,7 +38,12 @@
     }
 
     function renderErrorsTable() {
-      const { rows } = getFilteredErrorsForSelectedBranch();
+      const { rows: allErrRows } = getFilteredErrorsForSelectedBranch();
+      /* v238 — ترقيم: ٢٠ صف في الصفحة افتراضيًا (٢٠/٥٠/١٠٠) */
+      const pgErrors = (window.AlfaPager && typeof window.AlfaPager.slice === "function")
+        ? window.AlfaPager.slice("errors", allErrRows) : null;
+      const rows = pgErrors ? pgErrors.rows : allErrRows;
+      if (pgErrors) { try { window.AlfaPager.mount("errors", document.getElementById("errorsTableBody"), pgErrors); } catch (e) {} }
       const searchEl = document.getElementById("searchErrorsInput");
       const rawQ = String(searchEl ? searchEl.value : "").trim();
       const q = rawQ.toLowerCase();
