@@ -462,6 +462,43 @@
       const list = Object.keys(byReviewer).map(function (k) { return byReviewer[k]; })
         .sort(function (a, b) { return b.total - a.total; });
 
+      /* v236 — كروت ورسم للمراجعين من نفس الصفوف المعروضة */
+      try {
+        if (window.AlfaReportUI && window.AlfaReportUI.kpis) {
+          let approved = 0, rejected = 0, recv = 0, errs = 0;
+          list.forEach(function (r) {
+            approved += r.approved; rejected += r.rejected;
+            recv += r.recvCash + r.recvAjel; errs += r.errCash + r.errAjel;
+          });
+          let strip = window.AlfaReportUI.kpis([
+            { label: "حركة اليوم", value: rows.length.toLocaleString("en-US"), sub: q ? "بعد الفلترة" : "كل الحركة المسجلة" },
+            { label: "موافق", value: approved.toLocaleString("en-US"), sub: "اعتماد من مراجعين" },
+            { label: "مرفوض", value: rejected.toLocaleString("en-US"), sub: "رفض من مراجعين" },
+            { label: "استلام", value: recv.toLocaleString("en-US"), sub: "نقدي + آجل" },
+            { label: "أخطاء", value: errs.toLocaleString("en-US"), sub: "نقدي + آجل" }
+          ], (window.AlfaReportUI.chartToggle) ? window.AlfaReportUI.chartToggle() : "");
+          try {
+            const C = (window.AlfaReportChart && window.AlfaReportChart.colors) || {};
+            const top = list.slice(0, 6).map(function (r) {
+              const rest = Math.max(0, r.total - r.approved - r.rejected);
+              return { label: r.name, total: r.total,
+                parts: [{ value: r.approved, color: C.done }, { value: r.rejected, color: C.open }, { value: rest, color: C.alt }] };
+            });
+            const svg = top.length && window.AlfaReportChart
+              ? window.AlfaReportChart.horizontalBars(top, { title: "حركة المراجعين", labelWidth: 200 })
+              : "";
+            if (svg && window.AlfaReportUI.chartCard) {
+              strip += window.AlfaReportUI.chartCard({
+                title: "أعلى 6 مراجعين — حركة",
+                caption: "موافق / مرفوض / باقي الحركة (استلام وأخطاء)",
+                svg: svg
+              });
+            }
+          } catch (e) {}
+          window.AlfaReportUI.mount("reviewersKpis", body, strip);
+        }
+      } catch (e) { /* الكروت ما تمنعش الشاشة */ }
+
       body.innerHTML = list.length
         ? list.map(function (r) {
           const cell = function (n) { return '<td style="text-align:center;">' + n + "</td>"; };
@@ -487,6 +524,29 @@
           : '<tr><td colspan="6" class="cash-note" style="text-align:center;">مفيش صفوف.</td></tr>';
       }
 
+      /* v235 — تذييل التقرير: اليوم والعدد والمستخدم ووقت الرسم */
+      try {
+        if (window.AlfaReportUI && typeof window.AlfaReportUI.footer === "function" && recentBody) {
+          let foot = document.getElementById("reviewersFoot");
+          if (!foot) {
+            foot = document.createElement("div");
+            foot.id = "reviewersFoot";
+            const wrap = recentBody.closest ? recentBody.closest(".table-wrap") : null;
+            if (wrap && wrap.parentNode) wrap.parentNode.insertBefore(foot, wrap.nextSibling);
+          }
+          if (foot) {
+            const user = (state && state.currentUser && state.currentUser.fullName) || "";
+            foot.innerHTML = window.AlfaReportUI.footer({
+              title: "متابعة المراجعين",
+              period: "اليوم: " + String(reviewersCache.day || ""),
+              count: rows.length,
+              countLabel: "حركة",
+              user: user,
+              time: (typeof nowFormatted === "function") ? nowFormatted() : ""
+            });
+          }
+        }
+      } catch (e) { /* التذييل ما يمنعش الشاشة */ }
       if (pill) pill.textContent = rows.length ? (rows.length + " حركة") : "مفيش حركة";
       if (noteEl) {
         /* v192 — لو اكتبت حركة في الجلسة دي ومش ظاهرة في القراءة، ده يبان

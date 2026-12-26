@@ -168,24 +168,28 @@
     function renderExceptionsTable() {
       const body = document.getElementById("exceptionsTableBody");
       if (!body) return;
+      /* v237 — الشهر الحالي افتراضيًا في اختيار الشهر */
+      const monthEl = document.getElementById("exceptionsMonth");
+      if (monthEl && !monthEl.value && typeof firstDayOfCairoMonthStr === "function") {
+        monthEl.value = String(firstDayOfCairoMonthStr() || "").slice(0, 7);
+      }
       const input = document.getElementById("exceptionsSearchInput");
       const q = String(input ? input.value : "").trim().toLowerCase();
       /* v64 — الجدول بيعرض المفتوح بس: سطر تحويله اتسجل مستلم صحيح بقى «مكتمل»،
          ومكانه لوحة «إظهار المكتمل» تحت. مفيش سطر مكتمل بيعدّي كأنه شغل مفتوح. */
+      /* v227 — «مفتوح» معناه الكود حالته «مقبول كاستثناء» ولسه ما اتنزلش للفرع.
+         قبل كده كان الشرط الوحيد «مش مستلم صحيح»، فكود اتحول لمعلق خطأ أو اتنزل
+         للفرع كان سطر الاستثناء بتاعه يفضل في القايمة ومكتوب عليه «معلق خطأ».
+         الصف مش بيتشال ولا بيتأرشف: بيظهر في «إظهار المكتمل» والتقارير. */
       const allRows = screenRows(state.exceptions || [], "approvedBy", "exceptions").filter((x) => !x.archived);
+      const isOpen = function (x) { return window.exceptionRowIsOpenNow ? window.exceptionRowIsOpenNow(x) : !x.archived; };
       const linkedOf = function (x) {
         return state.transfers.find(function (t) {
           return (x.transferId && sameId(t.id, x.transferId)) || (x.barcode && t.barcode === x.barcode);
         }) || null;
       };
-      const completedRows = allRows.filter(function (x) {
-        const linked = linkedOf(x);
-        return Boolean(linked) && linked.status === "delivered_to_sorting";
-      });
-      const openRows = allRows.filter(function (x) {
-        const linked = linkedOf(x);
-        return !(Boolean(linked) && linked.status === "delivered_to_sorting");
-      });
+      const completedRows = allRows.filter(function (x) { return !isOpen(x); });
+      const openRows = allRows.filter(isOpen);
       const completedBtn = document.getElementById("btnExceptionsCompleted");
       if (completedBtn) {
         completedBtn.textContent = "إظهار المكتمل (" + completedRows.length + ")";
@@ -229,6 +233,37 @@
           }).join("")
         : `<tr><td colspan="10" style="text-align:center;color:var(--muted);">لا توجد استثناءات مسجلة</td></tr>`;
     }
+    /* v237 — الاستثناءات شهر بشهر: الشهر الحالي افتراضيًا، وتقدر تنقّل
+       لأي شهر. كل شهر قراءة واحدة محدودة (٥٠٠ صف) وقت الطلب. */
+    async function loadExceptionsMonth(ym) {
+      const month = String(ym || "").slice(0, 7);
+      const range = window.cairoMonthRangeIso ? window.cairoMonthRangeIso(month) : null;
+      if (!range || typeof sb === "undefined" || !sb) return;
+      const pill = document.getElementById("exceptionsCount");
+      try {
+        if (pill) pill.textContent = "بيتحمّل…";
+        const res = await sb.from("transfer_exceptions").select("*")
+          .gte("approved_at", range.start)
+          .lt("approved_at", range.end)
+          .order("approved_at", { ascending: false })
+          .limit(500);
+        if (res && res.error) throw res.error;
+        const mapped = ((res && res.data) || []).map(function (r) {
+          return window.mapExceptionRow ? window.mapExceptionRow(r) : null;
+        }).filter(Boolean);
+        const inMonth = function (x) {
+          const d = String((x && x.createdAt) || "");
+          return d >= range.start && d < range.end;
+        };
+        state.exceptions = (state.exceptions || []).filter(function (x) { return !inMonth(x); }).concat(mapped);
+        renderExceptionsTable();
+      } catch (e) {
+        if (pill) pill.textContent = "تعذر تحميل الشهر";
+        console.warn("exceptions month load", e);
+      }
+    }
+    root.loadExceptionsMonth = loadExceptionsMonth;
+
     window.renderExceptionsTable = guard(renderExceptionsTable); /* v216: مدخل من index.html */
 
   /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js) */

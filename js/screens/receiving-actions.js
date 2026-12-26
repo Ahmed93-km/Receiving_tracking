@@ -1734,6 +1734,10 @@
       }
     }
 
+    /* v237 — البحث في سجل الاستلام بيقرا من القاعدة على كل التاريخ،
+       مش من الشريحة المحمّلة. نتيجة البحث بتتحفظ هنا ومش بتلمس state. */
+    let remoteSearch = { q: "", rows: [], loading: false, error: "" };
+
     function renderTransfersTable() {
       const rawQ = (document.getElementById("searchTransfersInput").value || "").trim();
       const q = rawQ.toLowerCase();
@@ -1744,8 +1748,17 @@
       const hits = function (code, branch) {
         return !q || String(code || "").toLowerCase().indexOf(q) !== -1 || String(branch || "").toLowerCase().indexOf(q) !== -1;
       };
+      /* v237 — القايمة في الرئيسية أكواد النهاردة بس (بتوقيت القاهرة)؛
+         الأقدم بيتشال من العرض ويفضل موجود في السجل والبحث. */
+      const todayKey = (typeof toCairoDateStr === "function") ? toCairoDateStr(new Date()) : "";
+      const isTodayRow = function (t) {
+        if (!todayKey) return true;
+        const day = (typeof toCairoDateStr === "function") ? toCairoDateStr(t.createdAt || "") : "";
+        return !day || day === todayKey;
+      };
       const transferRows = state.transfers
         .filter((t) => !t.archived && hits(t.barcode, t.branchName))
+        .filter((t) => q || isTodayRow(t))
         .map((t) => ({ kind: "transfer", at: t.createdAt || "", row: t }));
       /* v73 — الخطأ المسجل بالايد من غير تحويل مربوط: مفيش له صف في transfers،
          فكان بيغيب عن السجل تمامًا رغم إنه تسجيل عمله المستخدم بنفسه.
@@ -1764,11 +1777,41 @@
       const allRows = transferRows.concat(manualRows)
         .sort((a, b) => String(b.at).localeCompare(String(a.at)));
       const receivingAll = scopeChoice("receiving") === "all";
-      const rows = receivingAll
+      let rows = receivingAll
         ? allRows
         : allRows.filter((item) => (item.kind === "manualError"
             ? ownRows([item.row], "createdBy").length === 1
             : ownRows([item.row], "receivedBy").length === 1));
+
+      /* v237 — بحث بالكود على كل التاريخ: استعلام مباشر وقت البحث */
+      if (rawQ.length >= 4 && remoteSearch.q !== rawQ && !remoteSearch.loading) {
+        const want = rawQ;
+        remoteSearch = { q: want, rows: [], loading: true, error: "" };
+        (async function () {
+          try {
+            const res = await sb.from("transfers").select("*")
+              .ilike("barcode_full", "%" + want + "%")
+              .order("received_at", { ascending: false })
+              .limit(50);
+            if (res && res.error) throw res.error;
+            const mapped = ((res && res.data) || []).map(mapTransferRow);
+            remoteSearch = { q: want, rows: mapped, loading: false, error: "" };
+          } catch (e) {
+            remoteSearch = { q: want, rows: [], loading: false, error: String((e && e.message) || e) };
+          }
+          try { renderTransfersTable(); } catch (e) { /* الرسم نفسه بيتحمل */ }
+        })();
+      }
+      if (rawQ && remoteSearch.rows.length) {
+        const seen = {};
+        rows.forEach(function (item) { if (item.row && item.row.id != null) seen[String(item.row.id)] = true; });
+        const extra = remoteSearch.rows
+          .filter(function (t) { return t && !t.archived && !seen[String(t.id)]; })
+          .map(function (t) { return { kind: "transfer", at: t.createdAt || "", row: t }; });
+        if (extra.length) {
+          rows = rows.concat(extra).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+        }
+      }
 
       /* v92 — رسالة الجدول الفاضي بتتكلم عن الجدول ده بالظبط: النطاق الحالي
          والبحث الحالي. ولو البحث مالوش نتيجة في «سجلي» بتقول كام سطر مطابق
@@ -1782,11 +1825,32 @@
           const nText = n === 1 ? "سطر واحد مطابق" : (n === 2 ? "سطرين مطابقين" : `${n} سطور مطابقة`);
           emptyText += ` فيه ${nText} في «كل السجلات».`;
         }
+      } else if (remoteSearch.loading) {
+        emptyText = "بيدور في كل التاريخ…";
       } else {
         emptyText = receivingAll
-          ? "مفيش أي تحويل مستلم في السجل."
-          : "مفيش تحويلات مستلمة باسمك في السجل. حوّل على «كل السجلات» لو عايز تشوف شغل باقي المراجعين.";
+          ? "مفيش أي تحويل مستلم النهاردة. ابحث بالكود لو عايز أكواد أقدم."
+          : "مفيش تحويلات مستلمة باسمك النهاردة. ابحث بالكود، أو حوّل على «كل السجلات» تشوف شغل باقي المراجعين.";
       }
+
+      /* v236 — كروت من صفوف السجل المعروضة بس (مفيش رسم هنا: السجل تشغيلي) */
+      try {
+        if (window.AlfaReportUI && window.AlfaReportUI.kpis) {
+          const branches = {};
+          let manual = 0;
+          rows.forEach(function (item) {
+            if (item.kind === "manualError") manual += 1;
+            const b = item.row && (item.row.branchName || item.row.branch || item.row.branchCode);
+            branches[String(b || "-")] = true;
+          });
+          window.AlfaReportUI.mount("transfersKpis", document.getElementById("transfersTableBody"),
+            window.AlfaReportUI.kpis([
+              { label: "سطور السجل", value: rows.length.toLocaleString("en-US"), sub: receivingAll ? "كل السجلات" : "سجلي" },
+              { label: "سطور بأخطاء يدوية", value: manual.toLocaleString("en-US"), sub: "مسجّلة من غير تحويل" },
+              { label: "عدد الفروع", value: Object.keys(branches).length.toLocaleString("en-US"), sub: "في السجل ده" }
+            ]));
+        }
+      } catch (e) { /* الكروت ما تمنعش السجل */ }
 
       document.getElementById("transfersTableBody").innerHTML =
         rows

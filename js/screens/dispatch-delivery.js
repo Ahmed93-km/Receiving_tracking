@@ -299,6 +299,43 @@
 
       try { renderDispatchDeliveredPanel(); } catch (e) {}
       try { applyDispatchDeliveryVisibility(); } catch (e) {}
+      /* v236 — كروت ورسم من الصفوف المعروضة في السجل */
+      try {
+        if (window.AlfaReportUI && window.AlfaReportUI.kpis) {
+          const branches = {}, users = {};
+          rows.forEach(function (d) {
+            branches[String(d.targetBranchCode || d.targetBranchName || "-")] = true;
+            users[String(d.dispatchedBy || "-")] = true;
+          });
+          let strip = window.AlfaReportUI.kpis([
+            { label: "تحويلات قيد الإنزال", value: rows.length.toLocaleString("en-US"), sub: "مش مسلّمة ولا مؤرشفة" },
+            { label: "فروع مستهدفة", value: Object.keys(branches).length.toLocaleString("en-US"), sub: "في السجل ده" },
+            { label: "المراجعين", value: Object.keys(users).length.toLocaleString("en-US"), sub: "اللي أنزلوا" }
+          ], (window.AlfaReportUI.chartToggle) ? window.AlfaReportUI.chartToggle() : "");
+          try {
+            const C = (window.AlfaReportChart && window.AlfaReportChart.colors) || {};
+            const counts = {};
+            rows.forEach(function (d) {
+              const k = String(d.targetBranchName || d.targetBranchCode || "-");
+              counts[k] = (counts[k] || 0) + 1;
+            });
+            const top = Object.keys(counts).map(function (k) { return { label: k, total: counts[k], parts: [{ value: counts[k], color: C.bar }] }; })
+              .sort(function (a, b) { return b.total - a.total; }).slice(0, 6);
+            const svg = top.length && window.AlfaReportChart
+              ? window.AlfaReportChart.horizontalBars(top, { title: "الإنزال حسب الفرع", labelWidth: 220 })
+              : "";
+            if (svg && window.AlfaReportUI.chartCard) {
+              strip += window.AlfaReportUI.chartCard({
+                title: "أعلى 6 فروع — تحويلات قيد الإنزال",
+                caption: "على الصفوف المعروضة في السجل بس",
+                svg: svg
+              });
+            }
+          } catch (e) {}
+          window.AlfaReportUI.mount("dispatchKpis", document.getElementById("dispatchTableBody"), strip);
+        }
+      } catch (e) { /* الكروت ما تمنعش السجل */ }
+
       document.getElementById("dispatchTableBody").innerHTML =
         rows
           .map((d) => {
