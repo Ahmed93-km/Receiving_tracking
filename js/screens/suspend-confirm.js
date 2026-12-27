@@ -272,14 +272,6 @@
 
   /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
   root.readOpenHold = readOpenHold;
-  root.renderReceiptHold = renderReceiptHold;
   root.readExistingReceipt = readExistingReceipt;
-  root.updateParsedPreview = updateParsedPreview;
-  root.RECEIPT_FIELDS = RECEIPT_FIELDS;
-  root.receiptIssue = receiptIssue;
-  root.receiptIssues = receiptIssues;
-  root.receiptCodeIssue = receiptCodeIssue;
-  root.receiptRule = receiptRule;
-  root.pendingErrorDraft = pendingErrorDraft;
   root.resolvePendingErrorAtomic = resolvePendingErrorAtomic;
 })(window);

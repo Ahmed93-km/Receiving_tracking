@@ -1953,32 +1953,10 @@
   root.updateReceiptProgress = updateReceiptProgress;
 
   /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
-  root.installActionBarArrows = installActionBarArrows;
-  root.scheduleReceiptActionJump = scheduleReceiptActionJump;
-  root.isMissingReceiptNotesColumn = isMissingReceiptNotesColumn;
-  root.receivingInProgress = receivingInProgress;
-  root.updateReceiptProgress = updateReceiptProgress;
   root.confirmAndAddTransfer = confirmAndAddTransfer;
-  root.syncModalConditionalFields = syncModalConditionalFields;
-  root.closeStatusEditModal = closeStatusEditModal;
   root.confirmStatusModal = confirmStatusModal;
-  root.ARCHIVE_UI_POLICY = ARCHIVE_UI_POLICY;
-  root.codeChildren = codeChildren;
-  root.childrenSummary = childrenSummary;
   root.restoreWholeCode = restoreWholeCode;
-  root.canUseArchiveRow = canUseArchiveRow;
-  root.canArchiveRow = canArchiveRow;
-  root.cleanArchiveReason = cleanArchiveReason;
-  root.composeArchiveReason = composeArchiveReason;
-  root.archiveNoteInput = archiveNoteInput;
-  root.archiveWritesPending = archiveWritesPending;
   root.writeArchiveTransition = writeArchiveTransition;
-  root.operationalArchiveShown = operationalArchiveShown;
-  root.bindOpenListSwitches = bindOpenListSwitches;
-  root.renderOperationalArchives = renderOperationalArchives;
-  root.archiveRecord = archiveRecord;
-  root.renderTransfersTable = renderTransfersTable;
-  root.getFilteredErrorsForSelectedBranch = getFilteredErrorsForSelectedBranch;
   root.fetchTransferByCode = fetchTransferByCode;
   root.fetchOpenException = fetchOpenException;
   root.openExceptionMessage = openExceptionMessage;

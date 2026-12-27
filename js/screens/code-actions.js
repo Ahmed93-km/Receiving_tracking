@@ -207,11 +207,4 @@
   root.reportProfileForCode = reportProfileForCode;
   root.transferDisplayProfile = transferDisplayProfile;
 
-  /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
-  root.cashRowRejectRow = cashRowRejectRow;
-  root.cashBindRowRejectInput = cashBindRowRejectInput;
-  root.backfillTransferProfiles = backfillTransferProfiles;
-  root.transferDisplayProfile = transferDisplayProfile;
-  root.reportProfileForCode = reportProfileForCode;
-  root.prefillErrorReportProfile = prefillErrorReportProfile;
 })(window);

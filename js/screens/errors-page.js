@@ -443,13 +443,6 @@
   root.resolveConfirmOpener = resolveConfirmOpener;
 
   /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
-  root.errorIsClosed = errorIsClosed;
-  root.canEditTransferRow = canEditTransferRow;
-  root.canEditErrorRecord = canEditErrorRecord;
-  root.renderErrorsTable = renderErrorsTable;
-  root.errorSheetShape = errorSheetShape;
-  root.errorSheetCells = errorSheetCells;
-  root.printSelectedBranchErrors = printSelectedBranchErrors;
   root.copySelectedBranchErrorsForMail = copySelectedBranchErrorsForMail;
 
   /* ===== v216 — مستمعين خانة حساب الخطأ وفرعه =====

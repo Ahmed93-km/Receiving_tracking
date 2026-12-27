@@ -275,7 +275,4 @@
   root.renderErrorLogTable = renderErrorLogTable;
   root.renderExceptionsTable = renderExceptionsTable;
 
-  /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
-  root.renderErrorLogTable = renderErrorLogTable;
-  root.renderExceptionsTable = renderExceptionsTable;
 })(window);

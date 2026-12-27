@@ -82,12 +82,4 @@
   root.jumpToReceiptActions = jumpToReceiptActions;
   root.noteBarcodeBurst = noteBarcodeBurst;
 
-  /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
-  root.BARCODE_JUMP_DELAY_MS = BARCODE_JUMP_DELAY_MS;
-  root.noteBarcodeBurst = noteBarcodeBurst;
-  root.barcodeShouldJump = barcodeShouldJump;
-  root.barcodeJumpTimer = barcodeJumpTimer;
-  root.focusBarcodeField = focusBarcodeField;
-  root.jumpToReceiptActions = jumpToReceiptActions;
-  root.dispatchDeliveredShown = dispatchDeliveredShown;
 })(window);

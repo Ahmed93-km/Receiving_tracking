@@ -155,6 +155,4 @@
   /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js) */
   root.printCodeSlip = printCodeSlip;
 
-  /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
-  root.printCodeSlip = printCodeSlip;
 })(window);

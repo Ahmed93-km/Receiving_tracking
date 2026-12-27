@@ -91,7 +91,4 @@
   root.cashLookupInReports = cashLookupInReports;
   root.renderCodeReportHint = renderCodeReportHint;
 
-  /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
-  root.cashLookupInReports = cashLookupInReports;
-  root.renderCodeReportHint = renderCodeReportHint;
 })(window);

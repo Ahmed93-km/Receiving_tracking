@@ -591,7 +591,6 @@
   root.renderDispatchTable = renderDispatchTable;
 
   /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
-  root.renderDispatchTable = renderDispatchTable;
   root.renderLifecycle = renderLifecycle;
   root.mergePairedEvents = mergePairedEvents;
 

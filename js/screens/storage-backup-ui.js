@@ -22,6 +22,22 @@
     /* v66 — النسخة الاحتياطية الكاملة اللي اتحملت في الجلسة دي. الحذف ما يبدأش من غيرها.
        العلم بيرجع فاضي مع إعادة تحميل الصفحة، فالشرط بيتحقق في كل جلسة عمل. */
     let sessionBackupTakenAt = null;
+    /* v239 (تكملة ٤) — مفتاح عملية الاسترداد بقى من محتوى الملف نفسه.
+       قبل كده كان من backup.createdAt وهو بيقرا من state، والملف بيحط createdAt
+       فوق الـstate، فكل الملفات كانت بتشترك في «restore:manual»: استعادة ملف
+       تاني بعد محاولة فاشلة كانت بتاخد نفس مفتاح العملية.
+       بصمة نصية بسيطة: نفس الملف = نفس المفتاح، وملف مختلف = مفتاح مختلف. */
+    let selectedRestoreKey = "";
+    function restoreFileKey(text) {
+      const body = String(text || "");
+      let h1 = 5381, h2 = 52711;
+      for (let i = 0; i < body.length; i++) {
+        const c = body.charCodeAt(i);
+        h1 = (h1 * 33 + c) % 4294967296;
+        h2 = (h2 * 31 + c) % 4294967296;
+      }
+      return "restore:" + h1.toString(36) + "-" + h2.toString(36) + "-" + body.length.toString(36);
+    }
     function cleanupBackupNoteText() {
       return sessionBackupTakenAt
         ? "نسخة احتياطية كاملة اتحملت في الجلسة دي (" + formatTimestamp(sessionBackupTakenAt.toISOString()) + "). التنظيف مسموح."
@@ -305,9 +321,9 @@
       addAuditLog("النسخ الاحتياطي","تحميل نسخة احتياطية كاملة","-","-"); saveState(); showToast("تم تحميل النسخة الاحتياطية الكاملة");
     }
     async function chooseRestoreBackup(file) {
-      selectedRestoreBackup=null; const info=document.getElementById("backupFileInfo");
+      selectedRestoreBackup=null; selectedRestoreKey=""; const info=document.getElementById("backupFileInfo");
       if(!file){if(info)info.textContent="لم يتم اختيار ملف استرداد.";return;}
-      try { const data=JSON.parse(await file.text()); if(data?.app!=="TransferManagement"||!data?.state||!Array.isArray(data.state.transfers)||!Array.isArray(data.state.users)) throw new Error(); selectedRestoreBackup=data; if(info)info.textContent=`تم اختيار: ${file.name} - تاريخ النسخة: ${data.createdAt||"غير مسجل"}`; }
+      try { const text=await file.text(); const data=JSON.parse(text); if(data?.app!=="TransferManagement"||!data?.state||!Array.isArray(data.state.transfers)||!Array.isArray(data.state.users)) throw new Error(); selectedRestoreBackup=data; selectedRestoreKey=restoreFileKey(text); if(info)info.textContent=`تم اختيار: ${file.name} - تاريخ النسخة: ${data.createdAt||"غير مسجل"}`; }
       catch(e){if(info)info.textContent="الملف غير صالح أو ليس نسخة احتياطية من البرنامج.";showToast("ملف النسخة الاحتياطية غير صالح");}
     }
     const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -507,7 +523,7 @@
     async function restoreFullBackup() {
       if (!requirePerm("admin.backup_restore")) return;
       if (!selectedRestoreBackup) { showToast("اختر ملف نسخة احتياطية صالح أولًا"); return; }
-      if (prompt("اكتب كلمة استرداد لتأكيد استعادة بيانات النسخة إلى قاعدة البيانات:") !== "استرداد") { showToast("تم إلغاء الاسترداد"); return; }
+      if (prompt("اكتب كلمة استرداد لتأكيد استعادة بيانات النسخة إلى قاعدة البيانات (الاسترداد بيضيف بيانات النسخة للقاعدة، ومابيستبدلش ومابيمسحش اللي موجود):") !== "استرداد") { showToast("تم إلغاء الاسترداد"); return; }
 
       const backup = selectedRestoreBackup.state;
       let payload;
@@ -537,9 +553,10 @@
       /* v225 — الاستعادة كلها في معاملة واحدة. لو الدالة مش موجودة بنكمل
          بالطريقة القديمة ونقول للمستخدم إنها مش في معاملة واحدة. */
       let atomicRestore = null;
+      const restoreKey = selectedRestoreKey || ("restore:" + (backup.createdAt || "manual"));
       try {
         const atomicRes = await window.AlfaAtomic.call("restoreBackup", {
-          p_idem: window.AlfaAtomic.keyFor("restore:" + (backup.createdAt || "manual")),
+          p_idem: window.AlfaAtomic.keyFor(restoreKey),
           p_payload: payload
         });
         if (atomicRes.ok && atomicRes.data) atomicRestore = atomicRes.data;
@@ -552,7 +569,7 @@
         return;
       }
       if (atomicRestore) {
-        window.AlfaAtomic.clearKey("restore:" + (backup.createdAt || "manual"));
+        window.AlfaAtomic.clearKey(restoreKey);
         problems.push.apply(problems, []);
         try {
           await loadEverything(); populateSelects(); renderAll(); loadStorageStats();
@@ -562,6 +579,7 @@
         if (infoOk) infoOk.textContent = "تم استرداد النسخة الاحتياطية كاملة في معاملة واحدة (" + saved + " سجل).";
         showToast("تم استرداد النسخة الاحتياطية بنجاح");
         selectedRestoreBackup = null;
+        selectedRestoreKey = "";
         addAuditLog("النسخ الاحتياطي", "استرداد نسخة احتياطية", "-", "معاملة واحدة: " + saved + " سجل");
         return;
       }

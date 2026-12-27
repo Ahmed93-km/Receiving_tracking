@@ -1028,9 +1028,6 @@
 
   /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
   root.findExistingDispatch = findExistingDispatch;
-  root.export6ColSheetCsv = export6ColSheetCsv;
-  root.relationPatientName = relationPatientName;
-  root.renderRelationsTable = renderRelationsTable;
   root.closeOpenRelationsForTransfer = closeOpenRelationsForTransfer;
   root.closeOpenExceptionsForTransfer = closeOpenExceptionsForTransfer;
   root.closeOpenErrorsForTransfer = closeOpenErrorsForTransfer;
@@ -1041,10 +1038,4 @@
   root.exceptionRowIsOpenNow = exceptionRowIsOpenNow;
   root.latestDispatchAtForCode = latestDispatchAtForCode;
   root.linkedTransferOfCode = linkedTransferOfCode;
-  root.canUpdateDispatchRow = canUpdateDispatchRow;
-  root.canChangeDispatchBranch = canChangeDispatchBranch;
-  root.exceptionsCompletedShown = exceptionsCompletedShown;
-  root.relationsReceivedShown = relationsReceivedShown;
-  root.renderExceptionsCompleted = renderExceptionsCompleted;
-  root.renderRelationsReceived = renderRelationsReceived;
 })(window);

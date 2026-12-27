@@ -147,9 +147,4 @@
   root.reAddTarget = reAddTarget;
   root.submitReAdd = submitReAdd;
 
-  /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
-  root.lastMovementText = lastMovementText;
-  root.openReAddPanel = openReAddPanel;
-  root.closeReAddPanel = closeReAddPanel;
-  root.submitReAdd = submitReAdd;
 })(window);
