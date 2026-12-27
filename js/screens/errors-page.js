@@ -579,6 +579,12 @@
             });
             if(res.error)throw res.error;
             pendingErrorDraft=null;
+            /* v239 — نفس الحكاية: خطأ اتسجل من مسار الاستلام لازم يبان في سجل الحركة */
+            try {
+              if (typeof reviewerActivityLog === "function") {
+                reviewerActivityLog("error", accN, { reason: mistake, branch: branch, paymentType: "" });
+              }
+            } catch (e) {}
             await loadEverything();
             ['errAccN','errPatientName','errContract','errMistakeSelect','errNotes'].forEach(id=>document.getElementById(id).value='');
             /* v145 — نفس القاعدة: السطر الجديد يبان في الشيت فورًا */
@@ -588,7 +594,9 @@
             if (fromReceiving) { errorSavedBackToReceiving(accN); return; }
             showToast('تم تسجيل الاستلام والخطأ معًا');return;
           }
-          const saved = await dbInsert("transfer_errors", {
+          /* v239 — لو عمود work_type لسه مش موجود في القاعدة (سكربت 20 ما اتشغّلش)،
+             السطر كله كان بيترفض وميتسجلش. بنحاول تاني من غير العمود بدل ما نضيّع الخطأ. */
+          const errorRowPayload = {
           id: errorRecord.id,
           transfer_id: errorRecord.transferId,
           is_manual_entry: !linkedTransfer,
@@ -610,12 +618,33 @@
           updated_by: user.id || null,
           updated_at: now,
           is_archived: false
-          });
+          };
+          let saved;
+          try {
+            saved = await dbInsert("transfer_errors", errorRowPayload);
+          } catch (firstError) {
+            const why = String((firstError && (firstError.message || firstError.details || firstError.hint)) || firstError || "");
+            if (!/work_type/i.test(why)) throw firstError;
+            const retryRow = Object.assign({}, errorRowPayload);
+            delete retryRow.work_type;
+            saved = await dbInsert("transfer_errors", retryRow);
+          }
           errorRecord.id = saved.id;
           stateStore.update("errors.errorSaved", function () { state.errors.unshift(errorRecord); });
 
         addLifecycleEvent(accN, "ERROR_LOGGED", "تسجيل خطأ على الكود", `${mistake} | ${notes}`, branch);
         addAuditLog("الأخطاء", "إضافة سجل خطأ", accN, branch);
+        /* v239 — الخطأ اليدوي كان مش بيتسجل في سجل حركة المراجعين خالص،
+           فمكانش بيظهر في «متابعة المراجعين» (لا نقدي ولا آجل). */
+        try {
+          if (typeof reviewerActivityLog === "function") {
+            reviewerActivityLog("error", accN, {
+              reason: mistake,
+              branch: branch,
+              paymentType: workType === "ajel" ? "ajel" : (workType === "cash" ? "cash" : "")
+            });
+          }
+        } catch (e) { /* السجل ما يمنعش تسجيل الخطأ */ }
 
         document.getElementById("errAccN").value = "";
         document.getElementById("errBranchSelect").value = "";

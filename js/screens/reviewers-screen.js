@@ -405,7 +405,6 @@
     function reviewersPaint() {
       if (!reviewersCanOpen()) { reviewersShowDenied(); return; }
       const body = document.getElementById("reviewersBody");
-      const recentBody = document.getElementById("reviewersRecentBody");
       const emptyEl = document.getElementById("reviewersEmpty");
       const pill = document.getElementById("reviewersPill");
       const noteEl = document.getElementById("reviewersNote");
@@ -413,7 +412,6 @@
 
       if (reviewersCache.error) {
         body.innerHTML = "";
-        if (recentBody) recentBody.innerHTML = "";
         if (emptyEl) {
           emptyEl.hidden = false;
           emptyEl.textContent = "مش قادر أقرا سجل الحركة: " + reviewersCache.error;
@@ -511,27 +509,17 @@
         }).join("")
         : '<tr><td colspan="9" class="cash-note" style="text-align:center;">مفيش حركة مسجلة في اليوم ده لسه.</td></tr>';
 
-      if (recentBody) {
-        recentBody.innerHTML = rows.length
-          ? rows.slice(0, 60).map(function (r) {
-            return "<tr><td>" + escapeHtml(formatTimestamp(r.at) || "-") + "</td>" +
-              "<td>" + escapeHtml(String(r.reviewer_name || "")) + "</td>" +
-              '<td dir="ltr" style="text-align:center;">' + escapeHtml(String(r.code || "-")) + "</td>" +
-              "<td>" + escapeHtml(String(r.action_label || r.action || "")) + "</td>" +
-              "<td>" + escapeHtml(String(r.branch_code || "-")) + "</td>" +
-              "<td>" + escapeHtml(String(r.reason || r.note || "-")) + "</td></tr>";
-          }).join("")
-          : '<tr><td colspan="6" class="cash-note" style="text-align:center;">مفيش صفوف.</td></tr>';
-      }
+      /* v239 — قائمة «آخر الحركات» اتشالت من الشاشة (بطلب أحمد): الحركة
+         كلها بتتسجل في تاريخ الكود، والشاشة دي للملخص بس. */
 
       /* v235 — تذييل التقرير: اليوم والعدد والمستخدم ووقت الرسم */
       try {
-        if (window.AlfaReportUI && typeof window.AlfaReportUI.footer === "function" && recentBody) {
+        if (window.AlfaReportUI && typeof window.AlfaReportUI.footer === "function" && body) {
           let foot = document.getElementById("reviewersFoot");
           if (!foot) {
             foot = document.createElement("div");
             foot.id = "reviewersFoot";
-            const wrap = recentBody.closest ? recentBody.closest(".table-wrap") : null;
+            const wrap = body.closest ? body.closest(".table-wrap") : null;
             if (wrap && wrap.parentNode) wrap.parentNode.insertBefore(foot, wrap.nextSibling);
           }
           if (foot) {

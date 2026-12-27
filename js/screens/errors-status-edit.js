@@ -521,8 +521,20 @@
         try {
           await dbUpdate("transfer_errors", err.id, patch);
         } catch (error) {
-          setErrorEditMessage("err", writeIssueText("تعديل بيانات الخطأ", error));
-          return;
+          /* v239 — عمود work_type لسه مش موجود؟ بنحفظ باقي التعديل بدل ما نرفضه كله */
+          const why = String((error && (error.message || error.details || error.hint)) || error || "");
+          if (!/work_type/i.test(why)) {
+            setErrorEditMessage("err", writeIssueText("تعديل بيانات الخطأ", error));
+            return;
+          }
+          try {
+            const retryPatch = Object.assign({}, patch);
+            delete retryPatch.work_type;
+            await dbUpdate("transfer_errors", err.id, retryPatch);
+          } catch (secondError) {
+            setErrorEditMessage("err", writeIssueText("تعديل بيانات الخطأ", secondError));
+            return;
+          }
         } finally { if (saveButton) saveButton.disabled = false; }
         err.mistake = mistake;
         err.notes = notes;
