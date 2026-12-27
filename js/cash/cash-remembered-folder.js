@@ -118,15 +118,6 @@
   root.reviewersCache = reviewersCache;
 
   /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
-  root.CASH_FOLDER_LAST = CASH_FOLDER_LAST;
-  root.cashFolderBranchKey = cashFolderBranchKey;
   root.cashRememberFolder = cashRememberFolder;
   root.cashLoadRemembered = cashLoadRemembered;
-  root.reviewCountState = reviewCountState;
-  root.reviewCountQueue = reviewCountQueue;
-  root.reviewFlushBusy = reviewFlushBusy;
-  root.reviewersCache = reviewersCache;
-  root.reviewActivityWritten = reviewActivityWritten;
-  root.reviewActivityLast = reviewActivityLast;
-  root.reviewActivityTypeColumn = reviewActivityTypeColumn;
 })(window);

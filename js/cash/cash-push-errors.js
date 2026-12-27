@@ -401,6 +401,10 @@
         cashState.pushNote = failText;
         cashState.pushBanner = failText;
         showToast(failText);
+        /* v239 (تكملة ٤) — الفشل مايسيبش الزرار مقفول: قبل كده كان بيرجع قبل
+           cashState.pushBusy = false اللي في آخر الدالة، فالزرار يفضل معطّل
+           لحد إعادة تحميل الصفحة. */
+        cashState.pushBusy = false;
         cashRenderResults();
         return;
       }

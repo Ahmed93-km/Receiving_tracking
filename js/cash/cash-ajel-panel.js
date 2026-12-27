@@ -163,17 +163,4 @@
   root.cashReportForBranch = cashReportForBranch;
   root.cashReports = cashReports;
 
-  /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
-  root.CASH_AJEL_MISTAKE = CASH_AJEL_MISTAKE;
-  root.CASH_AJEL_NOTE = CASH_AJEL_NOTE;
-  root.CASH_MISSING_MISTAKE = CASH_MISSING_MISTAKE;
-  root.CASH_REJECTED_FALLBACK_MISTAKE = CASH_REJECTED_FALLBACK_MISTAKE;
-  root.cashReports = cashReports;
-  root.cashReportBranchOf = cashReportBranchOf;
-  root.cashReportForBranch = cashReportForBranch;
-  root.cashAjelInfo = cashAjelInfo;
-  root.cashAjelBranchOf = cashAjelBranchOf;
-  root.cashAjelDecision = cashAjelDecision;
-  root.cashAjelPending = cashAjelPending;
-  root.cashAjelStats = cashAjelStats;
 })(window);

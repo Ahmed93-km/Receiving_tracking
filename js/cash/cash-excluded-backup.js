@@ -354,8 +354,5 @@
   root.cashExcludedWhen = cashExcludedWhen;
 
   /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
-  root.cashExcludedWhen = cashExcludedWhen;
-  root.cashExcludedPaintCurrent = cashExcludedPaintCurrent;
   root.cashExcludedLoad = cashExcludedLoad;
-  root.bindCashExcluded = bindCashExcluded;
 })(window);

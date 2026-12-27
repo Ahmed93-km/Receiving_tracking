@@ -338,9 +338,4 @@
   root.cashSetAjelBranch = cashSetAjelBranch;
   root.renderAjelPanel = renderAjelPanel;
 
-  /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
-  root.cashApplyRememberedBranch = cashApplyRememberedBranch;
-  root.cashSetAjelBranch = cashSetAjelBranch;
-  root.cashBranchNameOf = cashBranchNameOf;
-  root.renderAjelPanel = renderAjelPanel;
 })(window);

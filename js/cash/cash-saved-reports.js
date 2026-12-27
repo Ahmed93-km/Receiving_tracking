@@ -395,17 +395,9 @@
   root.cashUpdateSavedUi = cashUpdateSavedUi;
 
   /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
-  root.CASH_IDB_FOLDERS = CASH_IDB_FOLDERS;
-  root.cashIdbAll = cashIdbAll;
-  root.cashIdbPut = cashIdbPut;
-  root.cashIdbDelete = cashIdbDelete;
-  root.cashUpdateSavedUi = cashUpdateSavedUi;
   root.cashPersistReport = cashPersistReport;
-  root.cashTodayKey = cashTodayKey;
   root.cashPersistDecisions = cashPersistDecisions;
-  root.cashRestorePromise = cashRestorePromise;
   root.cashRestoreReports = cashRestoreReports;
-  root.bindCashSavedUi = bindCashSavedUi;
   root.cashPickReport = cashPickReport;
   root.cashOnReportFiles = cashOnReportFiles;
 })(window);

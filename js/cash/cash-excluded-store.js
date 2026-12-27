@@ -35,8 +35,4 @@
   root.cashExcludedKey = cashExcludedKey;
   root.cashExcludedState = cashExcludedState;
 
-  /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
-  root.CASH_EXCLUDED_TABLE = CASH_EXCLUDED_TABLE;
-  root.cashExcludedState = cashExcludedState;
-  root.cashExcludedKey = cashExcludedKey;
 })(window);
