@@ -391,7 +391,6 @@
         ["audit_logs", function (q) { return q.order("created_at", { ascending: false }).limit(500); }, { limited: true }]
       ];
       LOAD_DEFS_COUNT = defs.length;
-      LOAD_DEFS_COUNT = defs.length;
 
       /* v202 — الشاشات بتحمّل المفتوح بس؛ فلتر «تم الحل» / «تم الاستلام» محتاج
          آخر السطور المغلقة كمان، عشان الشاشة تفضل زي ما هي. شريحة صغيرة، ومرة واحدة. */
@@ -405,7 +404,7 @@
       };
 
       const loaded = await Promise.all(defs.map(function (d) {
-        return grab(d[0], d[1], d[2]).then(function (r) { tablesDone += 1; loadProgress(d[0], null); return r; });
+        return grab(d[0], d[1], d[2]).then(function (r) { loadProgress(d[0], null); return r; });
       }));
       const T = {};
       defs.forEach(function (d, i) { T[d[0]] = loaded[i] || []; });

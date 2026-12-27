@@ -381,7 +381,7 @@
          زي اللوجو بالظبط. اسم النظام وإدارة المراجعة في الإعدادات
          (app_title / company_name) فضلوا زي ما هم للطباعة والتقارير. */
       document.getElementById("appTitle").textContent = "AuditTrace";
-      document.getElementById("companyName").textContent = "TRANSFERS & AUDIT REVIEW SYSTEM";
+      document.getElementById("companyName").textContent = "RECEIVE. REVIEW. TRACE.";
       paintLogoLetter();
       document.body.classList.toggle("dark-mode", Boolean(state.ui.darkMode));
       document.getElementById("themeToggleBtn").textContent = state.ui.darkMode ? "الوضع النهاري" : "الوضع الليلي";
