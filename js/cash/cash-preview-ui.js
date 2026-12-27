@@ -26,7 +26,8 @@
     let cashPreviewState = { digits: "", fileIdx: 0, zoom: 1, url: "", key: "", full: false, rejectOpen: false, pdfToken: 0, choice: "ok", rot: null, rotKey: "" };
 
     function cashPreviewList() {
-      return cashReviewList();
+      /* v239 — المراجعة واحدة واحدة بتمشي على يوم الفرع المختار بس (لو مختار) */
+      return (typeof root.cashReviewListForDay === "function") ? root.cashReviewListForDay() : cashReviewList();
     }
 
     function cashPreviewIndexOf(digits) {

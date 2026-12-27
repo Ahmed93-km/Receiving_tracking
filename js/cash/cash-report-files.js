@@ -857,6 +857,11 @@
     }
 
     /* قايمة المراجعة: الأكواد اللي ليها مستند، بترتيب التقرير */
+    /* v239 — تغيير الفرع أو التقرير بيلغي اختيار اليوم (ممكن مايكونش موجود) */
+    function cashResetDayFilter() {
+      try { cashState.dayFilter = ""; } catch (e) {}
+    }
+
     function cashReviewList() {
       const m = cashState.match;
       if (!m || !Array.isArray(m.present)) return [];
@@ -880,7 +885,8 @@
       const draft = window.AlfaCashDecisions.prepare({
         code: code, state: decisionState, reason: reason,
         digits: cashDigits, decisions: cashState.decisions,
-        reviewList: cashReviewList(), reviewIdx: cashState.reviewIdx,
+        reviewList: (typeof cashReviewListForDay === "function" ? cashReviewListForDay() : cashReviewList()),
+        reviewIdx: cashState.reviewIdx,
         now: nowIso
       });
       if (!draft) return;
@@ -1195,7 +1201,8 @@
       if (m && list.length && undecided === 0) {
         el.hidden = false;
         el.className = "cash-done-banner";
-        el.innerHTML = escapeHtml("خلصت مراجعة " + (brLabel ? "فرع " + brLabel + " — " : "") + list.length + " كود: صحيح نقدي " + okN + " · مرفوض " + badN + (excN ? " · مستثنى " + excN : "")) +
+        const dayLabel = (cashState.dayFilter && typeof root.cashDayLabel === "function") ? root.cashDayLabel(cashState.dayFilter) : "";
+        el.innerHTML = escapeHtml("خلصت مراجعة " + (brLabel ? "فرع " + brLabel + (dayLabel ? " — يوم " + dayLabel : "") + " — " : "") + list.length + " كود: صحيح نقدي " + okN + " · مرفوض " + badN + (excN ? " · مستثنى " + excN : "")) +
           '<span class="cash-done-sub">' +
           escapeHtml("الخطوة الجاية: علّم على السطور اللي عايزها تحت واضغط «أضف إلى أخطاء الفروع».") +
           "</span>";
@@ -1216,7 +1223,7 @@
       cashState: cashState,
       cashCodesAll: cashCodesAll,
       cashIsExcluded: cashIsExcluded,
-      cashReviewList: cashReviewList,
+      cashReviewList: (typeof cashReviewListForDay === "function" ? cashReviewListForDay : cashReviewList),
       cashMissingSet: cashMissingSet,
       cashDecision: cashDecision,
       cashIssueRows: cashIssueRows,

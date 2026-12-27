@@ -42,10 +42,23 @@
         body.innerHTML = '<tr><td colspan="6" class="cash-empty">لسه مفيش تقرير.</td></tr>';
         presentBody.innerHTML = '<tr><td colspan="6" class="cash-empty">لسه مفيش مطابقة.</td></tr>';
         if (presentPill) presentPill.textContent = "0";
+        /* v239 — مفيش تقرير: لوحة المراجعة واحدة واحدة بتتفضى وتختفي */
+        const panel = document.getElementById("cashPreviewPanel");
+        if (panel) panel.style.display = "none";
+        const pvBody = document.getElementById("cashPreviewBody");
+        if (pvBody) pvBody.innerHTML = '<span class="cash-mini">لسه مفيش مطابقة.</span>';
+        const pvCode = document.getElementById("cashPreviewCode");
+        if (pvCode) pvCode.textContent = "—";
+        const pvProg = document.getElementById("cashOneProgress");
+        if (pvProg) pvProg.textContent = "0 من 0";
         cashSyncPushControls();
         cashPaintDoneBanner();
         return;
       }
+
+      /* v239 — لوحة المراجعة واحدة واحدة بتظهر بس لما يبقى فيه أكواد ليها مستند */
+      const panelShow = document.getElementById("cashPreviewPanel");
+      if (panelShow) panelShow.style.display = cashReviewList().length ? "" : "none";
 
       const excludedCount = cashCodesAll().filter(function (c) { return cashIsExcluded(c); }).length;
       const present = cashReviewList().length;

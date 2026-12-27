@@ -202,6 +202,9 @@
         notes: notesText,
         code_year: parts.year || null,
         code_month: parts.month || null,
+        /* v239 — النوع معروف وقت الرفع: آجل بدون تحويل = آجل، والنواقص/المرفوض = نقدي.
+           (دالة الدفعة 10 مش بتقرا العمود، فبنسجّله بعد الإضافة بـupdate بالمعرّفات.) */
+        work_type: isAjel ? "ajel" : "cash",
         is_resolved: false,
         created_by: me.id || null,
         created_at: now,
@@ -244,6 +247,40 @@
         saveState();
         return id;
       } catch (e) { console.warn("ensureMistakeType insert failed", e); return null; }
+    }
+
+    /* v239 — بعد إضافة ناجحة: قرارات المراجعة والجداول ولوحة النتيجة بتتفضى،
+       والتقرير المرفوع والفولدر المختار والفرع والشركات المستثناة بيفضلوا زي
+       ما هما. علامات «اتضاف» بتفضل كمان عشان نفس الكود مايتضافش مرتين. */
+    function cashResetAfterPush() {
+      cashState.pushResult = null;
+      cashState.pushBanner = null;
+      cashState.pushNote = "";
+      /* المطابقة بتتفضى: من غيرها الجداول والعدّادات والمراجعة بتبقى فاضية */
+      cashState.match = null;
+      cashState.matchNote = "";
+      cashState.decisions = {};
+      cashState.reviewIdx = -1;
+      cashState.presentIdx = null;
+      cashState.selected = {};
+      cashState.pushFailed = {};
+      cashState.plan = null;
+      cashState.status = null;
+      cashState.doneScrollKey = "";
+      cashState.reportDetail = "";
+      renderCashScreen();
+    }
+
+    /* v239 — تسجيل نوع العمل بعد إضافة الدفعة (الدالة 10 مش بتقرا العمود).
+       لو العمود لسه مش موجود (سكربت 20 ما اتشغّلش) بنسكت — الخطأ اتسجل خلاص. */
+    async function cashStampWorkType(ids, type) {
+      const list = (ids || []).filter(function (x) { return x != null; });
+      if (!list.length) return;
+      try {
+        if (typeof sb === "undefined" || !sb) return;
+        const res = await sb.from("transfer_errors").update({ work_type: type }).in("id", list);
+        if (res && res.error) throw res.error;
+      } catch (e) { /* العمود أو الصلاحية — مش مشكلة، الخطأ اتسجل من غير نوع */ }
     }
 
     async function cashPushToErrors() {
@@ -318,7 +355,7 @@
             const savedId = ids[idx] != null ? ids[idx] : null;
             cashState.pushed[row.digits] = { id: savedId, at: now };
             delete cashState.pushFailed[row.digits];
-            try { reviewerActivityLog("error", row.digits, { reason: String(payload.mistake || ""), branch: String(payload.branch || row.branchCode || "") }); } catch (e) {}
+            try { reviewerActivityLog("error", row.digits, { reason: String(payload.mistake || ""), branch: String(payload.branch || row.branchCode || ""), paymentType: row.ajel === true ? "ajel" : "cash" }); } catch (e) {}
             state.errors.unshift({
               id: savedId || uuid(),
               transferId: payload.transfer_id,
@@ -338,7 +375,8 @@
               createdAt: now,
               createdAtText: formatTimestamp(now),
               archived: false,
-              isManualEntry: payload.is_manual_entry
+              isManualEntry: payload.is_manual_entry,
+              workType: payload.work_type || ""
             });
             ok++;
             const rr = resultFor(row.digits);
@@ -346,6 +384,15 @@
           });
           window.AlfaAtomic.clearKey(bulkKey);
           bulkDone = true;
+          /* v239 — نوع العمل لكل سطر حسب نوعه */
+          const cashIds = [], ajelIds = [];
+          rows.forEach(function (row, idx) {
+            const id = ids[idx] != null ? ids[idx] : null;
+            if (id == null) return;
+            if (row.ajel === true) ajelIds.push(id); else cashIds.push(id);
+          });
+          await cashStampWorkType(cashIds, "cash");
+          await cashStampWorkType(ajelIds, "ajel");
         } else if (bulkRes.missing) {
           showToast(window.AlfaAtomic.missingText("errorsBulkAdd"));
         }
@@ -363,13 +410,22 @@
         const row = loopRows[i];
         const payload = cashErrorPayload(row, existing.get(row.digits) || null, me, now);
         try {
-          const saved = await dbInsert("transfer_errors", payload);
+          let saved;
+          try {
+            saved = await dbInsert("transfer_errors", payload);
+          } catch (rowErr) {
+            const why = String((rowErr && (rowErr.message || rowErr.details || rowErr.hint)) || rowErr || "");
+            if (!/work_type/i.test(why)) throw rowErr;
+            const retryPayload = Object.assign({}, payload);
+            delete retryPayload.work_type;
+            saved = await dbInsert("transfer_errors", retryPayload);
+          }
           const savedId = (saved && saved.id != null) ? saved.id : null;
           cashState.pushed[row.digits] = { id: savedId, at: now };
           delete cashState.pushFailed[row.digits];
           /* v176 — سطر حركة: خطأ اتضاف لشيت الأخطاء */
           try {
-            reviewerActivityLog("error", row.digits, { reason: String(row.mistake || ""), branch: String(row.branch || row.branchCode || "") });
+            reviewerActivityLog("error", row.digits, { reason: String(row.mistake || ""), branch: String(row.branch || row.branchCode || ""), paymentType: row.ajel === true ? "ajel" : "cash" });
           } catch (e) {}
           state.errors.unshift({
             id: savedId || uuid(),
@@ -390,7 +446,8 @@
             createdAt: now,
             createdAtText: formatTimestamp(now),
             archived: false,
-            isManualEntry: payload.is_manual_entry
+            isManualEntry: payload.is_manual_entry,
+            workType: payload.work_type || ""
           });
           ok++;
           const rrOk = resultFor(row.digits);
@@ -463,6 +520,17 @@
 
       cashState.pushBusy = false;
       cashState.pushNote = "";
+
+      /* v239 — لو كله اتضاف فعلًا: مفيش لوحة نتيجة ومفيش جدول سطر سطر —
+         رسالة الإضافة بس، والصفحة تفضى (التقرير والمطابقة والقرارات والجداول).
+         ولو فيه أي سطر متحفظش أو مش قادرين نتأكد، بنسيب التفاصيل زي ما هي
+         عشان مفيش سطر يختفي من غير ما يتقال سببه. */
+      if (okActual > 0 && !failedActual.length && !notVerified) {
+        cashResetAfterPush();
+        showToast("اتضاف فعليًا " + okActual + " سطر لشيت أخطاء الفروع");
+        return;
+      }
+
       cashState.pushResult = { ok: okActual, attempted: ok, failed: failed, rows: resultRows, at: now, verified: !notVerified };
 
       if (okActual && !failedActual.length) showToast("اتضاف فعليًا " + okActual + " سطر لشيت أخطاء الفروع");
@@ -523,6 +591,8 @@
       cashRenderReport();
       cashRenderFolder();
       cashRenderResults();
+      /* v239 — شريط «مراجعة يوم» بيتحدث مع أي تغيير (تقرير / فرع / قرار) */
+      try { cashRenderDayBar(); } catch (e) { /* الشريط ما يمنعش الرسم */ }
       cashRenderReview();
       cashRenderReceipt();
       cashRenderPlan();
@@ -574,6 +644,11 @@
           cashRefreshScope().catch(function () {});
         }));
       }
+      /* v239 — اختيار اليوم من أيام التقرير */
+      const dayPick = document.getElementById("cashDayPick");
+      if (dayPick) dayPick.addEventListener("change", guard(function () { cashDayPickValue(dayPick.value); }));
+      const dayClear = document.getElementById("cashDayClear");
+      if (dayClear) dayClear.addEventListener("click", guard(function () { cashDayPickValue(""); }));
       const runBtn = document.getElementById("cashRunMatchBtn");
       if (runBtn) runBtn.addEventListener("click", guard(cashRunMatch));
       /* v169 — التفاصيل ورا «ليه؟» */
@@ -602,7 +677,7 @@
       const startBtn = document.getElementById("cashStartReviewBtn");
       if (startBtn) {
         startBtn.addEventListener("click", guard(function () {
-          const list = cashReviewList();
+          const list = (typeof cashReviewListForDay === "function") ? cashReviewListForDay() : cashReviewList();
           if (!list.length) { showToast("مفيش أكواد ليها مستند بعد المطابقة"); return; }
           const firstUndecided = list.findIndex(function (it) { return !cashDecision(it.code); });
           cashState.reviewIdx = firstUndecided < 0 ? 0 : firstUndecided;
@@ -661,6 +736,7 @@
           cashState.fileName = rep.fileName;
           cashState.match = null;
           cashState.reviewIdx = -1;
+          cashState.dayFilter = "";
           cashState.decisions = {};
           /* v232 — تقرير من سجل التقارير: بيتسجل كمان، والبصمة بتمنع التكرار */
           if (typeof workVolumeRecordReport === "function") {
@@ -686,6 +762,7 @@
   root.cashScrollDoneBanner = cashScrollDoneBanner;
   root.ensureMistakeType = ensureMistakeType;
   root.cashPushToErrors = cashPushToErrors;
+  root.cashResetAfterPush = cashResetAfterPush;
   root.cashCopyPlan = cashCopyPlan;
   root.renderCashScreen = renderCashScreen;
   root.bindCashReviewEvents = bindCashReviewEvents;

@@ -51,6 +51,9 @@
       branchResolved: null,
       branchManual: "",          /* v134 — الفرع اللي أحمد اختاره بنفسه (فاضي = التلقائي من الفولدر) */
       decisions: {},
+      /* v239 — مراجعة يوم: اليوم المختار من الأيام اللي جوه التقارير المرفوعة
+         (فاضي = كل الأيام). بيأثر على المراجعة والجداول، مش على شيت الأخطاء. */
+      dayFilter: "",
       excludedText: "",
       excluded: {},
       reviewIdx: -1,
@@ -407,6 +410,8 @@
       const v = String(value || "");
       if (v === String(cashState.branchManual || "")) return;
       cashState.branchManual = v;
+      /* v239 — الفرع اتغير: اليوم المختار مالوش لازمة */
+      cashState.dayFilter = "";
       /* المراجعة بتبدأ من أول كود في الفرع الجديد */
       cashState.presentIdx = null;
       cashState.reviewIdx = -1;
@@ -479,6 +484,137 @@
         set[cashDigits(code)] = true;
       });
       return set;
+    }
+
+    /* ===== v239 — مراجعة يوم: الأيام اللي جوه التقارير المرفوعة =====
+       كل كود في تقرير Work amount ليه يوم إدخال (Reg. Date) بيتقرا من الملف
+       نفسه. الدوال دي بتجمع الأكواد على أيام، وتخلي المراجع يختار يوم ويشوف
+       حالته كاملة — من غير ما يصدّر تقرير النواقص عشان يعرف هو واقف فين. */
+    let cashDayMemo = { ref: null, map: Object.create(null) };
+    function cashCodeDayMap() {
+      const r = cashState.report;
+      if (!cashDayMemo || cashDayMemo.ref !== r) {
+        const map = Object.create(null);
+        ((r && r.rows) || []).forEach(function (row) {
+          const k = cashDigits(row && row.accNo);
+          if (!k || map[k]) return;
+          const d = String((row && row.day) || "").slice(0, 10);
+          if (/^\d{4}-\d{2}-\d{2}$/.test(d)) map[k] = d;
+        });
+        cashDayMemo = { ref: r, map: map };
+      }
+      return cashDayMemo.map;
+    }
+
+    function cashCodeDay(code) {
+      return cashCodeDayMap()[cashDigits(code)] || "";
+    }
+
+    /* أيام الفرع الحالي: كل يوم وكام كود، وحالته (اتقرر / لسه / مستنده ناقص) */
+    function cashReportDayList() {
+      const active = cashActiveBranch();
+      const map = cashCodeDayMap();
+      const presentSet = Object.create(null);
+      ((cashState.match && cashState.match.present) || []).forEach(function (it) {
+        presentSet[cashDigits(it.code)] = true;
+      });
+      const missingSet = cashMissingSet();
+      const byDay = Object.create(null);
+      const list = [];
+      ((cashState.report && cashState.report.codes) || []).forEach(function (code) {
+        if (cashIsExcluded(code)) return;
+        if (!cashCodeInBranch(code, active)) return;
+        const d = map[cashDigits(code)];
+        if (!d) return;
+        let g = byDay[d];
+        if (!g) { g = byDay[d] = { day: d, codes: 0, present: 0, missing: 0, ok: 0, rejected: 0, open: 0 }; list.push(g); }
+        const key = cashDigits(code);
+        g.codes += 1;
+        if (presentSet[key]) g.present += 1;
+        if (missingSet[key]) g.missing += 1;
+        const dec = cashDecision(code);
+        if (!dec) g.open += 1;
+        else if (dec.state === "ok") g.ok += 1;
+        else g.rejected += 1;
+      });
+      list.sort(function (a, b) { return String(b.day).localeCompare(String(a.day)); });
+      return list;
+    }
+
+    /* قايمة المراجعة محدودة باليوم المختار (فاضي = كل الأيام) */
+    function cashReviewListForDay() {
+      const list = (typeof root.cashReviewList === "function") ? root.cashReviewList() : [];
+      const day = String(cashState.dayFilter || "");
+      if (!day) return list;
+      const map = cashCodeDayMap();
+      return list.filter(function (item) { return map[cashDigits(item.code)] === day; });
+    }
+
+    function cashDayPickValue(value) {
+      const day = String(value || "");
+      cashState.dayFilter = /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : "";
+      cashState.reviewIdx = -1;
+      cashState.presentIdx = null;
+      renderCashScreen();
+    }
+
+    function cashDayLabel(day) {
+      const m = String(day || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return m ? (m[3] + "/" + m[2] + "/" + m[1]) : String(day || "");
+    }
+
+    /* شريط «مراجعة يوم» فوق المراجعة واحدة واحدة */
+    function cashRenderDayBar() {
+      const bar = document.getElementById("cashDayBar");
+      if (!bar) return;
+      const days = cashReportDayList();
+      /* v239 — .cash-bar عليها display في الـCSS، فـhidden لوحدها مش بتخفيها */
+      if (!days.length) {
+        bar.style.display = "none";
+        const st0 = document.getElementById("cashDayStats");
+        if (st0) st0.textContent = "";
+        const nt0 = document.getElementById("cashDayNote");
+        if (nt0) nt0.textContent = "";
+        return;
+      }
+      bar.style.display = "";
+      const sel = document.getElementById("cashDayPick");
+      const stats = document.getElementById("cashDayStats");
+      const clearBtn = document.getElementById("cashDayClear");
+      const current = String(cashState.dayFilter || "");
+      if (sel) {
+        const total = days.reduce(function (acc, g) { return acc + g.codes; }, 0);
+        const opts = ['<option value="">كل الأيام (' + total.toLocaleString("en-US") + ' كود)</option>'];
+        days.forEach(function (g) {
+          opts.push('<option value="' + g.day + '">' + cashDayLabel(g.day) + " — " +
+            g.codes.toLocaleString("en-US") + " كود" + (g.open ? " · " + g.open.toLocaleString("en-US") + " لسه" : "") +
+            "</option>");
+        });
+        sel.innerHTML = opts.join("");
+        sel.value = current && days.some(function (g) { return g.day === current; }) ? current : "";
+        if (!sel.value && current) cashState.dayFilter = "";
+      }
+      if (stats) {
+        const g = days.filter(function (x) { return x.day === String(cashState.dayFilter || ""); })[0] || null;
+        if (!g) {
+          const tot = days.reduce(function (acc, x) {
+            acc.codes += x.codes; acc.ok += x.ok; acc.rejected += x.rejected; acc.open += x.open; acc.missing += x.missing;
+            return acc;
+          }, { codes: 0, ok: 0, rejected: 0, open: 0, missing: 0 });
+          stats.textContent = days.length + " يوم · " + tot.codes.toLocaleString("en-US") + " كود · اتراجع " +
+            (tot.ok + tot.rejected).toLocaleString("en-US") + " (صحيح " + tot.ok.toLocaleString("en-US") +
+            " · مرفوض " + tot.rejected.toLocaleString("en-US") + ") · لسه " + tot.open.toLocaleString("en-US") +
+            (tot.missing ? " · نواقص مستند " + tot.missing.toLocaleString("en-US") : "");
+        } else {
+          stats.textContent = g.codes.toLocaleString("en-US") + " كود · اتراجع " +
+            (g.ok + g.rejected).toLocaleString("en-US") + " (صحيح " + g.ok.toLocaleString("en-US") +
+            " · مرفوض " + g.rejected.toLocaleString("en-US") + ") · لسه " + g.open.toLocaleString("en-US") +
+            (g.missing ? " · نواقص مستند " + g.missing.toLocaleString("en-US") : "");
+        }
+      }
+      if (clearBtn) clearBtn.hidden = !cashState.dayFilter;
+      const note = document.getElementById("cashDayNote");
+      if (note) note.textContent = cashState.dayFilter ? "الشيت بيتبعت بأيام الفرع كلها" : "";
     }
 
     function cashDecision(code) {
@@ -713,6 +849,12 @@
   root.cashResolveBranch = cashResolveBranch;
   root.cashRowOf = cashRowOf;
   root.cashState = cashState;
+  root.cashReviewListForDay = cashReviewListForDay;
+  root.cashReportDayList = cashReportDayList;
+  root.cashCodeDay = cashCodeDay;
+  root.cashDayPickValue = cashDayPickValue;
+  root.cashRenderDayBar = cashRenderDayBar;
+  root.cashDayLabel = cashDayLabel;
   root.cashSupportedName = cashSupportedName;
 
   /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
