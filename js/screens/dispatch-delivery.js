@@ -488,6 +488,58 @@
       }
     }
 
+    /* v239 — الفعلة الواحدة = سطر واحد في تاريخ الكود.
+       القاعدة بتسجّل حركتين لنفس الفعلة: حركة «تعديل الحالة» وحركة السجل نفسه
+       (خطأ، استثناء، معلق علاقات، إنزال، حل). بنلمّهم سطر واحد بتفاصيل السجل
+       + الحالة اللي وصلها الكود. الدمج وقت العرض بس — مفيش أي حاجة بتتغير في
+       القاعدة، وبيشتغل على الأكواد القديمة كمان.
+       الشرط: نفس الكود (التاريخ لكود واحد) + نفس المستخدم + فرق مش أكتر من
+       3 ثواني + واحدة منهم تعديل حالة والتانية سجل. */
+    const PAIRED_EVENT_TITLES = {
+      ERROR_LOGGED: "تسجيل خطأ وتعليق التحويل"
+    };
+    function mergePairedEvents(events) {
+      const list = (events || []).slice();
+      const used = Object.create(null);
+      const out = [];
+      const timeOf = function (ev) { return Date.parse(String(ev && ev.createdAt || "")) || 0; };
+      const isStatus = function (ev) { return String(ev && ev.type || "") === "STATUS_CHANGED"; };
+      const statusText = function (ev) {
+        const key = String(ev && ev.toStatus || "");
+        if (!key) return "";
+        const label = (typeof STATUS_LABELS !== "undefined" && STATUS_LABELS[key]) ? STATUS_LABELS[key].text : key;
+        return "الحالة: " + label;
+      };
+      list.forEach(function (ev, i) {
+        if (used[i]) return;
+        let partner = -1;
+        for (let j = 0; j < list.length; j++) {
+          if (j === i || used[j]) continue;
+          const other = list[j];
+          if (isStatus(other) === isStatus(ev)) continue;
+          if (String(other.actorName || "") !== String(ev.actorName || "")) continue;
+          if (Math.abs(timeOf(other) - timeOf(ev)) > 3000) continue;
+          const st = isStatus(ev) ? ev : other;
+          const rec = isStatus(ev) ? other : ev;
+          const recTo = String(rec.toStatus || "");
+          if (recTo && String(st.toStatus || "") && recTo !== String(st.toStatus || "")) continue;
+          partner = j; break;
+        }
+        if (partner === -1) { out.push(ev); return; }
+        used[i] = true; used[partner] = true;
+        const a = ev, b = list[partner];
+        const rec = isStatus(a) ? b : a;
+        const st = isStatus(a) ? a : b;
+        out.push(Object.assign({}, rec, {
+          title: PAIRED_EVENT_TITLES[String(rec.type || "")] || rec.title,
+          details: [rec.details, statusText(st)].filter(Boolean).join(" · "),
+          at: rec.at || st.at,
+          createdAt: rec.createdAt || st.createdAt
+        }));
+      });
+      return out;
+    }
+
     async function renderLifecycle(codeQuery) {
       const code = (codeQuery || "").trim();
       const box = document.getElementById("lifecycleResultBox");
@@ -501,7 +553,7 @@
         return;
       }
       const token = ++lifecycleToken;
-      const events = await codeEventsFor(code);
+      const events = mergePairedEvents(await codeEventsFor(code));
       if (token !== lifecycleToken) return;
       const tr = state.transfers.find((t) => t.barcode === code && !t.archived);
 
@@ -541,6 +593,7 @@
   /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
   root.renderDispatchTable = renderDispatchTable;
   root.renderLifecycle = renderLifecycle;
+  root.mergePairedEvents = mergePairedEvents;
 
     /* v216 — شاشة الإنزال: اتقسمت من bindEvents زي ما هي، بنفس الترتيب. */
     function bindDispatchScreenEvents() {
