@@ -414,6 +414,15 @@
           <div id="cashInvalidNote" class="cash-note"></div>
           <div id="cashAjelNote" class="cash-note"></div>
 
+          <!-- v239 — مراجعة يوم: الفرع واليوم من الأيام اللي جوه التقارير المرفوعة -->
+          <div class="cash-bar" id="cashDayBar" hidden>
+            <label class="cash-note" for="cashDayPick">مراجعة يوم</label>
+            <select id="cashDayPick" style="max-width: 320px;" title="الأيام اللي جوه تقرير Work amount للفرع المختار"></select>
+            <span class="cash-mini" id="cashDayStats"></span>
+            <button type="button" class="btn-light cash-mini-btn" id="cashDayClear" hidden>كل الأيام</button>
+            <span class="cash-mini" id="cashDayNote"></span>
+          </div>
+
           <!-- v120 — مراجعة واحدة واحدة: المستند في النص، أربع خانات فوقه، والقرار يوديك للي بعده -->
           <div class="cash-one cash-preview-panel" id="cashPreviewPanel">
             <div class="cash-one-bar">
@@ -623,8 +632,7 @@
             <span class="cash-note" id="reviewersNote"></span>
           </div>
           <p class="cash-note" style="margin-top:6px;">
-            كل إجراء بيتسجل صف واحد: موافقة، رفض (وبسببه)، استلام، خطأ في الشيت، تغيير حالة —
-            بالمراجع والوقت والفرع والكود.
+            الأرقام من سجل الحركة، وتفاصيل كل حركة في تاريخ الكود.
           </p>
           <div id="reviewersEmpty" class="cash-note" hidden></div>
           <div class="table-wrap">
@@ -643,22 +651,6 @@
                 </tr>
               </thead>
               <tbody id="reviewersBody"></tbody>
-            </table>
-          </div>
-          <div class="card-title" style="margin:14px 0 6px;font-size:14px;">آخر الحركات</div>
-          <div class="table-wrap">
-            <table id="reviewersRecentTable">
-              <thead>
-                <tr>
-                  <th style="width: 165px;">الوقت</th>
-                  <th style="width: 150px;">المراجع</th>
-                  <th style="width: 130px;">الكود</th>
-                  <th style="width: 120px;">الحركة</th>
-                  <th style="width: 80px;">الفرع</th>
-                  <th>السبب</th>
-                </tr>
-              </thead>
-              <tbody id="reviewersRecentBody"></tbody>
             </table>
           </div>
         </div>
