@@ -198,15 +198,4 @@
   root.syncReportBranchOptions = syncReportBranchOptions;
   root.reportBranchValue = reportBranchValue;
 
-  /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
-  root.reportShowArchived = reportShowArchived;
-  root.syncReportStatusOptions = syncReportStatusOptions;
-  root.NO_REPORT_CODE_MONTH = NO_REPORT_CODE_MONTH;
-  root.reportRowCodeMonth = reportRowCodeMonth;
-  root.reportCodeMonthLabel = reportCodeMonthLabel;
-  root.updateReportCodeMonths = updateReportCodeMonths;
-  root.syncReportBranchOptions = syncReportBranchOptions;
-  root.reportBranchValue = reportBranchValue;
-  root.reportDateAndCodeMonthText = reportDateAndCodeMonthText;
-  root.getFilteredReportData = getFilteredReportData;
 })(window);
