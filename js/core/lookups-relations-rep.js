@@ -547,13 +547,6 @@
   root.updateRelationsRepHint = updateRelationsRepHint;
 
   /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
-  root.resolveRelationsRepName = resolveRelationsRepName;
-  root.updateRelationsRepHint = updateRelationsRepHint;
   root.insertRelationsCaseWithRep = insertRelationsCaseWithRep;
   root.importLookupExcel = importLookupExcel;
-  root.renderImportResults = renderImportResults;
-  root.lookupAdminList = lookupAdminList;
-  root.renderLookupAdmin = renderLookupAdmin;
-  root.syncParserBranches = syncParserBranches;
-  root.applyLookupActiveLocally = applyLookupActiveLocally;
 })(window);

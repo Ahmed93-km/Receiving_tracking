@@ -321,14 +321,31 @@
         }
       };
 
-      /* سطر التقدّم تحت السبينر: بيقول كام جدول وكام صف وصلوا فعلًا */
-      let tablesDone = 0;
-      let rowsSeen = 0;
-      const loadProgress = function (table, count) {
-        if (typeof count === "number") rowsSeen = rowsSeen + (count - (loadProgress._last[table] || 0));
-        loadProgress._last[table] = typeof count === "number" ? count : 0;
+      /* v239 (تكملة ٦) — سطر التحميل بقى جملة حالة من غير أي رقم أو عدّاد:
+         كان بيقول «تم تحميل X من Y جدول — N صف»، والعدّاد ده هو اللي اتشال. */
+      const LOAD_NOTES = {
+        transfers: "بنجيب التحويلات…",
+        transfer_errors: "بنراجع أخطاء الفروع…",
+        relations_cases: "بنظّبط ملفات العلاقات…",
+        transfer_exceptions: "بنقرا سجل الاستثناءات…",
+        branch_dispatches: "بنتابع إنزال التحويلات…",
+        transfer_lifecycle_events: "بنجمع تاريخ الأكواد…",
+        branches: "بنحدّث الفروع…",
+        contracts: "بنحدّث العقود…",
+        error_catalog: "بنحدّث أنواع الأخطاء…",
+        relations_reps: "بنحدّث مسؤولي العلاقات…",
+        exception_authorities: "بنحدّث جهات الاستثناء…",
+        permissions: "بنشوف صلاحياتك…",
+        roles: "بنشوف صلاحياتك…",
+        role_permissions: "بنشوف صلاحياتك…",
+        profiles: "بنقرا ملفك…",
+        ui_settings: "بنظّبط الواجهة…",
+        ui_navigation_items: "بنظّبط الواجهة…",
+        ui_lookup_lists: "بنحدّث القوايم…"
+      };
+      const loadProgress = function (table) {
         const el = document.getElementById("bootLoadNote");
-        if (el) el.textContent = "تم تحميل " + tablesDone + " من " + LOAD_DEFS_COUNT + " جدول — " + rowsSeen.toLocaleString("en-US") + " صف";
+        if (el) el.textContent = LOAD_NOTES[table] || "بنجهز بياناتك…";
       };
       loadProgress._last = Object.create(null);
       let LOAD_DEFS_COUNT = 0;
@@ -872,21 +889,5 @@
 
   /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
   root.ensureScreenData = ensureScreenData;
-  root.mapTransferRow = mapTransferRow;
-  root.mapExceptionRow = mapExceptionRow;
-  root.cairoMonthRangeIso = cairoMonthRangeIso;
   root.loadEverything = loadEverything;
-  root.buildArchiveList = buildArchiveList;
-  root.saveState = saveState;
-  root.showToast = showToast;
-  root.getCurrentUser = getCurrentUser;
-  root.isActiveAdmin = isActiveAdmin;
-  root.hasPerm = hasPerm;
-  root.requirePerm = requirePerm;
-  root.scopeOfUser = scopeOfUser;
-  root.myDataScope = myDataScope;
-  root.ownsRelationCase = ownsRelationCase;
-  root.scopeRelations = scopeRelations;
-  root.codeInMyScope = codeInMyScope;
-  root.scopeRows = scopeRows;
 })(window);

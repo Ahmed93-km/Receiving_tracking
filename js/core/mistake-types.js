@@ -75,9 +75,4 @@
   root.setErrMistakeHint = setErrMistakeHint;
   root.updateMistakeHint = updateMistakeHint;
 
-  /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
-  root.normalizeLookupText = normalizeLookupText;
-  root.lookupSimilarity = lookupSimilarity;
-  root.setErrMistakeHint = setErrMistakeHint;
-  root.updateMistakeHint = updateMistakeHint;
 })(window);

@@ -157,12 +157,15 @@
       const overlay = document.getElementById("bootOverlay");
       if (overlay) overlay.style.display = "flex";
       document.body.classList.add("booting");
+      /* v239 (تكملة ٦) — شاشة التحميل بتبدّل شعار الهيدر بشعار متحرك في وسط الكارت */
+      document.body.classList.toggle("boot-loading", id === "bootLoading");
     }
 
     function hideBoot() {
       const overlay = document.getElementById("bootOverlay");
       if (overlay) overlay.style.display = "none";
       document.body.classList.remove("booting");
+      document.body.classList.remove("boot-loading");
     }
 
     function setLoginError(message) {
@@ -191,9 +194,6 @@
   root.showLoadErrors = showLoadErrors;
 
   /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
-  root.realIdOf = realIdOf;
-  root.isPositiveDbInteger = isPositiveDbInteger;
-  root.rememberRealId = rememberRealId;
   root.dbInsert = dbInsert;
   root.dbInsertMany = dbInsertMany;
   root.dbUpdate = dbUpdate;
@@ -201,8 +201,4 @@
   root.dbDeleteIds = dbDeleteIds;
   root.dbDeleteWhere = dbDeleteWhere;
   root.doSignOut = doSignOut;
-  root.showBootPanel = showBootPanel;
-  root.hideBoot = hideBoot;
-  root.setLoginError = setLoginError;
-  root.showLoadErrors = showLoadErrors;
 })(window);

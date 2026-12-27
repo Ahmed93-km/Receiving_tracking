@@ -753,15 +753,6 @@
   root.restoreArchiveEntry = restoreArchiveEntry;
   root.syncBranchLookupFields = syncBranchLookupFields;
 
-  /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
-  root.canRestoreArchived = canRestoreArchived;
-  root.restoreArchiveEntry = restoreArchiveEntry;
-  root.syncBranchLookupFields = syncBranchLookupFields;
-  root.normalizeHeader = normalizeHeader;
-  root.lookupSpec = lookupSpec;
-  root.canWriteLookup = canWriteLookup;
-  root.publishSavedLookup = publishSavedLookup;
-  root.pendingLookupCreates = pendingLookupCreates;
 
     /* v216 — لوحة الإدارة: اتقسمت من bindEvents زي ما هي، بنفس الترتيب. */
     function bindAdminPanelEvents() {

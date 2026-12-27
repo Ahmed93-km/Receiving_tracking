@@ -377,8 +377,11 @@
 
     function applyUiTheme() {
       document.documentElement.style.setProperty("--primary", state.ui.primaryColor || "#0f4c81");
-      document.getElementById("appTitle").textContent = state.ui.appTitle;
-      document.getElementById("companyName").textContent = state.ui.companyName;
+      /* v239 (تكملة ٦) — الاسم بقى علامة ثابتة (AuditTrace) وتحته شعار العلامة،
+         زي اللوجو بالظبط. اسم النظام وإدارة المراجعة في الإعدادات
+         (app_title / company_name) فضلوا زي ما هم للطباعة والتقارير. */
+      document.getElementById("appTitle").textContent = "AuditTrace";
+      document.getElementById("companyName").textContent = "TRANSFERS & AUDIT REVIEW SYSTEM";
       paintLogoLetter();
       document.body.classList.toggle("dark-mode", Boolean(state.ui.darkMode));
       document.getElementById("themeToggleBtn").textContent = state.ui.darkMode ? "الوضع النهاري" : "الوضع الليلي";
@@ -414,6 +417,9 @@
           try { renderAll(); } catch (e) {}
         }));
       }
+      /* v239 (تكملة ٥) — الشعار بقى صورة (assets/logo)، فمفيش حرف يتغيّر مع
+         اللغة ومفيش textContent يمسح الصورة. الحرف بيرجع لو الصورة اتشالت. */
+      if (el.querySelector("img")) return;
       const titleAr = String((state.ui && state.ui.appTitle) || "ت").trim();
       let letter = titleAr.charAt(0);
       try {
@@ -709,38 +715,5 @@
   root.todayCairoStr = todayCairoStr;
 
   /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
-  root.scopeChoice = scopeChoice;
-  root.syncScopeSwitches = syncScopeSwitches;
-  root.screenRows = screenRows;
-  root.screenRelations = screenRelations;
-  root.toCairoDateStr = toCairoDateStr;
-  root.todayCairoStr = todayCairoStr;
-  root.shiftCairoDateStr = shiftCairoDateStr;
-  root.firstDayOfCairoMonthStr = firstDayOfCairoMonthStr;
-  root.getReportDateRange = getReportDateRange;
-  root.isWithinReportPeriod = isWithinReportPeriod;
-  root.getPeriodLabelText = getPeriodLabelText;
-  root.nowFormatted = nowFormatted;
-  root.canEditSameDay = canEditSameDay;
   root.confirmedLifecycleTransferId = confirmedLifecycleTransferId;
-  root.addLifecycleEvent = addLifecycleEvent;
-  root.addAuditLog = addAuditLog;
-  root.matchBranchPrefixFromDigits = matchBranchPrefixFromDigits;
-  root.receiptBarcodePeriods = receiptBarcodePeriods;
-  root.storedBarcodeYear = storedBarcodeYear;
-  root.backupBarcodePeriod = backupBarcodePeriod;
-  root.parseCode = parseCode;
-  root.applyUiTheme = applyUiTheme;
-  root.renderHeaderAndNav = renderHeaderAndNav;
-  root.populateSelects = populateSelects;
-  root.focusErrorMistakeField = focusErrorMistakeField;
-  root.prefillErrorForm = prefillErrorForm;
-  root.handleErrorCodeDetection = handleErrorCodeDetection;
-  root.handleDispatchCodeDetection = handleDispatchCodeDetection;
-  root.receiptExistingTimer = receiptExistingTimer;
-  root.receiptExistingToken = receiptExistingToken;
-  root.receiptChecking = receiptChecking;
-  root.receiptExistingMessage = receiptExistingMessage;
-  root.showReceiptExisting = showReceiptExisting;
-  root.suppressReceiptExisting = suppressReceiptExisting;
 })(window);

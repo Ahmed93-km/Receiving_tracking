@@ -513,29 +513,6 @@
   root.state = state;
   root.stateStore = stateStore;
 
-  /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
-  root.LEGACY_PERM_ALIASES = LEGACY_PERM_ALIASES;
-  root.PERM_ALIAS_BACK = PERM_ALIAS_BACK;
-  root.resolvePermKey = resolvePermKey;
-  root.REVIEWERS_SCREEN_PERM = REVIEWERS_SCREEN_PERM;
-  root.refreshPermCatalog = refreshPermCatalog;
-  root.DEFAULT_ROLE_PERMS = DEFAULT_ROLE_PERMS;
-  root.ROLE_LABELS = ROLE_LABELS;
-  root.STATUS_LABELS = STATUS_LABELS;
-  root.escapeHtml = escapeHtml;
-  root.formatBranch3 = formatBranch3;
-  root.DEFAULT_LOOKUPS = DEFAULT_LOOKUPS;
-  root.navLabelFor = navLabelFor;
-  root.mergeNavigation = mergeNavigation;
-  root.defaultState = defaultState;
-  root.stateStore = stateStore;
-  root.state = state;
-  root.fullRenderRevision = fullRenderRevision;
-  root.eventsBound = eventsBound;
-  root.activeScreen = activeScreen;
-  root.activeReportTab = activeReportTab;
-  root.editingTransferId = editingTransferId;
-  root.ensureExceptionsNav = ensureExceptionsNav;
   /* v216 — PERM_GROUPS وALL_PERMS بيتغيروا وقت التشغيل (تحديث كتالوج الصلاحيات)،
      فبنتصدّرهم كـ getter/setter عشان اللي بره الملف يشوف القيمة الحالية
      مش نسخة قديمة وقت التحميل. */

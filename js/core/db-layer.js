@@ -211,32 +211,4 @@
   root.uuid = uuid;
   root.writeIssueText = writeIssueText;
 
-  /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
-  root.sb = sb;
-  root.session = session;
-  root.profileRow = profileRow;
-  root.currentProfileId = currentProfileId;
-  root.uiSettingsId = uiSettingsId;
-  root.uiSettingsRow = uiSettingsRow;
-  root.branchesFallbackUsed = branchesFallbackUsed;
-  root.lookupsFallbackUsed = lookupsFallbackUsed;
-  root.navIgnoredKeys = navIgnoredKeys;
-  root.loadErrors = loadErrors;
-  root.permCatalog = permCatalog;
-  root.roleCatalog = roleCatalog;
-  root.rolePermLinks = rolePermLinks;
-  root.profileNames = profileNames;
-  root.lookupIds = lookupIds;
-  root.sameId = sameId;
-  root.uuid = uuid;
-  root.nowIso = nowIso;
-  root.formatTimestamp = formatTimestamp;
-  root.uniqueStrings = uniqueStrings;
-  root.renderStorageBanner = renderStorageBanner;
-  root.clearStorageFull = clearStorageFull;
-  root.pgErrorText = pgErrorText;
-  root.showWriteIssue = showWriteIssue;
-  root.writeIssueText = writeIssueText;
-  root.reportDbError = reportDbError;
-  root.enqueueWrite = enqueueWrite;
 })(window);
