@@ -1,0 +1,3 @@
+الملفات اللي لازم تتمسح من GitHub (اتشالت من الريبو):
+- docs/sql/16-alfa-dispatched-status.sql
+- sw.js

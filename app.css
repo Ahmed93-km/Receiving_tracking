@@ -69,15 +69,27 @@
       gap: 10px;
     }
 
+    /* v239 (تكملة ٥) — الشعار صورة (assets/logo). الحرف القديم باقي كاحتياطي
+       لو الصورة اتشالت: نفس المقاس، ومفيش أي تغيير في التخطيط حواليه. */
     .brand-logo {
       width: 38px;
       height: 38px;
       border-radius: 10px;
-      background: rgba(255, 255, 255, 0.16);
+      background: #0c121f;
       display: grid;
       place-items: center;
+      padding: 2px;
+      overflow: hidden;
       font-weight: 800;
       font-size: 18px;
+      flex: 0 0 auto;
+    }
+    .brand-logo img,
+    .boot-logo img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
     }
 
     .user-controls {
@@ -557,7 +569,8 @@
     .boot-overlay { position: fixed; inset: 0; z-index: 12000; background: linear-gradient(160deg, #0b2f4f 0%, #0f4c81 55%, #123a5c 100%); display: flex; align-items: center; justify-content: center; padding: 20px; overflow: auto; }
     .boot-card { width: 100%; max-width: 470px; background: #ffffff; border-radius: 14px; padding: 24px; box-shadow: 0 24px 60px rgba(3, 20, 35, 0.35); font-family: 'Cairo', sans-serif; direction: rtl; }
     .boot-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
-    .boot-logo { width: 46px; height: 46px; border-radius: 12px; background: #0f4c81; color: #ffffff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 22px; flex: 0 0 auto; }
+    /* v239 (تكملة ٥) — الشعار في شاشة الإقلاع أكبر (٦٤px) وعلى الكارت الأبيض من غير خلفية */
+    .boot-logo { width: 64px; height: 64px; border-radius: 14px; background: transparent; color: #ffffff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 22px; flex: 0 0 auto; }
     .boot-title { font-weight: 800; font-size: 16px; color: #0f172a; }
     .boot-sub { font-size: 12px; color: #64748b; }
     .boot-panel { display: none; }
@@ -573,8 +586,25 @@
     .boot-submit { width: 100%; padding: 11px; font-size: 14px; margin-top: 4px; }
     .boot-error { margin-top: 12px; font-size: 12px; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; padding: 9px 11px; display: none; word-break: break-word; line-height: 1.7; }
     .boot-error.show { display: block; }
-    .boot-spinner { width: 34px; height: 34px; border: 3px solid #e2e8f0; border-top-color: #0f4c81; border-radius: 50%; animation: bootSpin 0.8s linear infinite; margin: 8px auto 0; }
-    @keyframes bootSpin { to { transform: rotate(360deg); } }
+    /* v239 (تكملة ٦) — شاشة التحميل: الشعار بيتنفّس بهدوء بدل العدّاد.
+       كله CSS، مفيش مكتبات، وشغال في النهاري والليلي (الكارت أبيض في الاتنين). */
+    body.boot-loading .boot-brand { display: none; }
+    .boot-loading-stage { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 6px 0 4px; }
+    .boot-loading-stage h2 { margin: 10px 0 8px; }
+    .boot-loading-logo { position: relative; width: 104px; height: 104px; display: grid; place-items: center; animation: bootLogoBreath 2.2s ease-in-out infinite; }
+    .boot-loading-logo img { width: 100%; height: 100%; object-fit: contain; display: block; filter: drop-shadow(0 10px 16px rgba(15, 76, 129, 0.16)); }
+    .boot-loading-logo::before { content: ""; position: absolute; inset: -12px; border-radius: 50%; background: radial-gradient(circle, rgba(22, 163, 74, 0.16) 0%, rgba(15, 76, 129, 0.12) 55%, rgba(15, 76, 129, 0) 72%); animation: bootLogoHalo 2.2s ease-in-out infinite; z-index: -1; }
+    @keyframes bootLogoBreath { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-4px) scale(1.05); } }
+    @keyframes bootLogoHalo { 0%, 100% { opacity: 0.35; transform: scale(0.92); } 50% { opacity: 0.85; transform: scale(1.06); } }
+    /* شريط نشاط رفيع من غير أي رقم أو نسبة */
+    .boot-loading-bar { width: 132px; height: 3px; border-radius: 999px; background: #e6edf5; overflow: hidden; }
+    .boot-loading-bar span { display: block; width: 42%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #0f4c81, #16a34a); animation: bootBarSweep 1.5s ease-in-out infinite; }
+    @keyframes bootBarSweep { 0% { transform: translateX(-120%); } 100% { transform: translateX(300%); } }
+    /* اللي مفعّل عنده تقليل الحركة: الشعار ثابت زي ما هو */
+    @media (prefers-reduced-motion: reduce) {
+      .boot-loading-logo, .boot-loading-logo::before, .boot-loading-bar span { animation: none; }
+      .boot-loading-bar span { width: 100%; }
+    }
     .db-error-banner { position: sticky; top: 0; right: 0; left: 0; z-index: 11000; background: #fef2f2; border-bottom: 2px solid #dc2626; color: #7f1d1d; padding: 10px 16px; font-family: 'Cairo', sans-serif; font-size: 12px; display: none; align-items: flex-start; justify-content: space-between; gap: 12px; direction: rtl; }
     .db-error-banner.show { display: flex; }
     .db-error-banner strong { font-size: 12px; }

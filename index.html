@@ -3,11 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#0f4c81" />
-  <link rel="icon" href="data:," />
-  <title>نظام استلام ومتابعة التحويلات</title>
+  <meta name="theme-color" content="#0c121f" />
+  <!-- v239 (تكملة ٥) — أيقونات الشعار الجديد (assets/logo) -->
+  <link rel="icon" href="assets/logo/favicon.ico" sizes="any" />
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/logo/logo-mark-32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="assets/logo/logo-mark-16.png" />
+  <link rel="apple-touch-icon" href="assets/logo/apple-touch-icon.png" />
+  <title>AuditTrace | TRANSFERS &amp; AUDIT REVIEW SYSTEM</title>
+  <meta name="description" content="يتتبّع كل كود تحويل من الاستلام للمراجعة للإنزال، ويسجّل الأخطاء والعلاقات والاستثناءات، مع تقارير حجم العمل ومتابعة المراجعين." />
   <link rel="manifest" href="manifest.json" />
-    <meta name="alfa-ui-build" content="v239" />
+    <meta name="alfa-ui-build" content="v242" />
   <link rel="stylesheet" href="vendor/fonts.css" />
     <link rel="stylesheet" href="app.css" />
     <link rel="stylesheet" href="report-ui.css" />
@@ -33,10 +38,10 @@
   <div id="bootOverlay" class="boot-overlay">
     <div class="boot-card">
       <div class="boot-brand">
-        <div class="boot-logo">ت</div>
+        <div class="boot-logo"><img src="assets/logo/logo-mark-256.png" alt="AuditTrace" /></div>
         <div>
-          <div class="boot-title">نظام استلام ومتابعة التحويلات</div>
-          <div class="boot-sub">إدارة المراجعة والفرز</div>
+          <div class="boot-title">AuditTrace</div>
+          <div class="boot-sub" style="letter-spacing:0.09em;font-size:10.5px;">TRANSFERS &amp; AUDIT REVIEW SYSTEM</div>
         </div>
       </div>
 
@@ -68,9 +73,13 @@
 
       <!-- 3) تحميل -->
       <div id="bootLoading" class="boot-panel">
-        <h2>جارٍ تحميل البيانات...</h2>
-        <div class="boot-spinner"></div>
-        <p id="bootLoadNote" class="boot-load-note"></p>
+        <!-- v239 (تكملة ٦) — الشعار هو مؤشر التحميل: بيتنفّس بهدوء بدل عدّاد الأرقام -->
+        <div class="boot-loading-stage">
+          <div class="boot-loading-logo"><img src="assets/logo/logo-mark-256.png" alt="AuditTrace" /></div>
+          <h2>جارٍ تحميل البيانات...</h2>
+          <div class="boot-loading-bar" aria-hidden="true"><span></span></div>
+          <p id="bootLoadNote" class="boot-load-note" role="status" aria-live="polite"></p>
+        </div>
       </div>
 
       <!-- 4) لا يوجد ملف مستخدم -->
@@ -105,10 +114,10 @@
 
   <header class="topbar">
     <div class="brand-box">
-      <div class="brand-logo" id="appLogo">ت</div>
+      <div class="brand-logo" id="appLogo"><img src="assets/logo/logo-mark-256.png" alt="AuditTrace" /></div>
       <div>
-        <div id="appTitle" style="font-weight: 800; font-size: 16px;">نظام استلام ومتابعة التحويلات</div>
-        <div id="companyName" style="font-size: 11px; opacity: 0.85;">إدارة المراجعة والفرز</div>
+        <div id="appTitle" style="font-weight: 800; font-size: 16px;">AuditTrace</div>
+        <div id="companyName" style="font-size: 10px; letter-spacing: 0.09em; opacity: 0.85;">TRANSFERS &amp; AUDIT REVIEW SYSTEM</div>
       </div>
     </div>
 
@@ -1364,6 +1373,10 @@
               <button type="button" id="btnDownloadFullBackup" class="btn-primary">تحميل نسخة احتياطية كاملة JSON</button>
               <label class="btn btn-info" style="cursor:pointer;">اختيار نسخة للاسترداد<input type="file" id="restoreBackupFile" accept=".json" style="display:none;" /></label>
               <button type="button" id="btnRestoreFullBackup" class="btn-accent">استرداد النسخة المختارة</button>
+            </div>
+            <div style="font-size:12px;color:var(--warning);margin-top:8px;" role="note">
+              <strong>الاسترداد بيضيف مش بيستبدل:</strong> بيانات النسخة بتتضاف للقاعدة، ومابيتمسحش ومابيتستبدلش أي سجل موجود.
+              لو عايز تشيل بيانات، ده من قسم «تنظيف البيانات يدويًا» اللي تحت، وهو حاجة منفصلة تمامًا عن الاسترداد.
             </div>
             <div id="backupFileInfo" style="font-size:12px;color:var(--muted);">لم يتم اختيار ملف استرداد.</div>
           </div>

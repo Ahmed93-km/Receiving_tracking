@@ -1,0 +1,13 @@
+{
+  "name": "receiving-tracking",
+  "version": "239.0.0",
+  "private": true,
+  "description": "نظام استلام ومتابعة التحويلات — ملفات ثابتة في المتصفح + Supabase، من غير خطوة بناء",
+  "scripts": {
+    "test": "node scripts/run-tests.cjs",
+    "test:static": "node tests/audit-static.cjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
