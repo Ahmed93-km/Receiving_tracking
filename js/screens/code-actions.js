@@ -74,7 +74,7 @@
        بإيده مش بنلمسه.
        ============================================================ */
     let errorProfileCode = "";
-    let errorProfilePrefill = { name: "", contract: "" };
+    let errorProfilePrefill = { name: "", contract: "", workType: "" };
 
     /* v162 — اسم المريض والشركة لسطر التحويل للعرض: من السطر نفسه، وبعده من
        تقرير الأسعار المحمّل، وبعده من سجل الخطأ بنفس الكود. */
@@ -146,7 +146,9 @@
       const contractEl = document.getElementById("errContract");
       if (nameEl && errorProfilePrefill.name && String(nameEl.value || "") === errorProfilePrefill.name) nameEl.value = "";
       if (contractEl && errorProfilePrefill.contract && String(contractEl.value || "") === errorProfilePrefill.contract) contractEl.value = "";
-      errorProfilePrefill = { name: "", contract: "" };
+      const wtEl2 = document.getElementById("errWorkType");
+      if (wtEl2 && errorProfilePrefill.workType && String(wtEl2.value || "") === errorProfilePrefill.workType) wtEl2.value = "";
+      errorProfilePrefill = { name: "", contract: "", workType: "" };
     }
 
     /* كود جديد جاي من شاشة الاستلام: الخانتين بيتفضوا خالص قبل أي تعبئة،
@@ -156,7 +158,9 @@
       const contractEl = document.getElementById("errContract");
       if (nameEl) nameEl.value = "";
       if (contractEl) contractEl.value = "";
-      errorProfilePrefill = { name: "", contract: "" };
+      const wtEl3 = document.getElementById("errWorkType");
+      if (wtEl3) wtEl3.value = "";
+      errorProfilePrefill = { name: "", contract: "", workType: "" };
     }
 
     /* الكود اللي جاي من التقرير بيوصل شاشة الأخطاء باسم المريض والشركة متعبّيين.
@@ -181,6 +185,17 @@
       if (contractEl && profile.company && !String(contractEl.value || "").trim()) {
         contractEl.value = profile.company;
         errorProfilePrefill.contract = profile.company;
+      }
+      /* v239 — نوع العمل بيتحدد أوتوماتيك من التقرير: الكود اللي ليه مبلغ آجل
+         في تقرير Work amount يبقى «آجل»، وغير كده «نقدي». لو الكود مش في
+         التقرير، الخانة تفضل «غير محدد» والمستخدم يختار بنفسه. */
+      const wtEl = document.getElementById("errWorkType");
+      if (wtEl) {
+        const found = (typeof cashLookupInReports === "function") ? cashLookupInReports(cashDigits(key)) : null;
+        if (found) {
+          wtEl.value = found.ajel ? "ajel" : "cash";
+          errorProfilePrefill.workType = wtEl.value;
+        }
       }
     }
 

@@ -468,7 +468,15 @@
       document.getElementById("editErrorMistake").value = current;
       document.getElementById("editErrorNotes").value = err.notes || "";
       var wtEl = document.getElementById("editErrorWorkType");
-      if (wtEl) wtEl.value = err.workType || "";
+      if (wtEl) {
+        /* v239 — لو السجل ملوش نوع عمل، بنقترحه من تقرير Work amount (آجل/نقدي) */
+        var suggested = err.workType || "";
+        if (!suggested && typeof cashLookupInReports === "function" && typeof cashDigits === "function") {
+          var foundWt = cashLookupInReports(cashDigits(err.accN));
+          if (foundWt) suggested = foundWt.ajel ? "ajel" : "cash";
+        }
+        wtEl.value = suggested;
+      }
       setErrorEditMessage("info", "");
       document.getElementById("errorEditModal").classList.add("open");
       /* v172 — الكيريت في مربع نوع الخطأ على طول */
