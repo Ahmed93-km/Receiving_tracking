@@ -380,7 +380,7 @@
           ? dbMeta.rates.rows : [];
         const rateError = (dbMeta && dbMeta.rates && dbMeta.rates.error) ? dbMeta.rates.error : "";
         const rateOf = Object.create(null);
-        rateRows.forEach(function (r) { rateOf[String(r.br_name || "-")] = r; });
+        rateRows.forEach(function (r) { rateOf[branchKeyOf(r.br_name) || "-"] = r; });
         const pctCell = function (value, total) {
           if (value === null || value === undefined || !Number(total)) {
             return '<span title="مفيش حجم عمل للفرع في الفترة دي، أو نوع العمل مش متحدد">—</span>';
@@ -400,7 +400,7 @@
         const casesBtn = (idx) => `<button type="button" class="btn-light" style="padding:3px 10px; font-size:11px;" data-onclick="openErrorBranch(${idx})">الحالات</button>`;
         const rankRowsHtml = summaryRows.length
           ? summaryRows.map((r, idx) => {
-              const rt = rateOf[String(r.br_name || "-")] || null;
+              const rt = rateOf[branchKeyOf(r.br_name) || "-"] || null;
               return `<tr><td>${idx + 1}</td><td>${escapeHtml(r.br_name || "-")}</td>`
                 + `<td><span class="badge b-red">${Number(r.br_total || 0).toLocaleString("en-US")}</span></td>`
                 + `<td>${Number(r.br_open || 0).toLocaleString("en-US")}</td>`
@@ -783,17 +783,54 @@
     /* v239 — أخطاء الفروع في إكسل: ورقة «ملخص» بالأعداد، وورقة «الحالات»
        بكل الأكواد المطابقة (الفرع والمراجع في كل سطر). لو مكتبة XLSX مش
        متاحة، التصدير بيرجع لملف HTML .xls بنفس الاتنين. */
+
+    /* v242 — اسم الفرع في تقرير الأخطاء: كان بيتكتب بشكلين
+       («زهراء المعادي - كارفور» و«زهراء المعادي - كارفور (081)») فبيظهر
+       كأنه فرعين. المفتاح بقى الاسم من غير الكود، والعرض «الاسم (الكود)»
+       لما الكود يكون معروف، وإلا الاسم زي ما هو. */
+    function branchKeyOf(label) {
+      return String(label || "").replace(/\s*\(\s*\d{1,3}\s*\)\s*$/, "").replace(/\s+/g, " ").trim();
+    }
+    function branchCodeOf(label) {
+      const m = String(label || "").match(/\(\s*(\d{1,3})\s*\)\s*$/);
+      return m ? m[1] : "";
+    }
+    function branchLabelOf(label) {
+      const key = branchKeyOf(label) || "-";
+      const code = branchCodeOf(label);
+      return code ? key + " (" + code + ")" : key;
+    }
+    function mergeBranchSummary(rows) {
+      const out = [];
+      const at = Object.create(null);
+      (rows || []).forEach(function (pair) {
+        const name = String((pair && pair[0]) || "-");
+        const key = branchKeyOf(name) || "-";
+        const g = (pair && pair[1]) || {};
+        if (!(key in at)) {
+          at[key] = { label: branchLabelOf(name), total: 0, open: 0, resolved: 0 };
+          out.push(key);
+        }
+        const slot = at[key];
+        if (!branchCodeOf(slot.label) && branchCodeOf(name)) slot.label = branchLabelOf(name);
+        slot.total += Number(g.total || 0);
+        slot.open += Number(g.open || 0);
+        slot.resolved += Number(g.resolved || 0);
+      });
+      return out.map(function (k) { return [at[k].label, { total: at[k].total, open: at[k].open, resolved: at[k].resolved }]; });
+    }
+
     function buildErrorsWorkbook(data) {
       const XLSX = window.XLSX;
       if (!XLSX || !XLSX.utils || typeof XLSX.writeFile !== "function") return false;
       const period = reportDateAndCodeMonthText();
-      const summary = data.rawItems || [];
+      const summary = mergeBranchSummary(data.rawItems || []);
       const cases = data.details || [];
       /* v239 — النسب من الدالة 20 (لو السكربت لسه ما اتشغّلش، الأعمدة بتطلع فاضية) */
       const meta = (window.AlfaReportDb && window.AlfaReportDb.metaFor) ? window.AlfaReportDb.metaFor("r_errors") : null;
       const rateRows = (meta && meta.rates && !meta.rates.error && Array.isArray(meta.rates.rows)) ? meta.rates.rows : [];
       const rateOf = Object.create(null);
-      rateRows.forEach(function (r) { rateOf[String(r.br_name || "-")] = r; });
+      rateRows.forEach(function (r) { rateOf[branchKeyOf(r.br_name) || "-"] = r; });
       const num = function (v) { return (v === null || v === undefined || !Number(v)) ? "—" : Number(v); };
       let tTotal = 0, tOpen = 0, tResolved = 0;
       const sumAoa = [
@@ -804,7 +841,7 @@
       summary.forEach((pair, i) => {
         const g = pair[1] || {};
         const name = String(pair[0] || "-");
-        const rt = rateOf[name] || null;
+        const rt = rateOf[branchKeyOf(name) || "-"] || null;
         const tot = Number(g.total || 0), op = Number(g.open || 0), re = Number(g.resolved || 0);
         tTotal += tot; tOpen += op; tResolved += re;
         sumAoa.push([
@@ -830,7 +867,7 @@
       ];
       cases.forEach((e) => {
         casesAoa.push([
-          e.branch || "-",
+          branchLabelOf(e.branch),
           e.accN || "",
           e.patientName || "-",
           e.contract || "-",
