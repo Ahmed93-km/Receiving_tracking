@@ -652,7 +652,18 @@
        يطلع «مش مسجل» وهو مسجل. دلوقتي بنسأل عن أكواد التقرير نفسها، دفعات
        من 200، وبنخزن النتيجة جانب الفهرس. */
     const cashFetchedReceipts = new Map();
+    /* v244 — تشخيص مؤقت على الشاشة: كام كود اتسأل عنه وكام رجع، ومثال من الاتنين.
+       بيتشال بعد ما نعرف سبب العدّاد اللي واقف على صفر. */
+    const cashReceiptDiag = { asked: 0, found: 0, errors: 0, lastError: "", reason: "", sampleAsked: "", sampleFound: "", at: "" };
     async function cashEnsureReceipts(codes) {
+      cashReceiptDiag.asked = 0;
+      cashReceiptDiag.found = 0;
+      cashReceiptDiag.errors = 0;
+      cashReceiptDiag.lastError = "";
+      cashReceiptDiag.reason = "";
+      cashReceiptDiag.sampleAsked = "";
+      cashReceiptDiag.sampleFound = "";
+      cashReceiptDiag.at = new Date().toISOString();
       const loaded = new Set();
       (state.transfers || []).forEach(function (t) { const d = cashDigits(t.barcode); if (d) loaded.add(d); });
       const need = [];
@@ -664,13 +675,19 @@
         if (loaded.has(d) || cashFetchedReceipts.has(d)) return;
         need.push(d);
       });
-      if (!need.length || !sb) return;
+      if (!sb) { cashReceiptDiag.reason = "sb مش موجود"; return; }
+      if (!need.length) { cashReceiptDiag.reason = "مفيش أكواد جديدة (كلها متحملة أو متسألة قبل كده)"; return; }
+      cashReceiptDiag.asked = need.length;
+      cashReceiptDiag.sampleAsked = need[0];
       for (let i = 0; i < need.length; i += 200) {
         const batch = need.slice(i, i + 200);
         try {
           const res = await sb.from("transfers").select("*").in("barcode_full", batch);
           if (res.error) throw res.error;
-          (res.data || []).forEach(function (r) {
+          const rows = res.data || [];
+          cashReceiptDiag.found += rows.length;
+          if (!cashReceiptDiag.sampleFound && rows.length) cashReceiptDiag.sampleFound = String(rows[0].barcode_full || "");
+          rows.forEach(function (r) {
             const d = cashDigits(r.barcode_full);
             if (!d) return;
             const prev = cashFetchedReceipts.get(d);
@@ -679,7 +696,10 @@
           });
           /* الأكواد اللي مالهاش سطر: بنسجلها فاضية عشان ما نسألش عنها تاني */
           batch.forEach(function (d) { if (!cashFetchedReceipts.has(d)) cashFetchedReceipts.set(d, null); });
-        } catch (e) { /* الشبكة ما تمنعش الشاشة */ }
+        } catch (e) {
+          cashReceiptDiag.errors += 1;
+          cashReceiptDiag.lastError = (e && e.message) ? String(e.message) : String(e);
+        }
       }
     }
 
@@ -878,6 +898,7 @@
   /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
   root.cashEnsureReceipts = cashEnsureReceipts;
   root.cashReportCodesForReceipts = cashReportCodesForReceipts;
+  root.cashReceiptDiag = cashReceiptDiag;
   root.cashSniffKind = cashSniffKind;
   root.cashChildDir = cashChildDir;
   root.cashPickFolder = cashPickFolder;
