@@ -237,6 +237,14 @@
       sel.style.font = "inherit";
       sel.removeAttribute("tabindex");
       sel.removeAttribute("aria-hidden");
+      /* الوضع الليلي: قايمة الاختيار نفسها بتطلع فاتحة والنص بيبقى باهت */
+      if (!document.getElementById("cashAjelDropStyle")) {
+        const st = document.createElement("style");
+        st.id = "cashAjelDropStyle";
+        st.textContent = "body.dark-mode #ajelBranchSel{color-scheme:dark;}" +
+          "body.dark-mode #ajelBranchSel option,body.dark-mode #ajelBranchSel optgroup{background:#131c2e;color:#e8eefb;}";
+        document.head.appendChild(st);
+      }
     }
 
     var cashRenderAjelPanelBase = renderAjelPanel;
