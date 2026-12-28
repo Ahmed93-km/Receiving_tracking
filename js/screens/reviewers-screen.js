@@ -386,20 +386,41 @@
       let rows = null;
       let error = "";
       try {
+        /* v243 — القراءة بقت على صفحات. كان طلب واحد بيرجّع أول ١٠٠٠ صف بس،
+           فأي يوم فيه حركة أكتر من كده كان بيتقص من غير ما حد يعرف. */
         const baseCols = "reviewer_id,reviewer_name,day,at,action,action_label,code,branch_code,reason,note";
-        const cols = reviewActivityTypeColumn === false ? baseCols : baseCols.replace("branch_code,", "branch_code,payment_type,");
-        let res = await sb.from(REVIEW_ACTIVITY_TABLE).select(cols).eq("day", day);
-        if (res && res.error && reviewActivityMissingType(res.error)) {
-          reviewActivityTypeColumn = false;
-          res = await sb.from(REVIEW_ACTIVITY_TABLE).select(baseCols).eq("day", day);
+        const colsOf = function () {
+          return reviewActivityTypeColumn === false ? baseCols : baseCols.replace("branch_code,", "branch_code,payment_type,");
+        };
+        const PAGE = 1000;
+        const readPage = function (from) {
+          return sb.from(REVIEW_ACTIVITY_TABLE).select(colsOf()).eq("day", day)
+            .order("at", { ascending: true }).range(from, from + PAGE - 1);
+        };
+        let all = [];
+        let from = 0;
+        for (;;) {
+          let res = await readPage(from);
+          if (res && res.error && reviewActivityMissingType(res.error)) {
+            reviewActivityTypeColumn = false;
+            res = await readPage(from);
+          }
+          if (res && res.error) throw res.error;
+          const batch = (res && res.data) || [];
+          all = all.concat(batch);
+          if (batch.length < PAGE) break;
+          from += PAGE;
+          if (from >= 20000) break;
         }
-        if (res && res.error) throw res.error;
-        rows = (res && res.data) || [];
+        rows = all;
       } catch (e) {
         error = pgErrorText(e);
       }
       reviewersCache = { day: day, rows: rows, loading: false, error: error };
       reviewersPaint();
+      if (noteEl && rows) {
+        noteEl.textContent = rows.length.toLocaleString("en-US") + " حركة مسجلة في اليوم المختار";
+      }
     }
 
     function reviewersPaint() {
