@@ -168,7 +168,33 @@
       return hasAnyName ? cells : cells.filter((_, i) => i !== 2);
     }
 
-    function printSelectedBranchErrors() {
+    /* v244 — استثناءات الفرع المختار: عشان تتنبّه قبل نسخ/طباعة مشاكله */
+    function exceptionCodesForBranch(branchCode) {
+      const want = String(branchCode || "");
+      if (!want) return [];
+      return (state.exceptions || []).filter(function (e) {
+        if (!e || e.archived) return false;
+        let bc = String(e.branchCode || e.branch_code || "");
+        if (!bc) { try { bc = String(cashCodeBranchCached(e.barcode) || ""); } catch (err) { bc = ""; } }
+        return bc === want;
+      }).map(function (e) { return String(e.barcode || ""); }).filter(Boolean);
+    }
+
+    async function warnExceptionsBeforeSheet(branchCode) {
+      const codes = exceptionCodesForBranch(branchCode);
+      if (!codes.length) return true;
+      if (typeof alfaConfirm !== "function") return true;
+      return await alfaConfirm({
+        title: "فيه استثناءات على الفرع ده",
+        text: "الفرع فيه " + codes.length + " استثناء مقبول: " + codes.join(" · ") + " — تحب تكمل؟",
+        badge: codes.length + " استثناء",
+        okText: "موافق",
+        cancelText: "إلغاء",
+        danger: false
+      });
+    }
+
+    async function printSelectedBranchErrors() {
       const { rows, branchLabel, branchFilter } = getFilteredErrorsForSelectedBranch();
 
       /* v244 — نفس فكرة النسخ: التحويلات اللي لسه ما استلمتش بتتطبع تحت الجدول */
@@ -180,6 +206,7 @@
         } catch (e) { printMissing = []; }
       }
       const printMissingTitle = "تحويلات لسه ما استلمتش — " + branchLabel + " (" + printMissing.length + ")";
+      if (!(await warnExceptionsBeforeSheet(branchFilter))) return;
       const shape = errorSheetShape(rows);
       const headers = shape.headers.concat(["الحالة"]);
       const trs = rows.length
@@ -306,6 +333,8 @@
         } catch (e) { missingCodes = []; }
       }
       const missingTitle = "تحويلات لسه ما استلمتش — " + branchLabel + " (" + missingCodes.length + ")";
+
+      if (!(await warnExceptionsBeforeSheet(branchFilter))) return;
 
       /* فرع مفيهوش أخطاء بس لسه فيه تحويلات ناقصة: بننسخ الناقص لوحده */
       if (!rows.length) {
