@@ -188,7 +188,12 @@
       }
       /* v202 — تقرير رجع من الجهاز: بنسأل عن أكواده زي مسار القراءة بالظبط،
          عشان ما يطلعش «مش مسجل» لمجرد إن الكود قديم. */
-      try { await cashEnsureReceipts((cashState.report && cashState.report.codes || []).map(function (c) { return c.code || c; })); } catch (e) {}
+      try {
+        const codes = (typeof cashReportCodesForReceipts === "function")
+          ? cashReportCodesForReceipts()
+          : (cashState.report && cashState.report.codes || []).map(function (c) { return c.code || c; });
+        await cashEnsureReceipts(codes);
+      } catch (e) {}
       await cashRestoreDecisions();
       /* v145 — الفرع المحفوظ بيتطبّق بعد ما التقارير ترجع، وقبل أول رسم */
       cashApplyRememberedBranch();
