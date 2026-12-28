@@ -425,6 +425,8 @@
           }
           transfer.id = id;
           stateStore.update("receiving.transferSaved", function () { state.transfers.unshift(transfer); });
+          /* v244 — الكود اتسجل مستلم: بنمسح أي نتيجة قديمة «مش مسجل» من كاش العدّادات */
+          try { if (typeof cashForgetReceipt === "function") cashForgetReceipt(code); } catch (e) {}
           showReceiptExisting(null);
           const closeIssues = [];
           if (status === "delivered_to_sorting" && !transfer.atomicClosed) {
@@ -1967,6 +1969,83 @@
   /* ===== v216 — مستمعين إدخال الاستلام (الباركود وشريط الأزرار) =====
      اتنقلوا من bindEvents في js/core/05-main-app.js زي ما هم (سطور 266–330 قبل النقل)،
      بنفس الترتيب ونفس الخيارات. */
+  /* ===== v246 — الكود بيغيّر «الفرع اللي بتستلم منه» لوحده =====
+     الشغل بيمشي فرع فرع: تمسح كود، الفرع فوق يتحوّل لفرعه، وتستلم كل أكواد
+     الفرع ده. ولو جيت تمسح كود من فرع تاني والفرع اللي انت فيه لسه فيه
+     تحويلات ما استلمتش، بتطلع رسالة بالباقي قبل ما الفرع يتغيّر. */
+  let autoBranchCode = "";
+  let autoBranchBusy = false;
+
+  function missingOfBranch(branchCode) {
+    try {
+      const st = (typeof cashAjelStats === "function") ? cashAjelStats(String(branchCode)) : null;
+      return ((st && st.missing) || []).map((r) => String(r.code)).filter(Boolean);
+    } catch (e) { return []; }
+  }
+
+  async function autoBranchFromBarcode(raw) {
+    const text = String(raw || "").trim();
+    if (!text) { autoBranchCode = ""; return; }
+    let p = null;
+    try { p = parseCode(text); } catch (e) { p = null; }
+    if (!p || !p.valid || !p.branchCode) { autoBranchCode = ""; return; }
+    if (text === autoBranchCode || autoBranchBusy) return;
+    autoBranchCode = text;
+
+    const branch = String(p.branchCode);
+    let cur = "";
+    try { cur = String(cashState.ajelBranch || ""); } catch (e) { cur = ""; }
+
+    /* نفس الفرع: مفيش تغيير ومفيش رسالة */
+    if (cur === branch) return;
+
+    const field = document.getElementById("barcodeInput");
+    const pickNew = function () {
+      if (typeof cashBranchPick === "function") {
+        try { cashBranchPick(formatBranch3(branch)); } catch (e) {}
+      }
+    };
+
+    /* أول كود، أو مفيش فرع متأكد قبل كده: بنغيّر على طول */
+    if (!cur) { pickNew(); return; }
+
+    const left = missingOfBranch(cur);
+    if (!left.length) { pickNew(); return; }
+
+    /* الفرع الحالي لسه فيه ناقص: بنسأله قبل ما نسيب الفرع */
+    if (typeof alfaConfirm !== "function") { pickNew(); return; }
+    let curLabel = "فرع " + cur;
+    try {
+      const b = (Array.isArray(BRANCHES) ? BRANCHES : []).find((x) => String(x.code) === String(cur));
+      if (b) curLabel = formatBranch3(b.code) + " - " + b.name;
+    } catch (e) { /* الاسم مش متاح، بنكمل بالكود */ }
+
+    autoBranchBusy = true;
+    let ok = true;
+    try {
+      ok = await alfaConfirm({
+        title: "تحويلات لم يتم استلامها — " + curLabel,
+        text: "فاضل " + left.length + " تحويل ما استلمتش في الفرع ده: " + left.join(" · ") +
+          " — تحب تغيّر الفرع للكود الجديد وتسيبهم؟",
+        badge: left.length + " تحويل",
+        okText: "غيّر الفرع",
+        cancelText: "إلغاء",
+        danger: false
+      });
+    } catch (e) { ok = true; }
+    autoBranchBusy = false;
+
+    if (ok) {
+      pickNew();
+    } else {
+      /* يفضل على الفرع الحالي، والكود الجديد يتشال عشان مايتسجلش على الفرع الغلط */
+      if (field) { field.value = ""; field.focus(); }
+      autoBranchCode = "";
+      try { updateParsedPreview(); } catch (e) {}
+    }
+  }
+  root.autoBranchFromBarcode = autoBranchFromBarcode;
+
   function bindReceivingEntryEvents() {
       const bcInput = document.getElementById("barcodeInput");
       bcInput.addEventListener("input", guard(() => {
@@ -1979,6 +2058,8 @@
         if (barcodeJumpTimer) { clearTimeout(barcodeJumpTimer); barcodeJumpTimer = null; }
         /* كود جديد في الخانة = اللوحة المفتوحة بقت لكود تاني */
         if (reAddTarget && bcInput.value.trim() !== reAddTarget.code) closeReAddPanel();
+        /* v245 — الفرع فوق بيتغيّر لوحده على فرع الكود */
+        autoBranchFromBarcode(bcInput.value);
       }));
       RECEIPT_FIELDS.forEach(id => {
         const field = document.getElementById(id);
