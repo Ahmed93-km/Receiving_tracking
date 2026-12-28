@@ -216,9 +216,33 @@
     }
 
     /* بعد كل رسم للشريط: لو الفرع اتغير من مكان تاني، الخانة تتبعه */
+    /* v244 — بقت قائمة منسدلة عادية فيها فروع التقرير بس: خانة البحث وقايمتها
+       بيتخبوا، والـselect الأصلي (ajelBranchSel) بيظهر ويشتغل بمستمع الـchange
+       اللي متسجل عليه أصلًا في cash-push-errors.js. */
+    function cashBranchUseDropdown() {
+      var els = cashBranchComboEls();
+      if (els.combo && els.combo.style.display !== "none") els.combo.style.display = "none";
+      if (els.msg && !els.msg.hidden) els.msg.hidden = true;
+      var sel = els.native;
+      if (!sel || sel.__cashDropdown) return;
+      sel.__cashDropdown = true;
+      sel.classList.remove("ajel-combo-native");
+      sel.style.display = "";
+      sel.style.width = "100%";
+      sel.style.padding = "8px 10px";
+      sel.style.borderRadius = "8px";
+      sel.style.border = "1px solid rgba(255,255,255,.18)";
+      sel.style.background = "rgba(255,255,255,.06)";
+      sel.style.color = "inherit";
+      sel.style.font = "inherit";
+      sel.removeAttribute("tabindex");
+      sel.removeAttribute("aria-hidden");
+    }
+
     var cashRenderAjelPanelBase = renderAjelPanel;
     renderAjelPanel = function () {
       cashRenderAjelPanelBase();
+      cashBranchUseDropdown();
       var els = cashBranchComboEls();
       if (els.input && document.activeElement !== els.input) cashBranchSyncInput();
     };
