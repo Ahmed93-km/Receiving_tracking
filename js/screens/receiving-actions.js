@@ -1969,56 +1969,89 @@
   /* ===== v216 — مستمعين إدخال الاستلام (الباركود وشريط الأزرار) =====
      اتنقلوا من bindEvents في js/core/05-main-app.js زي ما هم (سطور 266–330 قبل النقل)،
      بنفس الترتيب ونفس الخيارات. */
-  /* ===== v246 — الكود بيغيّر «الفرع اللي بتستلم منه» لوحده =====
+  /* ===== v247 — الكود بيغيّر «الفرع اللي بتستلم منه» لوحده =====
      الشغل بيمشي فرع فرع: تمسح كود، الفرع فوق يتحوّل لفرعه، وتستلم كل أكواد
      الفرع ده. ولو جيت تمسح كود من فرع تاني والفرع اللي انت فيه لسه فيه
      تحويلات ما استلمتش، بتطلع رسالة بالباقي قبل ما الفرع يتغيّر. */
-  let autoBranchCode = "";
   let autoBranchBusy = false;
 
-  function missingOfBranch(branchCode) {
+  /* كود الفرع بالشكل اللي البرنامج نفسه بيستخدمه في القايمة والحالة */
+  function branchEntryOf(code) {
+    const want = String(code == null ? "" : code).replace(/\D/g, "");
+    const list = (typeof BRANCHES !== "undefined" && Array.isArray(BRANCHES)) ? BRANCHES : [];
+    for (let i = 0; i < list.length; i++) {
+      if (String(list[i].code).replace(/\D/g, "") === want) return list[i];
+    }
+    return null;
+  }
+
+  function branchStateCode() {
+    try { return String(cashState.ajelBranch || ""); } catch (e) { return ""; }
+  }
+
+  function sameBranch(a, b) {
+    const x = String(a == null ? "" : a).replace(/\D/g, "");
+    const y = String(b == null ? "" : b).replace(/\D/g, "");
+    return x !== "" && x === y;
+  }
+
+  function missingOfBranch(code) {
     try {
-      const st = (typeof cashAjelStats === "function") ? cashAjelStats(String(branchCode)) : null;
+      const st = (typeof cashAjelStats === "function") ? cashAjelStats(String(code)) : null;
       return ((st && st.missing) || []).map((r) => String(r.code)).filter(Boolean);
     } catch (e) { return []; }
   }
 
+  /* بيغيّر الفرع بالكود اللي البرنامج متعوّد عليه، ولو الطريق الأول ما نفعش
+     بينده cashSetAjelBranch على طول */
+  function setAjelBranchTo(entry, rawCode) {
+    const canonical = entry ? String(entry.code) : String(rawCode);
+    let picked = false;
+    if (typeof cashBranchPick === "function") {
+      try { cashBranchPick(canonical); } catch (e) { /* بنكمل بالطريق التاني */ }
+      picked = sameBranch(branchStateCode(), canonical);
+    }
+    if (!picked && typeof cashSetAjelBranch === "function") {
+      const prevJump = (function () { try { return Boolean(cashState.ajelJump); } catch (e) { return false; } })();
+      try {
+        if (typeof cashState === "object" && cashState) cashState.ajelJump = true;
+        cashSetAjelBranch(canonical);
+      } catch (e) { /* مش قادرين نغيّر */ }
+      try { if (typeof cashState === "object" && cashState) cashState.ajelJump = prevJump; } catch (e) {}
+    }
+    /* نص الخانة فوق: شكل الكود + الاسم */
+    try {
+      const inp = document.getElementById("ajelBranchSearch");
+      if (inp && entry) inp.value = formatBranch3(entry.code) + " - " + entry.name;
+    } catch (e) {}
+  }
+
   async function autoBranchFromBarcode(raw) {
     const text = String(raw || "").trim();
-    if (!text) { autoBranchCode = ""; return; }
+    if (!text) return;
     let p = null;
     try { p = parseCode(text); } catch (e) { p = null; }
-    if (!p || !p.valid || !p.branchCode) { autoBranchCode = ""; return; }
-    if (text === autoBranchCode || autoBranchBusy) return;
-    autoBranchCode = text;
+    if (!p || !p.valid || !p.branchCode) return;
+    if (autoBranchBusy) return;
 
-    const branch = String(p.branchCode);
-    let cur = "";
-    try { cur = String(cashState.ajelBranch || ""); } catch (e) { cur = ""; }
+    const code = String(p.branchCode);
+    const cur = branchStateCode();
 
     /* نفس الفرع: مفيش تغيير ومفيش رسالة */
-    if (cur === branch) return;
+    if (cur && sameBranch(cur, code)) return;
 
-    const field = document.getElementById("barcodeInput");
-    const pickNew = function () {
-      if (typeof cashBranchPick === "function") {
-        try { cashBranchPick(formatBranch3(branch)); } catch (e) {}
-      }
-    };
+    const entry = branchEntryOf(code);
+    const goNew = function () { setAjelBranchTo(entry, code); };
 
-    /* أول كود، أو مفيش فرع متأكد قبل كده: بنغيّر على طول */
-    if (!cur) { pickNew(); return; }
+    /* مفيش فرع متأكد قبل كده: بنغيّر على طول */
+    if (!cur) { goNew(); return; }
 
     const left = missingOfBranch(cur);
-    if (!left.length) { pickNew(); return; }
+    if (!left.length) { goNew(); return; }
 
-    /* الفرع الحالي لسه فيه ناقص: بنسأله قبل ما نسيب الفرع */
-    if (typeof alfaConfirm !== "function") { pickNew(); return; }
-    let curLabel = "فرع " + cur;
-    try {
-      const b = (Array.isArray(BRANCHES) ? BRANCHES : []).find((x) => String(x.code) === String(cur));
-      if (b) curLabel = formatBranch3(b.code) + " - " + b.name;
-    } catch (e) { /* الاسم مش متاح، بنكمل بالكود */ }
+    if (typeof alfaConfirm !== "function") { goNew(); return; }
+    const curEntry = branchEntryOf(cur);
+    const curLabel = curEntry ? (formatBranch3(curEntry.code) + " - " + curEntry.name) : ("فرع " + cur);
 
     autoBranchBusy = true;
     let ok = true;
@@ -2036,11 +2069,11 @@
     autoBranchBusy = false;
 
     if (ok) {
-      pickNew();
+      goNew();
     } else {
       /* يفضل على الفرع الحالي، والكود الجديد يتشال عشان مايتسجلش على الفرع الغلط */
+      const field = document.getElementById("barcodeInput");
       if (field) { field.value = ""; field.focus(); }
-      autoBranchCode = "";
       try { updateParsedPreview(); } catch (e) {}
     }
   }
