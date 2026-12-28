@@ -67,6 +67,13 @@
     'ملغى': 'Cancelled',
     'باركودات الفروع': 'Branch barcodes',
     'بحث بالكود أو الاسم': 'Search by code or name',
+    'تقرير فترة': 'Period report',
+    'عرض الفترة': 'Show period',
+    'أيام فيها استلام': 'days with receipts',
+    'فروع استلمت كل الأيام': 'branches with every day',
+    'فروع ناقصة': 'branches missing days',
+    'مفيش أي استلام في الفترة دي': 'No receipts in this period',
+    'كل الفروع استلمت في كل أيام الفترة': 'Every branch was received on every day',
     'التقارير': 'Reports',
     'ربط الشيت': 'Sheet link',
     'إضافة فرع': 'Add a branch',
@@ -924,7 +931,8 @@
   function printReport() { printHtml(reportHtml(S.day)); }
 
   /* ---------------- تقرير استلام الفروع جوه شاشة «التقارير وتاريخ الكود» ---------------- */
-  var RPT = { day: '', rows: null, scans: null, loading: false, error: '', active: false, branchQuery: '' };
+  var RPT = { day: '', rows: null, scans: null, loading: false, error: '', active: false, branchQuery: '',
+    range: { from: '', to: '', rows: null, scans: null, loading: false, error: '' } };
 
   /* v199 — قايمة اختيار بدل صف أزرار التقارير الخمسة */
   function ensureReportSelect() {
@@ -1060,6 +1068,124 @@
     renderBreReport();
   }
 
+  /* v244 — تقرير فترة (من / إلى): مين استلم في الفترة كلها ومين ناقص أيام.
+     الأيام اللي مفيش فيها أي استلام خالص (عطلة) مش بتتحسب ناقصة. */
+  async function loadReportRange(fromDay, toDay) {
+    var rg = RPT.range;
+    rg.loading = true;
+    rg.error = '';
+    renderBreReport();
+    var sbx = db();
+    if (!sbx) {
+      rg.error = 'مفيش اتصال بقاعدة البيانات';
+      rg.loading = false;
+      renderBreReport();
+      return;
+    }
+    try {
+      var r = await sbx.from(T_RECEIPTS).select('*').gte('receipt_day', fromDay).lte('receipt_day', toDay);
+      if (r && r.error) throw r.error;
+      var s2 = await sbx.from(T_SCANS).select('*').gte('receipt_day', fromDay).lte('receipt_day', toDay);
+      if (s2 && s2.error) throw s2.error;
+      rg.rows = (r && r.data) || [];
+      rg.scans = (s2 && s2.data) || [];
+    } catch (e) {
+      rg.error = dbErrorText(e);
+      rg.rows = [];
+      rg.scans = [];
+    }
+    rg.loading = false;
+    renderBreReport();
+  }
+
+  function rangeCoverage(dept, rows) {
+    var cancelled = {};
+    (rows || []).forEach(function (r) {
+      if (String(r.kind) === KIND_CANCEL && r.ref_id != null) cancelled[String(r.ref_id)] = 1;
+    });
+    var got = {};
+    var activeDays = {};
+    (rows || []).forEach(function (r) {
+      if (String(r.department) !== dept) return;
+      if (String(r.kind) === KIND_CANCEL) return;
+      if (cancelled[String(r.id)]) return;
+      var day = String(r.receipt_day).slice(0, 10);
+      var code = String(r.branch_code);
+      if (!got[code]) got[code] = { days: {}, last: '' };
+      got[code].days[day] = true;
+      if (day > (got[code].last || '')) got[code].last = day;
+      activeDays[day] = true;
+    });
+    var days = Object.keys(activeDays).sort();
+    var list = appBranches().map(function (b) {
+      var rec = got[b.code] || { days: {}, last: '' };
+      var gotDays = Object.keys(rec.days).length;
+      var missing = days.filter(function (d) { return !rec.days[d]; });
+      return { code: b.code, name: b.name, gotDays: gotDays, missing: missing, last: rec.last };
+    });
+    return { days: days, list: list };
+  }
+
+  function rangeCardHtml() {
+    var rg = RPT.range;
+    if (!rg.from) rg.from = RPT.day || todayISO();
+    if (!rg.to) rg.to = rg.from;
+    var h = '<div class="bre-rep" style="margin-bottom:12px;grid-column:1/-1;">' +
+      '<div class="bre-rep-head"><span>' + t('تقرير فترة') + '</span><span>' + esc(rg.from) + ' ← ' + esc(rg.to) + '</span></div>' +
+      '<div class="bre-bar" style="margin:10px 0;">' +
+      '<div class="bre-ctl" style="min-width:170px;"><label for="breRptFrom">' + t('من') + '</label>' +
+      '<input type="date" id="breRptFrom" value="' + esc(rg.from) + '" /></div>' +
+      '<div class="bre-ctl" style="min-width:170px;"><label for="breRptTo">' + t('إلى') + '</label>' +
+      '<input type="date" id="breRptTo" value="' + esc(rg.to) + '" /></div>' +
+      '<div class="bre-actions" style="margin:0;"><button type="button" class="btn-primary" data-bre-rpt="range">' + t('عرض الفترة') + '</button></div>' +
+      '</div>';
+    if (rg.loading) h += '<div class="bre-empty">' + t('بيحمّل') + '…</div>';
+    if (rg.error) h += '<div class="bre-msg err">' + esc(rg.error) + '</div>';
+    if (rg.rows) h += rangeTableHtml(rg);
+    return h + '</div>';
+  }
+
+  function rangeTableHtml(rg) {
+    var dept = S.dept;
+    var cov = rangeCoverage(dept, rg.rows);
+    if (!cov.days.length) return '<div class="bre-empty">' + t('مفيش أي استلام في الفترة دي') + '</div>';
+    var missingBranches = cov.list.filter(function (x) { return x.missing.length; });
+    var full = cov.list.length - missingBranches.length;
+    var h = '<div class="bre-note">' + t('قسم') + ' ' + esc(t(dept)) + ' · ' + t('أيام فيها استلام') + ': ' + cov.days.length +
+      ' · ' + t('فروع استلمت كل الأيام') + ': ' + full + ' · ' + t('فروع ناقصة') + ': ' + missingBranches.length + '</div>';
+    if (!missingBranches.length) return h + '<div class="bre-empty">' + t('كل الفروع استلمت في كل أيام الفترة') + '</div>';
+    missingBranches.sort(function (a, b) { return b.missing.length - a.missing.length || Number(a.code) - Number(b.code); });
+    h += '<div class="bre-missing">' + missingBranches.map(function (x) {
+      var daysTxt = x.missing.slice(0, 6).join(' · ') + (x.missing.length > 6 ? ' …' : '');
+      return '<div class="bre-missing-row"><b>' + esc(formatBranch3(x.code)) + '</b><div>' + esc(x.name) +
+        ' — ' + t('استلم') + ' ' + x.gotDays + ' / ' + cov.days.length +
+        ' · ' + t('ناقص') + ' ' + x.missing.length + ' ' + t('يوم') + ': ' + esc(daysTxt) +
+        (x.last ? ' · ' + t('آخر استلام') + ' ' + esc(x.last) : '') + '</div></div>';
+    }).join('') + '</div>';
+    return h;
+  }
+
+  function wireRangeCard() {
+    var f = document.getElementById('breRptFrom');
+    var tt = document.getElementById('breRptTo');
+    if (f) f.addEventListener('change', guard(function () {
+      var v = String(f.value || '');
+      if (!v) return;
+      RPT.range.from = v;
+      if (!RPT.range.to || RPT.range.to < v) RPT.range.to = v;
+      RPT.range.rows = null;
+      loadReportRange(RPT.range.from, RPT.range.to);
+    }));
+    if (tt) tt.addEventListener('change', guard(function () {
+      var v = String(tt.value || '');
+      if (!v) return;
+      RPT.range.to = v;
+      if (RPT.range.from && v < RPT.range.from) RPT.range.from = v;
+      RPT.range.rows = null;
+      loadReportRange(RPT.range.from, RPT.range.to);
+    }));
+  }
+
   function renderBreReport() {
     var box = document.getElementById('reportOutputBox');
     if (!box) return;
@@ -1084,6 +1210,7 @@
       '</div>' +
       '<div class="bre-day-label" style="margin-inline-start:auto;">' + esc(dayLabel(day)) + '</div>' +
       '</div>';
+    html += rangeCardHtml();
     if (RPT.error) html += '<div class="bre-msg err">' + esc(RPT.error) + '</div>';
     if (RPT.loading) html += '<div class="bre-empty">' + t('بيحمّل') + '…</div>';
 
@@ -1151,6 +1278,7 @@
         loadReportDay(v);
       }));
     }
+    wireRangeCard();
     box.querySelectorAll('[data-bre-rpt]').forEach(function (b) {
       b.addEventListener('click', guard(function () {
         var act = b.getAttribute('data-bre-rpt');
@@ -1158,6 +1286,7 @@
           if (RPT.rows) printHtml(reportHtml(breReportDay(), RPT.rows, RPT.scans || []));
           return;
         }
+        if (act === 'range') { RPT.range.rows = null; loadReportRange(RPT.range.from, RPT.range.to); return; }
         if (act === 'today') { RPT.day = todayISO(); RPT.rows = null; loadReportDay(RPT.day); return; }
         if (act === 'refresh') { RPT.rows = null; loadReportDay(breReportDay()); return; }
       }));
