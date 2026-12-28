@@ -168,26 +168,16 @@
       return hasAnyName ? cells : cells.filter((_, i) => i !== 2);
     }
 
-    /* v244 — استثناءات الفرع المختار: عشان تتنبّه قبل نسخ/طباعة مشاكله */
-    function exceptionCodesForBranch(branchCode) {
-      const want = String(branchCode || "");
-      if (!want) return [];
-      return (state.exceptions || []).filter(function (e) {
-        if (!e || e.archived) return false;
-        let bc = String(e.branchCode || e.branch_code || "");
-        if (!bc) { try { bc = String(cashCodeBranchCached(e.barcode) || ""); } catch (err) { bc = ""; } }
-        return bc === want;
-      }).map(function (e) { return String(e.barcode || ""); }).filter(Boolean);
-    }
-
-    async function warnExceptionsBeforeSheet(branchCode) {
-      const codes = exceptionCodesForBranch(branchCode);
+    /* v245 — تأكيد قبل نسخ/طباعة: عدد التحويلات اللي لسه ما استلمتش وأكوادها */
+    async function warnMissingBeforeSheet(missingCodes, branchLabel) {
+      const codes = (missingCodes || []).map(function (c) { return String(c); }).filter(Boolean);
       if (!codes.length) return true;
       if (typeof alfaConfirm !== "function") return true;
       return await alfaConfirm({
-        title: "فيه استثناءات على الفرع ده",
-        text: "الفرع فيه " + codes.length + " استثناء مقبول: " + codes.join(" · ") + " — تحب تكمل؟",
-        badge: codes.length + " استثناء",
+        title: "تحويلات لسه ما استلمتش — " + branchLabel,
+        text: "فيه " + codes.length + " تحويل لسه ما استلمتش على الفرع ده: " + codes.join(" · ") +
+          " — تحب تكمل؟",
+        badge: codes.length + " تحويل",
         okText: "موافق",
         cancelText: "إلغاء",
         danger: false
@@ -206,7 +196,7 @@
         } catch (e) { printMissing = []; }
       }
       const printMissingTitle = "تحويلات لسه ما استلمتش — " + branchLabel + " (" + printMissing.length + ")";
-      if (!(await warnExceptionsBeforeSheet(branchFilter))) return;
+      if (!(await warnMissingBeforeSheet(printMissing, branchLabel))) return;
       const shape = errorSheetShape(rows);
       const headers = shape.headers.concat(["الحالة"]);
       const trs = rows.length
@@ -334,7 +324,7 @@
       }
       const missingTitle = "تحويلات لسه ما استلمتش — " + branchLabel + " (" + missingCodes.length + ")";
 
-      if (!(await warnExceptionsBeforeSheet(branchFilter))) return;
+      if (!(await warnMissingBeforeSheet(missingCodes, branchLabel))) return;
 
       /* فرع مفيهوش أخطاء بس لسه فيه تحويلات ناقصة: بننسخ الناقص لوحده */
       if (!rows.length) {
