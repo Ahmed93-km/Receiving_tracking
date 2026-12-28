@@ -169,7 +169,17 @@
     }
 
     function printSelectedBranchErrors() {
-      const { rows, branchLabel } = getFilteredErrorsForSelectedBranch();
+      const { rows, branchLabel, branchFilter } = getFilteredErrorsForSelectedBranch();
+
+      /* v244 — نفس فكرة النسخ: التحويلات اللي لسه ما استلمتش بتتطبع تحت الجدول */
+      let printMissing = [];
+      if (branchFilter && typeof cashAjelStats === "function") {
+        try {
+          const st = cashAjelStats(String(branchFilter));
+          printMissing = ((st && st.missing) || []).map((r) => String(r.code));
+        } catch (e) { printMissing = []; }
+      }
+      const printMissingTitle = "تحويلات لسه ما استلمتش — " + branchLabel + " (" + printMissing.length + ")";
       const shape = errorSheetShape(rows);
       const headers = shape.headers.concat(["الحالة"]);
       const trs = rows.length
@@ -208,6 +218,9 @@
             th { background: #f1f5f9; font-weight: 800; color: #0f172a; }
             .print-actions { margin-bottom: 14px; }
             .print-btn { background: #0f4c81; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; font-weight: 700; cursor: pointer; }
+            .miss-block { margin-top: 18px; border-top: 2px solid #dc2626; padding-top: 10px; page-break-inside: avoid; }
+            .miss-block h2 { font-size: 14px; color: #991b1b; margin: 0 0 8px; }
+            .miss-codes { font-size: 12px; font-weight: 700; line-height: 2; direction: ltr; text-align: right; unicode-bidi: plaintext; }
             @media print { .print-actions { display: none; } body { margin: 10px; } }
           </style>
         </head>
@@ -220,6 +233,7 @@
             </div>
             <div class="meta">
               <div>عدد الأخطاء: ${rows.length}</div>
+              ${printMissing.length ? `<div>تحويلات لسه ما استلمتش: ${printMissing.length}</div>` : ""}
               <div>التاريخ: ${escapeHtml(nowFormatted())}</div>
             </div>
           </div>
@@ -227,6 +241,10 @@
             <thead><tr>${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join("")}</tr></thead>
             <tbody>${trs}</tbody>
           </table>
+          ${printMissing.length ? `<div class="miss-block">
+            <h2>${escapeHtml(printMissingTitle)}</h2>
+            <div class="miss-codes">${printMissing.map((c) => escapeHtml(c)).join(" · ")}</div>
+          </div>` : ""}
         </body>
         </html>
       `);
@@ -238,7 +256,7 @@
         } catch {}
       }, 250);
 
-      addAuditLog("الأخطاء", `طباعة أخطاء (${branchLabel})`, "-", String(rows.length));
+      addAuditLog("الأخطاء", `طباعة أخطاء (${branchLabel})`, "-", String(rows.length) + (printMissing.length ? " + " + printMissing.length + " ناقص" : ""));
       saveState();
     }
 
@@ -277,9 +295,45 @@
     }
 
     async function copySelectedBranchErrorsForMail() {
-      const { rows, branchLabel } = getFilteredErrorsForSelectedBranch();
+      const { rows, branchLabel, branchFilter } = getFilteredErrorsForSelectedBranch();
+
+      /* v244 — تحويلات الفرع اللي لسه ما استلمتش (من تقرير Work amount المرفوع) */
+      let missingCodes = [];
+      if (branchFilter && typeof cashAjelStats === "function") {
+        try {
+          const st = cashAjelStats(String(branchFilter));
+          missingCodes = ((st && st.missing) || []).map((r) => String(r.code));
+        } catch (e) { missingCodes = []; }
+      }
+      const missingTitle = "تحويلات لسه ما استلمتش — " + branchLabel + " (" + missingCodes.length + ")";
+
+      /* فرع مفيهوش أخطاء بس لسه فيه تحويلات ناقصة: بننسخ الناقص لوحده */
       if (!rows.length) {
-        showToast(`لا توجد أخطاء لنسخها (${branchLabel})`);
+        if (!missingCodes.length) {
+          showToast(`لا توجد أخطاء لنسخها (${branchLabel})`);
+          return;
+        }
+        const only = missingTitle + "\n" + missingCodes.join("\n");
+        let okOnly = false;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(only);
+            okOnly = true;
+          }
+        } catch {}
+        if (!okOnly) {
+          const ta = document.createElement("textarea");
+          ta.value = only;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          try { okOnly = document.execCommand("copy"); } catch {}
+          document.body.removeChild(ta);
+        }
+        showToast(okOnly
+          ? `مفيش أخطاء في ${branchLabel} — اتنسخ ${missingCodes.length} تحويل لسه ما استلمتش`
+          : "تعذر النسخ التلقائي من المتصفح");
         return;
       }
 
@@ -302,7 +356,12 @@
         headers.join("\t"),
         ...dataRows.map((r) => r.map((v) => String(v).replace(/\t|\r?\n/g, " ")).join("\t"))
       ];
-      const plainText = plainLines.join("\n");
+      let plainText = plainLines.join("\n");
+
+      /* v244 — التحويلات الناقصة بتتضاف تحت الجدول في نفس النسخة */
+      if (missingCodes.length) {
+        plainText += "\n\n" + missingTitle + "\n" + missingCodes.join("\n");
+      }
 
       const htmlTable = `
         <table dir="rtl" border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-family:Cairo,Tahoma,sans-serif;font-size:12px;text-align:right;">
@@ -322,12 +381,18 @@
         </table>
       `;
 
+      const missingHtml = missingCodes.length
+        ? '<p dir="rtl" style="font-family:Cairo,Tahoma,sans-serif;font-size:12px;margin-top:10px;"><b>' +
+          escapeHtml(missingTitle) + "</b><br>" + missingCodes.map((c) => escapeHtml(c)).join(" · ") + "</p>"
+        : "";
+      const htmlWithMissing = htmlTable + missingHtml;
+
       let copied = false;
       if (navigator.clipboard && window.ClipboardItem) {
         try {
           const item = new ClipboardItem({
             "text/plain": new Blob([plainText], { type: "text/plain;charset=utf-8" }),
-            "text/html": new Blob([htmlTable], { type: "text/html;charset=utf-8" })
+            "text/html": new Blob([htmlWithMissing], { type: "text/html;charset=utf-8" })
           });
           await navigator.clipboard.write([item]);
           copied = true;
@@ -361,7 +426,8 @@
         saveState();
         const skipped = rows.length - picked.length;
         showToast(`تم نسخ العناوين وبيانات ${picked.length} خطأ (${branchLabel}) للصق في الميل`
-          + (skipped ? ` — ${skipped} سطر مش متحدد اتشال من النسخ` : ""));
+          + (skipped ? ` — ${skipped} سطر مش متحدد اتشال من النسخ` : "")
+          + (missingCodes.length ? ` — و${missingCodes.length} تحويل لسه ما استلمتش` : ""));
       } else {
         showToast("تعذر النسخ التلقائي من المتصفح");
       }
