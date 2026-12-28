@@ -256,6 +256,41 @@
       return (el && el.value) || cashTodayKey();
     }
 
+    /* v244 — الشاشة بقت فترة «من / إلى» مش يوم واحد. خانة «إلى» بتتعمل هنا
+       عشان التغيير يفضل في ملف واحد، والافتراضي إنها نفس «من». */
+    function reviewersEnsureRangeInputs() {
+      const fromEl = document.getElementById("reviewersDate");
+      if (!fromEl) return null;
+      const lbl = document.querySelector('label[for="reviewersDate"]');
+      if (lbl && lbl.textContent.trim() === "اليوم") lbl.textContent = "من";
+      let toEl = document.getElementById("reviewersTo");
+      if (!toEl) {
+        toEl = document.createElement("input");
+        toEl.type = "date";
+        toEl.id = "reviewersTo";
+        toEl.style.maxWidth = "150px";
+        const toLbl = document.createElement("label");
+        toLbl.className = "cash-note";
+        toLbl.setAttribute("for", "reviewersTo");
+        toLbl.textContent = "إلى";
+        fromEl.insertAdjacentElement("afterend", toLbl);
+        toLbl.insertAdjacentElement("afterend", toEl);
+      }
+      fromEl.style.maxWidth = "150px";
+      if (!fromEl.value) fromEl.value = cashTodayKey();
+      if (!toEl.value) toEl.value = fromEl.value;
+      return toEl;
+    }
+
+    function reviewersRange() {
+      const fromEl = document.getElementById("reviewersDate");
+      const toEl = document.getElementById("reviewersTo");
+      let dayFrom = (fromEl && fromEl.value) || cashTodayKey();
+      let dayTo = (toEl && toEl.value) || dayFrom;
+      if (String(dayTo) < String(dayFrom)) { const t = dayFrom; dayFrom = dayTo; dayTo = t; }
+      return { from: dayFrom, to: dayTo, key: dayFrom + "~" + dayTo };
+    }
+
     function reviewerNameOf(id) {
       const key = String(id || "");
       const u = (state.users || []).find(function (x) { return String(x.id) === key; });
@@ -376,8 +411,10 @@
       const body = document.getElementById("reviewersBody");
       if (!body) return;
       if (!reviewersCanOpen()) { reviewersShowDenied(); return; }
+      reviewersEnsureRangeInputs();
       reviewersShowAllowed();
-      const day = reviewersDayValue();
+      const range = reviewersRange();
+      const day = range.key;
       if (!force && reviewersCache.day === day && reviewersCache.rows) { reviewersPaint(); return; }
       if (reviewersCache.loading) return;
       reviewersCache.loading = true;
@@ -394,7 +431,8 @@
         };
         const PAGE = 1000;
         const readPage = function (from) {
-          return sb.from(REVIEW_ACTIVITY_TABLE).select(colsOf()).eq("day", day)
+          return sb.from(REVIEW_ACTIVITY_TABLE).select(colsOf())
+            .gte("day", range.from).lte("day", range.to)
             .order("at", { ascending: true }).range(from, from + PAGE - 1);
         };
         let all = [];
@@ -419,7 +457,7 @@
       reviewersCache = { day: day, rows: rows, loading: false, error: error };
       reviewersPaint();
       if (noteEl && rows) {
-        noteEl.textContent = rows.length.toLocaleString("en-US") + " حركة مسجلة في اليوم المختار";
+        noteEl.textContent = rows.length.toLocaleString("en-US") + (range.from === range.to ? " حركة مسجلة في اليوم المختار" : " حركة في الفترة " + range.from + " → " + range.to);
       }
     }
 
@@ -568,17 +606,27 @@
       }
       if (emptyEl) {
         emptyEl.hidden = rows.length > 0;
-        emptyEl.textContent = rows.length ? "" : "مفيش أي حركة مسجلة في اليوم ده. جرّب تحدّد يوم تاني أو دوس «تحديث».";
+        emptyEl.textContent = rows.length ? "" : "مفيش أي حركة مسجلة في الفترة دي. جرّب تحدّد فترة تانية أو دوس «تحديث».";
       }
     }
 
     function bindReviewersScreen() {
       if (!reviewersCanOpen()) { reviewersShowDenied(); return; }
       const dateEl = document.getElementById("reviewersDate");
+      const toEl = reviewersEnsureRangeInputs();
       if (dateEl && !dateEl.dataset.bound) {
         dateEl.dataset.bound = "1";
         if (!dateEl.value) dateEl.value = cashTodayKey();
         dateEl.addEventListener("change", guard(function () {
+          const toInput = document.getElementById("reviewersTo");
+          if (toInput && (!toInput.value || toInput.value < dateEl.value)) toInput.value = dateEl.value;
+          reviewersCache.day = "";
+          renderReviewersScreen(true);
+        }));
+      }
+      if (toEl && !toEl.dataset.bound) {
+        toEl.dataset.bound = "1";
+        toEl.addEventListener("change", guard(function () {
           reviewersCache.day = "";
           renderReviewersScreen(true);
         }));
