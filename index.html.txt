@@ -1772,5 +1772,19 @@
   <script src="js/screens/13-branch-receiving.js"></script>
 <script src="js/screens/remote-code-search.js"></script>
 <script src="js/core/pager.js"></script>
+<!-- v243 — شبكة أمان لقايمة «سجلي / كل السجلات»: لو setScopeChoice مش متصدَّرة
+     من scope-lifecycle.js، بنعرّفها هنا بنفس المنطق بالظبط. ولو الملف اتصحح
+     بعد كده، النسخة الأصلية هي اللي بتشتغل واللي هنا مابيعملش حاجة. -->
+<script>
+  window.setScopeChoice = window.setScopeChoice || function (listKey, value) {
+    var v = value === "all" ? "all" : "own";
+    try {
+      var u = (typeof window.getCurrentUser === "function" && window.getCurrentUser()) || {};
+      localStorage.setItem("transfers_v90_scope_" + (u.id || "anon") + "_" + listKey, v);
+    } catch (e) { /* التخزين مقفول: الجلسة الحالية بس */ }
+    if (typeof window.syncScopeSwitches === "function") window.syncScopeSwitches();
+    if (typeof window.renderAll === "function") window.renderAll();
+  };
+</script>
 </body>
 </html>
