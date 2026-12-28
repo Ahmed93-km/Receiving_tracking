@@ -15,11 +15,18 @@
         saveState();
         applyUiTheme();
         const actor = getCurrentUser();
+        /* v243 — الوضع بيتحفظ على الجهاز دايمًا (state + saveState)، وحفظه في
+           القاعدة بقى أفضل محاولة: لو الصف مش موجود أو RLS رفضت، ما بيطلعش
+           بانر «فشل عملية قاعدة بيانات» على حاجة مالهاش لازمة للشغل. */
         enqueueWrite("حفظ وضع الواجهة", async () => {
-          const patch = { theme_mode: state.ui.darkMode ? "dark" : "light", updated_by: actor.id || null, updated_at: nowIso() };
-          if (uiSettingsId) { await dbUpdate("ui_settings", uiSettingsId, patch); return; }
-          const created = await dbInsert("ui_settings", patch);
-          uiSettingsId = created.id;
+          try {
+            const patch = { theme_mode: state.ui.darkMode ? "dark" : "light", updated_by: actor.id || null, updated_at: nowIso() };
+            if (uiSettingsId) { await dbUpdate("ui_settings", uiSettingsId, patch); return; }
+            const created = await dbInsert("ui_settings", patch);
+            uiSettingsId = created.id;
+          } catch (e) {
+            /* الوضع محفوظ على الجهاز؛ فشل القاعدة مش بيوقف الشغل */
+          }
         });
       }));
   }
