@@ -66,6 +66,7 @@
     'مقفل': 'Locked',
     'ملغى': 'Cancelled',
     'باركودات الفروع': 'Branch barcodes',
+    'بحث بالكود أو الاسم': 'Search by code or name',
     'التقارير': 'Reports',
     'ربط الشيت': 'Sheet link',
     'إضافة فرع': 'Add a branch',
@@ -204,7 +205,8 @@
     loadedAt: 0,
     loading: false,
     error: '',
-    confirmCancel: null /* سطر مستني تأكيد الإلغاء */
+    confirmCancel: null, /* سطر مستني تأكيد الإلغاء */
+    bcQuery: ''          /* نص البحث في شبكة باركودات الفروع */
   };
 
   /* ---------------- الوصول لبيانات البرنامج (قراءة بس) ---------------- */
@@ -373,7 +375,7 @@
     var hadFocus = document.activeElement && document.activeElement.id === 'breScan';
     var caret = hadFocus ? document.activeElement.value : '';
     root.innerHTML = renderTop() + (S.panel ? renderPanel() : renderScanArea());
-    if (S.panel === 'barcodes') paintBarcodeGrid();
+    if (S.panel === 'barcodes') { paintBarcodeGrid(); applyBarcodeFilter(); }
     if (hadFocus && !S.panel) {
       var inp = el('breScan');
       if (inp) { inp.focus(); inp.value = caret; }
@@ -504,10 +506,16 @@
     var html = '<div class="bre-bar" style="margin-bottom:10px;">' +
       '<div class="bre-ctl" style="min-width:auto;"><label>&nbsp;</label>' +
       '<button type="button" class="btn-light" data-bre-act="refresh-branches">' + t('تحديث') + '</button></div>' +
+      '<div class="bre-ctl" style="min-width:240px;flex:1 1 240px;">' +
+      '<label for="breBcSearch">' + t('بحث بالكود أو الاسم') + '</label>' +
+      '<input type="search" id="breBcSearch" autocomplete="off" spellcheck="false" dir="auto"' +
+      ' placeholder="' + esc(t('بحث بالكود أو الاسم')) + '" value="' + esc(S.bcQuery) + '"' +
+      ' style="width:100%;padding:7px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;font:inherit;">' +
+      '</div>' +
       '<div class="bre-ctl" style="min-width:auto;margin-inline-start:auto;"><label>&nbsp;</label>' +
       '<button type="button" class="btn-primary" data-bre-act="print-all">' + t('طباعة A4') + '</button></div>' +
       '</div>';
-    html += '<div class="bre-note">' + branches.length + ' ' + t('فرع') +
+    html += '<div class="bre-note"><span id="breBcCount">' + branches.length + ' ' + t('فرع') + '</span>' +
       ' — كل فرع ليه زرار تحميل PNG وزرار طباعة لابل ٥٠×٢٥ مم.</div>';
     html += '<div class="bre-bc-grid" id="breBcGrid">' + branches.map(function (b) {
       return '<div class="bre-bc-box" data-code="' + esc(b.code) + '">' +
@@ -591,6 +599,42 @@
       });
       return new XMLSerializer().serializeToString(svg);
     } catch (e) { return ''; }
+  }
+
+  /* بحث في شبكة الباركودات: بالكود أو باسم الفرع. الأرقام العربية بتتحول لإنجليزية
+     عشان لو كتب ٧٢ يلاقي 72. */
+  function bcNorm(v) {
+    var s = String(v == null ? '' : v);
+    var ar = '\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669';
+    var fa = '\u06F0\u06F1\u06F2\u06F3\u06F4\u06F5\u06F6\u06F7\u06F8\u06F9';
+    var out = '';
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charAt(i), ai = ar.indexOf(c), fi = fa.indexOf(c);
+      out += ai >= 0 ? String(ai) : (fi >= 0 ? String(fi) : c);
+    }
+    return out.replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+
+  function applyBarcodeFilter() {
+    var grid = el('breBcGrid');
+    if (!grid) return;
+    var boxes = grid.querySelectorAll('.bre-bc-box');
+    var q = bcNorm(S.bcQuery);
+    var shown = 0;
+    Array.prototype.forEach.call(boxes, function (box) {
+      var code = bcNorm(box.getAttribute('data-code'));
+      var nameEl = box.querySelector('.bre-bc-name');
+      var name = bcNorm(nameEl ? nameEl.textContent : '');
+      var hit = !q || code.indexOf(q) >= 0 || name.indexOf(q) >= 0;
+      box.style.display = hit ? '' : 'none';
+      if (hit) shown += 1;
+    });
+    var cnt = el('breBcCount');
+    if (cnt) {
+      cnt.textContent = q
+        ? (shown + ' / ' + boxes.length + ' ' + t('فرع'))
+        : (boxes.length + ' ' + t('فرع'));
+    }
   }
 
   function paintBarcodeGrid() {
@@ -1553,6 +1597,12 @@
       }
       if (act === 'cancel-no') { S.confirmCancel = null; render(); return; }
       if (act === 'refresh-branches') { render(); return; }
+    }));
+
+    root.addEventListener('input', guard(function (ev) {
+      if (!ev.target || ev.target.id !== 'breBcSearch') return;
+      S.bcQuery = ev.target.value || '';
+      applyBarcodeFilter();
     }));
 
     root.addEventListener('change', guard(function (ev) {
