@@ -194,11 +194,20 @@
       if (!cashState.ajelDecisions) cashState.ajelDecisions = {};
       if (!cashState.ajelModal) cashState.ajelModal = { open: false, showAll: false };
 
+      /* v244 — القايمة بتعرض فروع التقارير المرفوعة بس، مش كل فروع الشركة */
+      const reportBranchCodes = [];
+      (cashState.reports || []).forEach(function (r) {
+        let code = "";
+        try { code = String(cashReportBranchOf(r).code || ""); } catch (e) { code = ""; }
+        if (!code || reportBranchCodes.indexOf(code) !== -1) return;
+        reportBranchCodes.push(code);
+      });
       const options = ['<option value="">— اختَر الفرع —</option>'];
-      (BRANCHES || []).forEach(function (b) {
-        const value = String(b.code);
-        options.push('<option value="' + escapeHtml(value) + '"' + (value === String(cashState.ajelBranch) ? " selected" : "") + ">" +
-          escapeHtml(formatBranch3(b.code) + " - " + b.name) + "</option>");
+      reportBranchCodes.forEach(function (code) {
+        const b = (BRANCHES || []).find(function (x) { return String(x.code) === code; }) || null;
+        const label = b ? (formatBranch3(b.code) + " - " + b.name) : (formatBranch3(code) + " - " + code);
+        options.push('<option value="' + escapeHtml(code) + '"' + (code === String(cashState.ajelBranch) ? " selected" : "") + ">" +
+          escapeHtml(label) + "</option>");
       });
       sel.innerHTML = options.join("");
 
