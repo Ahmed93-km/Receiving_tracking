@@ -235,6 +235,19 @@
         hintHtml = (hintHtml ? hintHtml + " " : "") + msg +
           ' <button type="button" class="btn-light ajel-jump-btn" data-onclick="cashAjelJumpToCodeBranch(\'' + escapeHtml(lastBranch) + '\')">اقف على فرع الكود</button>';
       }
+      /* v244 — سطر تشخيص مؤقت تحت الأرقام: بيتشال بعد ما نعرف سبب العدّاد الواقف على صفر */
+      try {
+        const dg = window.cashReceiptDiag;
+        const rp = stats && stats.report && stats.report.report;
+        if (dg && rp) {
+          const total = ((rp.codes || []).length + (rp.ajelCodes || []).length);
+          const dgTxt = "تشخيص: أكواد التقرير " + total + " · اتسأل " + dg.asked + " · لقى " + dg.found +
+            (dg.errors ? " · أخطاء " + dg.errors + " (" + escapeHtml(String(dg.lastError || "").slice(0, 60)) + ")" : "") +
+            (dg.reason ? " · " + escapeHtml(dg.reason) : "") +
+            (dg.sampleAsked ? " · مثال " + escapeHtml(dg.sampleAsked) + " → " + escapeHtml(dg.sampleFound || "مفيش") : "");
+          hintHtml = (hintHtml ? hintHtml + "<br>" : "") + '<span style="font-size:11px;opacity:.75">' + dgTxt + "</span>";
+        }
+      } catch (e) {}
       if (hint) {
         if (hintHtml) hint.innerHTML = hintHtml;
         else hint.textContent = "";
