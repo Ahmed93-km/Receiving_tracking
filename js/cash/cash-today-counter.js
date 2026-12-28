@@ -194,14 +194,25 @@
       if (!cashState.ajelDecisions) cashState.ajelDecisions = {};
       if (!cashState.ajelModal) cashState.ajelModal = { open: false, showAll: false };
 
-      /* v244 — القايمة بتعرض فروع التقارير المرفوعة بس، مش كل فروع الشركة */
+      /* v244 — القايمة بتعرض فروع التقارير المرفوعة بس، مش كل فروع الشركة.
+         التقرير الواحد ممكن يكون فيه أكتر من فرع، فبناخد الفروع من الأكواد
+         نفسها (زي ما عدّاد الآجل بيفلتر) مش من «فرع التقرير» لوحده. */
       const reportBranchCodes = [];
       (cashState.reports || []).forEach(function (r) {
-        let code = "";
-        try { code = String(cashReportBranchOf(r).code || ""); } catch (e) { code = ""; }
-        if (!code || reportBranchCodes.indexOf(code) !== -1) return;
-        reportBranchCodes.push(code);
+        const rp = r && r.report;
+        if (!rp) return;
+        const fallback = (function () {
+          try { return String(cashReportBranchOf(r).code || ""); } catch (e) { return ""; }
+        })();
+        const all = [].concat(rp.codes || [], rp.ajelCodes || []);
+        all.forEach(function (c) {
+          let cb = "";
+          try { cb = String(cashCodeBranchCached(c) || ""); } catch (e) { cb = ""; }
+          if (!cb) cb = fallback;
+          if (cb && reportBranchCodes.indexOf(cb) === -1) reportBranchCodes.push(cb);
+        });
       });
+      reportBranchCodes.sort(function (a, b) { return Number(a) - Number(b); });
       const options = ['<option value="">— اختَر الفرع —</option>'];
       reportBranchCodes.forEach(function (code) {
         const b = (BRANCHES || []).find(function (x) { return String(x.code) === code; }) || null;
