@@ -385,6 +385,15 @@
         showToast("اتقرأ " + cashArabicCount(okCount, "تقرير واحد", "تقريرين", "تقارير") + " من " + total);
       }
 
+      /* v244 — ده المسار اللي بيشتغل لما ترفع تقرير (v113)، وكان بيعدّي من غير
+         ما يسأل الداتابيز عن حالة الاستلام خالص، فعدّاد «مستلم / ناقص» كان
+         بيفضل صفر على أي تقرير مرفوع. بقى بيسأل زي مسار الرجوع من الجهاز. */
+      try {
+        const codes = (typeof cashReportCodesForReceipts === "function")
+          ? cashReportCodesForReceipts()
+          : (cashState.report && cashState.report.codes || []).map(function (c) { return c.code || c; });
+        await cashEnsureReceipts(codes);
+      } catch (e) {}
       renderCashScreen();
       if (cashState.report && cashState.dirNames.length) await cashAutoPickBranchFolder();
     }
