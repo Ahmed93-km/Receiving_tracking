@@ -683,6 +683,24 @@
       }
     }
 
+    /* v244 — أكواد التقرير اللي بنسأل عنها في الداتابيز: النقدي والآجل مع بعض.
+       قبل كده كنا بنسأل عن أكواد النقدي بس، فعدّاد الآجل («مستلم / ناقص») كان
+       بيطلع صفر رغم إن الاستلامات متسجلة في الداتابيز. */
+    function cashReportCodesForReceipts(rep) {
+      const r = rep || (cashState && cashState.report) || null;
+      const out = [];
+      const seen = Object.create(null);
+      const push = function (c) {
+        const d = cashDigits((c && c.code) ? c.code : c);
+        if (!d || seen[d]) return;
+        seen[d] = 1;
+        out.push(d);
+      };
+      ((r && r.codes) || []).forEach(push);
+      ((r && r.ajelCodes) || []).forEach(push);
+      return out;
+    }
+
     function cashReceiptIndex() {
       const map = new Map();
       (state.transfers || []).forEach(function (t) {
@@ -751,7 +769,7 @@
       } catch (e) {
         cashState.reportError = "تعذر قراءة الملف: " + ((e && e.message) ? e.message : String(e));
       }
-      try { await cashEnsureReceipts((cashState.report && cashState.report.codes || []).map(function (c) { return c.code || c; })); } catch (e) {}
+      try { await cashEnsureReceipts(cashReportCodesForReceipts()); } catch (e) {}
       renderCashScreen();
       if (cashState.report && cashState.dirNames.length) await cashAutoPickBranchFolder();
     }
@@ -859,6 +877,7 @@
 
   /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js بـ acorn) */
   root.cashEnsureReceipts = cashEnsureReceipts;
+  root.cashReportCodesForReceipts = cashReportCodesForReceipts;
   root.cashSniffKind = cashSniffKind;
   root.cashChildDir = cashChildDir;
   root.cashPickFolder = cashPickFolder;
