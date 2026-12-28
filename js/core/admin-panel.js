@@ -1,13 +1,20 @@
-/* ===== v216 — لوحة الأدمن: ترتيب القائمة، إضافة مستخدم، كلمة المرور والأرشفة =====
-   اتنقلت من js/core/05-main-app.js زي ما هي (كانت سطور 2309–2843 قبل النقل)،
-   من غير أي تغيير في المنطق. مداخل التنفيذ ملفوفة بحارس
-   js/core/error-boundary.js، واسم الشاشة في السجل admin. */
+/* ===== admin-panel.js =====
+   لوحة الأدمن: المستخدمين، كلمات المرور، صلاحيات المستخدم، وقايمة الشاشات
+
+   جزء من admin-panel.js — الدوال اتقسمت زي ما هي من غير تغيير في المنطق،
+   وكل اسم لسه على window زي الأول. بيتحمّل بعد اللي قبله في index.html. */
+
 (function (root) {
   'use strict';
   const guard = window.AlfaBoundary.scope('admin-panel.js', 'admin');
 
+  /* أسماء عايشة في الملفات التانية — بنناديها من window وقت التنفيذ */
+  const canWriteLookup = (...a) => root.canWriteLookup(...a);
+  const lookupSpec = (...a) => root.lookupSpec(...a);
+  const publishSavedLookup = (...a) => root.publishSavedLookup(...a);
+  const syncBranchLookupFields = (...a) => root.syncBranchLookupFields(...a);
 
-    /* ============================================================
+/* ============================================================
        v30 — إضافة مستخدم من داخل البرنامج
        الحساب والملف بيتعملوا سوا من دالة Edge اسمها admin-create-user،
        والدالة نفسها تتأكد إن اللي بيطلبها أدمن نشط قبل أي خطوة.
@@ -19,7 +26,7 @@
       el.textContent = text;
     }
 
-    /* صلاحيات الدور كما هي في قاعدة البيانات، وإلا صلاحيات الدور المضمنة */
+/* صلاحيات الدور كما هي في قاعدة البيانات، وإلا صلاحيات الدور المضمنة */
     function permsForRoleId(roleId, roleKey) {
       if (roleKey === "admin") return ["*"];
       const keys = new Set();
@@ -32,7 +39,7 @@
       return [...(DEFAULT_ROLE_PERMS[roleKey] || DEFAULT_ROLE_PERMS.reviewer)];
     }
 
-    async function callAdminUserFunction(payload) {
+async function callAdminUserFunction(payload) {
       if (!sb || !sb.functions || typeof sb.functions.invoke !== "function") {
         throw new Error("مكتبة Supabase المحمّلة قديمة ومفيش فيها استدعاء الدوال. حدّث الصفحة، ولو المشكلة استمرت راجع نسخة المكتبة.");
       }
@@ -63,14 +70,13 @@
       return data;
     }
 
-    function activeAdminCount() {
+function activeAdminCount() {
       return state.users.filter(
         (u) => u.active && u.role === "admin" && (Array.isArray(u.permissions) && (u.permissions.includes("*") || u.permissions.includes("admin.users")))
       ).length;
     }
 
-
-    /* ============================================================
+/* ============================================================
        v31 — كلمة المرور
        v46: الأرشفة والإخراج على شاشات التحويلات والأخطاء والإنزال، بعد تركيب هجرة v46.
        v45: الأرشفة والإخراج لازم لهم سبب مكتوب. السبب ووقت الإخراج والمستخدم بيتحفظوا مع السجل.
@@ -131,14 +137,14 @@
        ============================================================ */
     let passwordModalTargetId = null;
 
-    function setPasswordMessage(kind, text) {
+function setPasswordMessage(kind, text) {
       const el = document.getElementById("passwordMessage");
       if (!el) return;
       el.className = "form-msg show " + (kind === "ok" ? "ok" : kind === "err" ? "err" : "info");
       el.textContent = text;
     }
 
-    function passwordErrorText(error) {
+function passwordErrorText(error) {
       const msg = String((error && (error.message || error.msg)) || "");
       if (/session|jwt|not authenticated|missing/i.test(msg)) return "الجلسة انتهت. سجّل خروج ودخول تاني ثم أعد المحاولة.";
       if (/different from the old/i.test(msg)) return "كلمة المرور الجديدة لازم تكون مختلفة عن القديمة.";
@@ -147,7 +153,7 @@
       return msg || "تعذر تغيير كلمة المرور.";
     }
 
-    function resetPasswordModalFields() {
+function resetPasswordModalFields() {
       const p1 = document.getElementById("passwordNew");
       const p2 = document.getElementById("passwordConfirm");
       if (p1) p1.value = "";
@@ -156,7 +162,7 @@
       if (msg) { msg.className = "form-msg"; msg.textContent = ""; }
     }
 
-    window.openPasswordModal = function () {
+window.openPasswordModal = function () {
       const user = getCurrentUser();
       if (!user || !user.active) { showToast("لازم تسجل دخول الأول"); return; }
       passwordModalTargetId = null;
@@ -166,7 +172,7 @@
       document.getElementById("passwordModal").classList.add("open");
     };
 
-    window.openResetPasswordModal = function (userId) {
+window.openResetPasswordModal = function (userId) {
       if (!isActiveAdmin()) { showToast("تصفير كلمات المرور متاح لمدير النظام فقط"); return; }
       const target = (state.users || []).find(function (u) { return String(u.id) === String(userId); });
       if (!target) { showToast("المستخدم غير موجود في القائمة، حدّث الصفحة"); return; }
@@ -177,14 +183,14 @@
       document.getElementById("passwordModal").classList.add("open");
     };
 
-    window.closePasswordModal = function () {
+window.closePasswordModal = function () {
       passwordModalTargetId = null;
       const modal = document.getElementById("passwordModal");
       if (modal) modal.classList.remove("open");
       resetPasswordModalFields();
     };
 
-    window.savePasswordModal = async function () {
+window.savePasswordModal = async function () {
       const p1 = document.getElementById("passwordNew").value;
       const p2 = document.getElementById("passwordConfirm").value;
       if (p1.length < 8) { setPasswordMessage("err", "كلمة المرور لازم 8 أحرف على الأقل."); return; }
@@ -217,7 +223,7 @@
       }
     };
 
-    window.openUserPermsModal = function (userId) {
+window.openUserPermsModal = function (userId) {
       if (!canManagePermissions()) {
         showToast("ليس لديك صلاحية تعديل الصلاحيات");
         return;
@@ -261,7 +267,7 @@
       document.getElementById("permsModal").classList.add("open");
     };
 
-    window.togglePermGroup = function (groupIndex, value) {
+window.togglePermGroup = function (groupIndex, value) {
       const wrap = document.querySelector(`#permsModalBody [data-perm-group="${groupIndex}"]`);
       if (!wrap) return;
       wrap.querySelectorAll("input.perm-box").forEach((cb) => {
@@ -269,12 +275,12 @@
       });
     };
 
-    window.closePermsModal = function () {
+window.closePermsModal = function () {
       document.getElementById("permsModal").classList.remove("open");
       permsModalUserId = null;
     };
 
-    window.saveUserPermsModal = function () {
+window.saveUserPermsModal = function () {
       if (!canManagePermissions()) {
         showToast("ليس لديك صلاحية تعديل الصلاحيات");
         return;
@@ -338,26 +344,18 @@
       showToast(`تم حفظ ${perms.length} صلاحية لـ ${u.fullName}`);
     };
 
-    window.saveUserPermissions = function (userId) {
+window.saveUserPermissions = function (userId) {
       window.openUserPermsModal(userId);
     };
 
-    /* ============================================================
-       v36 — ترتيب القائمة الجانبية من الشاشة.
-       بنعيد ترقيم القائمة كلها 1..n في كتابة واحدة بدل تبديل رقمين،
-       عشان لو رقمين متساويين في القاعدة الترتيب يبقى واضح دايمًا.
-       البنود اللي مالهاش صف في ui_navigation_items بيتعمل لها صف واحد
-       وقت أول تحريك، وإلا ترتيبها مش هيفضل بعد الـ Refresh.
-       مابنغيّرش ظهور أي بند ولا صلاحيته، الترتيب بس.
-       ============================================================ */
-    /* v41 — صف جديد في ui_navigation_items.
+/* v41 — صف جديد في ui_navigation_items.
        icon_name و route_path عمودين NOT NULL من غير قيمة افتراضية في الجدول، والبرنامج
        مفيهوش أي بيانات أيقونة أو مسار (القائمة نصوص بس، والشاشة بتتفتح من مفتاح البند).
        فالقيمة الفاضية "" مقصودة، مش نسيان. باقي الأعمدة: id و sort_order و is_visible
        ليهم قيم افتراضية، و required_perm_key و badge_color بيقبلوا null. */
     const NAV_INSERT_FALLBACKS = { icon_name: "", route_path: "" };
 
-    function buildNavInsertRow(item, sortOrder) {  /* بياخد label و visible من البند نفسه، وده اللي saveNavRow بيعدله قبل الحفظ */
+function buildNavInsertRow(item, sortOrder) {  /* بياخد label و visible من البند نفسه، وده اللي saveNavRow بيعدله قبل الحفظ */
       return {
         nav_key: item.key,
         label_ar: item.label,
@@ -369,7 +367,7 @@
       };
     }
 
-    window.moveNavRow = function (idx, dir) {
+window.moveNavRow = function (idx, dir) {
       if (!requirePerm("admin.manage_ui", "ليس لديك صلاحية تعديل إعدادات الواجهة والقوائم")) return;
       const nav = state.ui.nav;
       const to = idx + dir;
@@ -410,7 +408,7 @@
       showToast("تم حفظ ترتيب القائمة");
     };
 
-    window.saveNavRow = function (idx) {
+window.saveNavRow = function (idx) {
       if (!requirePerm("admin.manage_ui", "ليس لديك صلاحية تعديل إعدادات الواجهة والقوائم")) return;
       const row = state.ui.nav[idx];
       if (!row) return;
@@ -432,7 +430,7 @@
       addAuditLog("الإدارة", "تعديل صف في القائمة الجانبية (" + row.key + ")", "-", row.label);
     };
 
-    window.toggleUserActive = function (userId) {
+window.toggleUserActive = function (userId) {
       /* كل كتابة على profiles في RLS تحتاج is_active_admin() فقط */
       if (!isActiveAdmin()) { showToast("تفعيل وتعطيل المستخدمين متاح لمدير النظام فقط"); return; }
       const u = state.users.find((x) => sameId(x.id, userId));
@@ -451,310 +449,7 @@
       renderAll();
     };
 
-    function canRestoreArchived(entry) {
-      const policy = entry && Object.values(ARCHIVE_UI_POLICY).find((rule) => rule.table === entry.table);
-      if (!policy || !(isActiveAdmin() || policy.restore.some((key) => hasPerm(key)))) return false;
-      const row = state[policy.collection].find((item) => sameId(item.id, entry.rawId));
-      return canUseArchiveRow(policy, row, false);
-    }
-
-    window.restoreArchived = function (idx) { restoreWholeCode(state.archivedItems[idx]); };
-
-    function restoreArchiveEntry(entry) {
-      restoreWholeCode(entry);
-      return;
-    }
-
-    /* v63 — إخراج سطر واحد: مش مستخدمة بعد قاعدة «الكود كله»، ومحفوظة كمرجع. */
-    function restoreSingleRowLegacy(entry) {
-      if (!entry) return;
-      if (!canRestoreArchived(entry)) { showToast("ليست لديك صلاحية إخراج هذا السجل من الأرشيف"); return; }
-      const policy = Object.values(ARCHIVE_UI_POLICY).find((rule) => rule.table === entry.table);
-      const item = state[policy.collection].find((x) => sameId(x.id, entry.rawId));
-      const pendingKey = entry.table + ":" + entry.rawId;
-      if (!item || !item.archived || archiveWritesPending.has(pendingKey)) return;
-      if (entry.table === "branch_dispatches" && item.hasRestoreMetadata === false) {
-        showToast("إخراج الإنزال يحتاج ترحيل الأرشيف v46 لحفظ السبب. لم يتغيّر السجل.");
-        return;
-      }
-      const kind = Object.keys(ARCHIVE_UI_POLICY).find((key) => ARCHIVE_UI_POLICY[key].table === entry.table) || "";
-      const note = archiveNoteInput(true);
-      if (note === null) return;
-      const reason = composeArchiveReason(kind, item, note, true);
-      const user = getCurrentUser();
-      const now = nowIso();
-      // أعمدة الإخراج على transfer_errors وbranch_dispatches يضيفها سكربت v45 قبل استخدام الواجهة.
-      const patch = { is_archived: false, unarchive_reason: reason, unarchived_at: now,
-        unarchived_by: user.id || null, updated_by: user.id || null, updated_at: now };
-      const screen = activeScreen;
-      showWriteIssue(screen, "");
-      archiveWritesPending.add(pendingKey);
-      enqueueWrite("إخراج السجل من الأرشيف " + entry.ref, async () => {
-        try {
-          await writeArchiveTransition(policy, entry.rawId, patch);
-          item.archived = false;
-          item.archiveReason = "";
-          item.unarchiveReason = reason;
-          item.unarchivedAt = now;
-          item.unarchivedByName = user.fullName;
-          /* v69 — اتشال سطر المراجعة: أعمدة الإخراج على الصف + حدث UNARCHIVED
-             اللي بيكتبه تريجر الجدول نفسه. */
-          state.archivedItems = buildArchiveList();
-          saveState(); renderAll(); showToast("تم إخراج السجل من الأرشيف");
-        } catch (error) { showWriteIssue(screen, writeIssueText("إخراج السجل من الأرشيف",error)); }
-        finally { archiveWritesPending.delete(pendingKey); }
-      });
-    };
-
-    /* v66 — حذف كود مؤرشف بقى حذف الكود كله في كتابة واحدة مؤكدة: التحويل وسطوره
-       (أخطاء، علاقات، استثناءات، إنزال) وحركات تاريخه. قبل كده كان بيشيل صف التحويل
-       لوحده ويسيب باقي السطور معلقة على تحويل مش موجود. */
-    const CODE_CHILD_DELETES = [
-      ["transfer_errors", "acc_n"],
-      ["relations_cases", "barcode_full"],
-      ["transfer_exceptions", "barcode_full"],
-      ["branch_dispatches", "barcode_full"],
-      ["transfer_lifecycle_events", "barcode_full"]
-    ];
-
-    /* ============================================================
-       v233 — حذف نهائي من الأرشيف: تأكيد واحد بس (موافق / إلغاء)، من غير
-       كتابة كلمة «حذف» ولا خانة سبب. النافذة موحّدة (js/screens/confirm-dialog.js)
-       وبتستخدمها كل مسارات الحذف من الأرشيف، فردي أو متعدد.
-       ============================================================ */
-    function archiveAsk(options) {
-      if (typeof window.alfaConfirm === "function") return window.alfaConfirm(options);
-      const text = String((options && options.text) || "");
-      return Promise.resolve(typeof window.confirm === "function" ? window.confirm(text) : false);
-    }
-
-    /* التحديد المتعدد: المفتاح table:rawId مش ترتيب الصف، فمايتأثرش بالترتيب
-       ولا بإعادة الرسم، وبيتفضّى لما السجل يختفي من القايمة. */
-    const archivePicked = new Set();
-    function archiveKeyOf(entry) {
-      const table = String((entry && entry.table) || "");
-      const id = (entry && entry.rawId == null) ? "" : String(entry.rawId);
-      return table + ":" + id;
-    }
-    function archiveCanDelete(entry) {
-      /* v233 — السطور المؤرشفة لوحدها (orphan) بقت تتحذف كمان، بكودها وبزرار
-         حذف نهائي. اللي ماينفعش يتحدد هو السجل اللي مالوش معرّف في القاعدة. */
-      if (!entry || entry.rawId == null) return false;
-      return Boolean(isActiveAdmin() || hasPerm("archive.delete"));
-    }
-    function archivePickPrune() {
-      const live = new Set((state.archivedItems || []).map(archiveKeyOf));
-      Array.from(archivePicked).forEach(function (k) { if (!live.has(k)) archivePicked.delete(k); });
-    }
-    function archivePickedEntries() {
-      archivePickPrune();
-      return (state.archivedItems || []).filter(function (a) { return archivePicked.has(archiveKeyOf(a)); });
-    }
-    function archiveSyncPickBar() {
-      archivePickPrune();
-      const n = archivePicked.size;
-      const btn = document.getElementById("btnArchiveDeleteSelected");
-      if (btn) {
-        btn.textContent = "حذف المحدد (" + n + ")";
-        btn.disabled = n === 0;
-      }
-      const all = document.getElementById("archivePickAll");
-      if (all) {
-        const list = (state.archivedItems || []).filter(archiveCanDelete);
-        const picked = list.filter(function (a) { return archivePicked.has(archiveKeyOf(a)); }).length;
-        all.checked = list.length > 0 && picked === list.length;
-        all.indeterminate = picked > 0 && picked < list.length;
-        all.disabled = list.length === 0;
-      }
-    }
-    root.archiveKeyOf = archiveKeyOf;
-    root.archiveCanDelete = archiveCanDelete;
-    root.archiveSyncPickBar = archiveSyncPickBar;
-    root.archivePickedKeys = function () { return Array.from(archivePicked); };
-    root.archiveIsPicked = function (key) { return archivePicked.has(String(key || "")); };
-    root.archiveClearPicked = function () { archivePicked.clear(); archiveSyncPickBar(); };
-
-    window.archiveTogglePick = function (el) {
-      if (!el) return;
-      const key = String(el.dataset.archiveKey || "");
-      if (!key) return;
-      if (el.checked) archivePicked.add(key); else archivePicked.delete(key);
-      archiveSyncPickBar();
-    };
-
-    window.archiveToggleAll = function (el) {
-      const list = (state.archivedItems || []).filter(archiveCanDelete);
-      if (el && el.checked) list.forEach(function (a) { archivePicked.add(archiveKeyOf(a)); });
-      else list.forEach(function (a) { archivePicked.delete(archiveKeyOf(a)); });
-      try { renderAdminPanels(); } catch (e) { archiveSyncPickBar(); }
-    };
-
-    async function deleteArchivedCodeWork(entry) {
-      const code = String(entry.ref || "");
-      const transferId = entry.rawId;
-      if (!code || transferId == null) throw new Error("الكود غير معروف — مفيش حذف");
-      for (const pair of CODE_CHILD_DELETES) {
-        await dbDeleteWhere(pair[0], pair[1], [code]);
-      }
-      await dbDeleteIds("transfers", [transferId]);
-      stateStore.update("archive.transferDeleted", function () {
-        state.transfers = state.transfers.filter(x => !sameId(x.id, transferId));
-        state.errors = state.errors.filter(x => String(x.accN || "") !== code);
-        state.relationsCases = state.relationsCases.filter(x => String(x.barcode || "") !== code);
-        state.exceptions = state.exceptions.filter(x => String(x.barcode || "") !== code);
-        state.dispatches = state.dispatches.filter(x => String(x.barcode || "") !== code);
-        state.lifecycle = state.lifecycle.filter(x => String(x.barcode || "") !== code);
-      });
-      addAuditLog("الأرشيف", "حذف نهائي من الأرشيف", code, "-");
-    }
-
-    async function deleteArchivedRowWork(entry) {
-      const id = entry.rawId;
-      if (id == null) throw new Error("السجل غير معروف — مفيش حذف");
-      await dbDeleteIds(entry.table, [id]);
-      if (entry.table === "transfer_errors") state.errors = state.errors.filter(x => !sameId(x.id, id));
-      else if (entry.table === "relations_cases") state.relationsCases = state.relationsCases.filter(x => !sameId(x.id, id));
-      else if (entry.table === "transfer_exceptions") state.exceptions = state.exceptions.filter(x => !sameId(x.id, id));
-      else if (entry.table === "branch_dispatches") state.dispatches = state.dispatches.filter(x => !sameId(x.id, id));
-      addAuditLog("الأرشيف", "حذف نهائي من الأرشيف", entry.ref, "-");
-    }
-
-    /* الحذف بيمشي في طابور الكتابة زي باقي البرنامج، وبيرجع true لو نجح.
-       أخطاء القاعدة بتتعرض من الطابور نفسه (showWriteIssue + تقرير الأعطال). */
-    function deleteArchivedEntry(entry) {
-      return new Promise(function (resolve) {
-        let ok = false;
-        enqueueWrite("حذف نهائي من الأرشيف " + (entry.ref || ""), async function () {
-          try {
-            if (entry.table === "transfers") await deleteArchivedCodeWork(entry);
-            else await deleteArchivedRowWork(entry);
-            ok = true;
-          } finally {
-            resolve(ok);
-          }
-        });
-      });
-    }
-
-    async function archiveDeleteAfterConfirm(entries) {
-      let done = 0;
-      for (const entry of entries) {
-        const ok = await deleteArchivedEntry(entry);
-        if (ok) done += 1;
-      }
-      state.archivedItems = buildArchiveList();
-      entries.forEach(function (e) { archivePicked.delete(archiveKeyOf(e)); });
-      saveState(); renderAll();
-      archiveSyncPickBar();
-      if (done === entries.length) {
-        showToast(entries.length === 1 ? "اتحذف نهائي من الأرشيف" : ("اتحذف " + done + " سجل من الأرشيف"));
-      } else if (done) {
-        showToast("اتحذف " + done + " من " + entries.length + " — الباقي فشل، راجع رسالة الخطأ");
-      } else {
-        showToast("مفيش حاجة اتحذفت — راجع رسالة الخطأ");
-      }
-      return done;
-    }
-
-    function archiveConfirmText(entries) {
-      const codes = entries.map(function (e) { return String(e.ref || "-"); });
-      const head = entries.length === 1
-        ? ("هيتم حذف «" + codes[0] + "» نهائي من الأرشيف")
-        : ("هيتم حذف " + entries.length + " سجل نهائي من الأرشيف:\n" + codes.slice(0, 8).join(" · ") + (codes.length > 8 ? " … وغيرهم" : ""));
-      const extra = (entries.length === 1 && entries[0].withRows) ? ("\nمع سطوره المرتبطة: " + entries[0].withRows) : "";
-      return head + extra + "\nالحذف نهائي ومش هينفع يترجع.";
-    }
-
-    window.deleteArchived = async function (idx) {
-      if (!isActiveAdmin() && !hasPerm("archive.delete")) { showToast("الحذف من الأرشيف متاح لمدير النظام أو صاحب الصلاحية فقط"); return; }
-      const entry = state.archivedItems[idx];
-      if (!entry) return;
-      if (!archiveCanDelete(entry)) { showToast("السجل ده مالوش معرّف في القاعدة — مفيش حذف"); return; }
-      const ok = await archiveAsk({
-        title: "حذف نهائي من الأرشيف",
-        badge: String(entry.ref || ""),
-        text: archiveConfirmText([entry]),
-        okText: "موافق — احذف"
-      });
-      if (!ok) return;
-      await archiveDeleteAfterConfirm([entry]);
-    };
-
-    window.archiveDeleteSelected = async function () {
-      if (!isActiveAdmin() && !hasPerm("archive.delete")) { showToast("الحذف من الأرشيف متاح لمدير النظام أو صاحب الصلاحية فقط"); return; }
-      const picked = archivePickedEntries();
-      if (!picked.length) { showToast("مفيش سجلات محددة"); return; }
-      /* كلهم أو مفيش: لو سجل واحد مش مسموح، العملية كلها بتتلغي وبنسمّيه */
-      const blocked = picked.filter(function (a) { return !archiveCanDelete(a); });
-      if (blocked.length) {
-        const names = blocked.slice(0, 5).map(function (a) { return String(a.ref || "-"); }).join(" · ");
-        showToast("مش هينفع تحذف: " + names + (blocked.length > 5 ? " وغيرهم" : "") + " — العملية اتلغت كلها، شيلهم من التحديد وجرّب تاني");
-        return;
-      }
-      const ok = await archiveAsk({
-        title: "حذف نهائي من الأرشيف",
-        badge: picked.length + " سجل",
-        text: archiveConfirmText(picked),
-        okText: "موافق — احذف " + picked.length
-      });
-      if (!ok) return;
-      await archiveDeleteAfterConfirm(picked);
-    };
-
-    function syncBranchLookupFields(){
-      const isBranch=document.getElementById("lookupTypeSelect").value==="branch";
-      document.getElementById("branchCodeField").style.display=isBranch?"flex":"none";
-      document.getElementById("lookupValueInput").placeholder=isBranch?"اكتب اسم الفرع...":"اكتب الاسم أو نوع الخطأ...";
-      document.querySelectorAll(".lookup-template-link").forEach(a => a.style.display = a.dataset.templateType === document.getElementById("lookupImportType").value ? "inline-flex" : "none");
-    }
-    function normalizeHeader(v){return String(v||"").trim().toLowerCase().replace(/\s+/g,"_");}
-    function lookupSpec(type, value) {
-      const id = uuid();
-      if (type === "mistake") return { table: "error_catalog", row: { id, mistake_title: value, is_active: true }, idMap: "mistakes" };
-      if (type === "relations_rep") return { table: "relations_reps", row: { id, rep_name: value, is_active: true }, idMap: "relationsReps" };
-      if (type === "contract") return { table: "contracts", row: { id, contract_name: value, is_active: true }, idMap: "contracts" };
-      if (type === "authority") return { table: "exception_authorities", row: { id, person_name: value, is_active: true }, idMap: "authorities" };
-      return null;
-    }
-
-    /* كتابة القوائم المرجعية: error_catalog تقبل errors.manage_types أو المدير،
-       أما branches / contracts / relations_reps / exception_authorities فلا تقبل
-       إلا is_active_admin() لأن lookups.manage غير موجود في جدول permissions. */
-    function canWriteLookup(type) {
-      if (isActiveAdmin()) return true;
-      if (type === "mistake") return hasPerm("errors.manage_types");
-      return false;
-    }
-
-    function publishSavedLookup(spec, saved) {
-      if (spec.table === "branches") {
-        /* v155 — نفس الكود ما يتكررش: لو موجود (زي القايمة المضمنة) بيتحدّث اسمه */
-        const at = BRANCHES.findIndex(function (b) { return String(b.code) === String(spec.row.branch_code); });
-        const entry = { code: spec.row.branch_code, name: spec.row.branch_name, id: saved.id };
-        if (at >= 0) BRANCHES[at] = entry; else BRANCHES.push(entry);
-        stateStore.update("admin.branchSaved", function () { state.branches = BRANCHES; });
-        syncParserBranches();
-      } else {
-        const val = spec.value;
-        const arr = state.lookups[spec.idMap];
-        if (arr && !arr.includes(val)) arr.push(val);
-        lookupIds[spec.idMap][val] = saved.id;
-      }
-    }
-    const pendingLookupCreates = new Set();
-
-  /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js) */
-  root.canRestoreArchived = canRestoreArchived;
-  root.canWriteLookup = canWriteLookup;
-  root.lookupSpec = lookupSpec;
-  root.normalizeHeader = normalizeHeader;
-  root.pendingLookupCreates = pendingLookupCreates;
-  root.publishSavedLookup = publishSavedLookup;
-  root.restoreArchiveEntry = restoreArchiveEntry;
-  root.syncBranchLookupFields = syncBranchLookupFields;
-
-
-    /* v216 — لوحة الإدارة: اتقسمت من bindEvents زي ما هي، بنفس الترتيب. */
+/* v216 — لوحة الإدارة: اتقسمت من bindEvents زي ما هي، بنفس الترتيب. */
     function bindAdminPanelEvents() {
       document.getElementById("btnSaveUiConfig").addEventListener("click", guard(() => {
         if (!requirePerm("admin.manage_ui", "ليس لديك صلاحية تعديل إعدادات الواجهة")) return;
@@ -803,7 +498,7 @@
         if (!val) return;
         const codeField=document.getElementById("lookupBranchCodeInput"), code=codeField.value.trim();
         let spec, key=type+":"+(type==="branch" ? code : val);
-        if (pendingLookupCreates.has(key)) return;
+        if (root.pendingLookupCreates.has(key)) return;
         if (type==="branch") {
           if (!/^[1-9]\d{0,2}$/.test(code)) { showToast("كود الفرع يجب أن يكون من رقم إلى 3 أرقام وألا يبدأ بصفر"); return; }
           if (lookupAdminList("branch").some(b=>String(b.code)===String(code))) { showToast("كود الفرع مستخدم بالفعل"); return; }
@@ -814,7 +509,7 @@
           if (lookupAdminList(type).some(x=>x.value===val)) { showToast("القيمة دي موجودة بالفعل في القائمة"); return; }
           spec.value=val;
         }
-        pendingLookupCreates.add(key);
+        root.pendingLookupCreates.add(key);
         enqueueWrite("إضافة عنصر للقائمة المرجعية",async()=>{
           try {
             const saved=await dbInsert(spec.table,spec.row);
@@ -827,7 +522,7 @@
             if (field.value.trim()===val) field.value="";
             if (type==="branch" && codeField.value.trim()===code) codeField.value="";
             saveState(); renderAll(); showToast("تمت إضافة السجل بعد تأكيد الحفظ");
-          } finally { pendingLookupCreates.delete(key); }
+          } finally { root.pendingLookupCreates.delete(key); }
         });
       }));
       document.getElementById("btnCreateUser").addEventListener("click", guard(async () => {
@@ -913,5 +608,16 @@
       document.getElementById("btnCancelPermsModal").addEventListener("click", guard(closePermsModal));
     }
 
+  /* الأسماء اللي بره الملف بينادي عليها */
+  root.setNewUserMessage = setNewUserMessage;
+  root.permsForRoleId = permsForRoleId;
+  root.callAdminUserFunction = callAdminUserFunction;
+  root.activeAdminCount = activeAdminCount;
+  root.passwordModalTargetId = passwordModalTargetId;
+  root.setPasswordMessage = setPasswordMessage;
+  root.passwordErrorText = passwordErrorText;
+  root.resetPasswordModalFields = resetPasswordModalFields;
+  root.NAV_INSERT_FALLBACKS = NAV_INSERT_FALLBACKS;
+  root.buildNavInsertRow = buildNavInsertRow;
   root.bindAdminPanelEvents = bindAdminPanelEvents;
-  })(window);
+})(window);
