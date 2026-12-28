@@ -2512,3 +2512,39 @@ body.dark-mode .wvt-down { color: #93b4d6; }
   #screen-volume .card { box-shadow: none; border: 1px solid #cbd5e1; break-inside: avoid; page-break-inside: avoid; }
   .wvt-row:hover td { background: transparent; }
 }
+
+/* ===== v248 — الشكل ما يبوظش لما نافذة البرنامج تصغر =====
+   الشريط فوق الجدول كان بيمنع اللف (nowrap) فكان بيطلع بره الكارت ويعدّي
+   على القايمة الجانبية، وخلايا الجدول كانت بتطلع نصها بره الخانة. */
+@media (max-width: 1280px) {
+  #screen-errors .card-title { flex-direction: column; align-items: stretch; row-gap: 8px; }
+  .branch-actions-bar { flex-wrap: wrap; row-gap: 8px; width: 100%; }
+  .branch-actions-bar select,
+  .branch-actions-bar input { flex: 1 1 150px; min-width: 0; max-width: 100% !important; }
+  .branch-actions-bar button { flex: 0 1 auto; white-space: normal; }
+  #screen-errors .card-title { row-gap: 8px; }
+}
+@media (max-width: 1100px) {
+  #errorsSheetTable th,
+  #errorsSheetTable td,
+  #errorsSheetTable td:nth-child(3) { white-space: normal; overflow-wrap: anywhere; }
+  #errorsSheetTable td:last-child { position: static; box-shadow: none; min-width: 96px; }
+  #errorsSheetTable td:last-child button {
+    width: 100%; min-width: 0; margin: 0 0 4px !important;
+    white-space: normal; overflow-wrap: anywhere; line-height: 1.35;
+  }
+  .table-wrap { overflow-x: auto; }
+}
+@media (max-width: 900px) {
+  /* القواعد القديمة اللي بعد سطر ٥٦٠ كانت بتغلب قاعدة العمود الواحد، فالقايمة
+     كانت تفضل جانبية وتزنق المحتوى — بنعيدها هنا لأن البلوك ده آخر الملف */
+  .layout { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .sidebar { flex-direction: row; overflow-x: auto; border-left: none; border-bottom: 1px solid var(--border); padding: 8px; }
+  .nav-btn { width: auto; flex: 0 0 auto; white-space: nowrap; }
+  .topbar { position: static; }
+  .user-controls { justify-content: flex-end; row-gap: 8px; }
+  .content { padding: 10px; }
+  .card { padding: 10px; }
+  .branch-actions-bar select,
+  .branch-actions-bar input { flex: 1 1 100%; }
+}
