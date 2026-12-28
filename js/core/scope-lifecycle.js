@@ -704,6 +704,7 @@
   root.receiptExistingToken = receiptExistingToken;
   root.renderHeaderAndNav = renderHeaderAndNav;
   root.scopeChoice = scopeChoice;
+  root.setScopeChoice = setScopeChoice;
   root.screenRelations = screenRelations;
   root.screenRows = screenRows;
   root.shiftCairoDateStr = shiftCairoDateStr;
