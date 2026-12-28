@@ -655,7 +655,20 @@
     /* v244 — تشخيص مؤقت على الشاشة: كام كود اتسأل عنه وكام رجع، ومثال من الاتنين.
        بيتشال بعد ما نعرف سبب العدّاد اللي واقف على صفر. */
     const cashReceiptDiag = { asked: 0, found: 0, errors: 0, lastError: "", reason: "", sampleAsked: "", sampleFound: "", at: "" };
+    /* v244 — الكود اللي اتسأل عنه ورجع فاضي كان بيفضل متخزن null طول عمر الصفحة،
+       فلو استلمت الكود بعد كده العدّاد يفضل يقول ناقص لحد ما تعمل ريفريش كامل.
+       بقى كل سؤال جديد بيبدأ من غير السلبيات القديمة، والاستلام بيمسح كوده فورًا. */
+    function cashDropReceiptMisses() {
+      const drop = [];
+      cashFetchedReceipts.forEach(function (v, k) { if (!v) drop.push(k); });
+      drop.forEach(function (k) { cashFetchedReceipts.delete(k); });
+    }
+    function cashForgetReceipt(code) {
+      const d = cashDigits(code);
+      if (d) cashFetchedReceipts.delete(d);
+    }
     async function cashEnsureReceipts(codes) {
+      cashDropReceiptMisses();
       cashReceiptDiag.asked = 0;
       cashReceiptDiag.found = 0;
       cashReceiptDiag.errors = 0;
@@ -899,6 +912,8 @@
   root.cashEnsureReceipts = cashEnsureReceipts;
   root.cashReportCodesForReceipts = cashReportCodesForReceipts;
   root.cashReceiptDiag = cashReceiptDiag;
+  root.cashForgetReceipt = cashForgetReceipt;
+  root.cashDropReceiptMisses = cashDropReceiptMisses;
   root.cashSniffKind = cashSniffKind;
   root.cashChildDir = cashChildDir;
   root.cashPickFolder = cashPickFolder;
