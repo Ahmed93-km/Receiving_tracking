@@ -184,7 +184,6 @@ function renderRelationsReceived() {
   root.export6ColSheetCsv = export6ColSheetCsv;
   root.relationPatientName = relationPatientName;
   root.renderRelationsTable = renderRelationsTable;
-  root.relationReceiptsPending = relationReceiptsPending;
   root.canUpdateDispatchRow = canUpdateDispatchRow;
   root.canChangeDispatchBranch = canChangeDispatchBranch;
   root.exceptionsCompletedShown = exceptionsCompletedShown;
