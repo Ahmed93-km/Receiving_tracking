@@ -55,8 +55,9 @@
     }
 
     function cashIdbPut(storeName, value) {
-      /* v140 — محتوى تقرير الأسعار مش بيتحفظ على الجهاز: بيتقرا ويتستخدم وبس */
-      if (storeName === CASH_IDB_REPORTS) return Promise.resolve(false);
+      /* v249 — ملف التقرير بيرجع يتخزن على الجهاز (كان ممنوع من v140)، عشان
+         التقرير يفضل مقروء بعد الريفريش من غير ما تختاره من جديد.
+         الحجم بيتحكم فيه cashPersistReport: آخر ٥ تقارير بس. */
       return cashIdbOpen().then(function (db) {
         return new Promise(function (resolve, reject) {
           const tx = db.transaction(storeName, "readwrite");
@@ -112,7 +113,16 @@
           branchCode: (cashReportBranchOf(entry).code || ""),
           buffer: buffer
         });
-        const rows = await cashIdbAll(CASH_IDB_REPORTS);
+        let rows = await cashIdbAll(CASH_IDB_REPORTS);
+        /* v249 — آخر ٥ تقارير بس: الأقدم بيتشال عشان مساحة الجهاز تفضل صغيرة */
+        if (rows.length > 5) {
+          rows.sort(function (a, b) { return String(a.at || "").localeCompare(String(b.at || "")); });
+          const extra = rows.slice(0, rows.length - 5);
+          for (let i = 0; i < extra.length; i++) {
+            try { await cashIdbDelete(CASH_IDB_REPORTS, extra[i].id); } catch (e2) {}
+          }
+          rows = await cashIdbAll(CASH_IDB_REPORTS);
+        }
         cashSavedReportsCount = rows.length;
       } catch (e) {
         /* التخزين مش متاح (وضع خاص أو مساحة ممتلئة): الشغل بيكمل عادي */
