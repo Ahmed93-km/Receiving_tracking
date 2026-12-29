@@ -1,13 +1,13 @@
-/* ===== v255 — «افتح بحث LDM» =====
+/* ===== v256 — «انسخ كود LDM» =====
    ملف مستقل عشان أي شغل على شاشة الاستلام ما يلمسوش.
    زرار جانب خانة الباركود في شاشة الاستلام: بياخد الكود اللي في الخانة،
    بيفتح صفحة بحث LDM في تاب جديد، وبينسخ الكود كمان — فالصقه في خانة
    Acc. No. بـCtrl+V.
-   الصفحة الصح SearchRegistrations.aspx — من غير أي متغيرات في اللينك.
-   الفتح بيتم من لينك <a> بـreferrerPolicy = unsafe-url، لأن التطبيق على
-   https وLDM على http، والمتصفح بيمنع الـReferer في الحالة دي، وسيرفر
-   LDM بيرجّع محتوى متشفّر لما الطلب ييجي من غيره.
-   الأوردر نفسه (RegistrationDetails.aspx?RegId=) مالوش طريق من الكود،
+   ليه مش بيفتح صفحة LDM: جلسة LDM متمنوعة على أي فتح جاي من موقع تاني
+   (نفس فكرة SameSite=Strict)، فالصفحة بترجع محتوى متشفّر. الفتح من داخل
+   LDM أو بالكتابة في شريط العنوان بس هو اللي بيشتغل.
+   فدور الزرار: ينسخ الكود، وتفتح بحث LDM في تاب ثابت عندك وتلصقه بـCtrl+V.
+   والأوردر نفسه (RegistrationDetails.aspx?RegId=) مالوش طريق من الكود،
    لأن الـRegId رقم داخلي في LDM: لازم Search وبعدها View Details. */
 (function (root) {
   'use strict';
@@ -49,23 +49,8 @@
   function openLdmSearch() {
     var code = codeNow();
     if (!code) { toast("اكتب أو امسح كود التحويل الأول"); return; }
-    var opened = false;
-    try {
-      var a = document.createElement("a");
-      a.href = LDM_SEARCH_URL;
-      a.target = "_blank";
-      a.rel = "noopener";
-      try { a.referrerPolicy = "unsafe-url"; } catch (e) {}
-      a.style.display = "none";
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      opened = true;
-    } catch (e) { opened = false; }
     copyText(code).then(function () {
-      toast(opened
-        ? "فتحت بحث LDM — الكود " + code + " متنسخ، الصقه في خانة Acc. No. بـCtrl+V"
-        : "المتصفح منع فتح تاب جديد — اسمح بالنوافذ المنبثقة، والكود اتنسخ على أي حال");
+      toast("الكود " + code + " متنسخ — افتح بحث LDM والصقه في خانة Acc. No. بـCtrl+V");
     });
   }
 
@@ -77,8 +62,8 @@
     btn.type = "button";
     btn.id = "btnOpenInLdm";
     btn.className = "btn-outline";
-    btn.textContent = "افتح بحث LDM";
-    btn.title = "بيفتح بحث LDM وبينسخ كود التحويل للصقه في خانة Acc. No.";
+    btn.textContent = "انسخ كود LDM";
+    btn.title = "بينسخ كود التحويل عشان تلصقه في خانة Acc. No. في LDM";
     btn.style.cssText = "margin-top:6px;padding:6px 12px;font-size:12px;";
     btn.addEventListener("click", guard(function () { openLdmSearch(); }));
     f.parentNode.insertBefore(btn, f.nextSibling);
