@@ -1,18 +1,14 @@
-/* ===== v251 — «افتح الأوردر في LDM» =====
+/* ===== v252 — «انسخ كود LDM» =====
    ملف مستقل عشان أي شغل على شاشة الاستلام ما يلمسوش.
-   زرار جانب خانة الباركود في شاشة الاستلام: بياخد الكود اللي في الخانة،
-   بيفتح صفحة بحث LDM، وبينسخ الكود — فالصقه في خانة Acc. No. بـCtrl+V
-   ودوس Search.
-   ليه مش بنبعت الكود في اللينك: صفحة البحث ما بتاخدش ?AccNo=، وردّت مرة
-   بمحتوى متشفّر بدل الصفحة، فبنفتح الصفحة نضيفة والكود على الكليبورد.
-   العنوان من شبكة الشركة الداخلية. */
+   زرار جانب خانة الباركود في شاشة الاستلام: بياخد الكود اللي في الخانة
+   وينسخه على الكليبورد، تروح لـLDM وتلصقه في خانة Acc. No. بـCtrl+V.
+   ليه مش بيفتح صفحة LDM: صفحة البحث ما بتفتحش من لينك مباشر — السيرفر
+   بيرجّع محتوى متشفّر بدل الصفحة، فالفتح يدوي والكود جاهز على الكليبورد. */
 (function (root) {
   'use strict';
   var guard = (root.AlfaBoundary && typeof root.AlfaBoundary.scope === "function")
     ? root.AlfaBoundary.scope('ldm-open-button.js', 'receiving')
     : function (fn) { return fn; };
-
-  var LDM_SEARCH_URL = "http://192.9.200.74/ldm/Pages/Registration/SearchRegistrations.aspx";
 
   function field() { return document.getElementById("barcodeInput"); }
 
@@ -43,15 +39,11 @@
     return Promise.resolve();
   }
 
-  function openOrderInLdm() {
+  function copyLdmCode() {
     var code = codeNow();
     if (!code) { toast("اكتب أو امسح كود التحويل الأول"); return; }
-    var win = null;
-    try { win = window.open(LDM_SEARCH_URL, "_blank", "noopener"); } catch (e) { win = null; }
     copyText(code).then(function () {
-      toast(win
-        ? "فتحت بحث LDM — الكود " + code + " متنسخ، الصقه في خانة Acc. No. بـCtrl+V ودوس Search"
-        : "المتصفح منع فتح تاب جديد — اسمح بالنوافذ المنبثقة، والكود اتنسخ على أي حال");
+      toast("الكود " + code + " متنسخ — الصقه في خانة Acc. No. في LDM بـCtrl+V");
     });
   }
 
@@ -63,14 +55,15 @@
     btn.type = "button";
     btn.id = "btnOpenInLdm";
     btn.className = "btn-outline";
-    btn.textContent = "افتح الأوردر في LDM";
-    btn.title = "بيفتح بحث LDM وبينسخ الكود للصقه في خانة Acc. No.";
+    btn.textContent = "انسخ كود LDM";
+    btn.title = "بينسخ كود التحويل عشان تلصقه في خانة Acc. No. في LDM";
     btn.style.cssText = "margin-top:6px;padding:6px 12px;font-size:12px;";
-    btn.addEventListener("click", guard(function () { openOrderInLdm(); }));
+    btn.addEventListener("click", guard(function () { copyLdmCode(); }));
     f.parentNode.insertBefore(btn, f.nextSibling);
   }
 
-  root.openOrderInLdm = openOrderInLdm;
+  root.copyLdmCode = copyLdmCode;
+  root.openOrderInLdm = copyLdmCode;
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", guard(placeButton));
