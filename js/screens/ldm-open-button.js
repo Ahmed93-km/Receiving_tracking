@@ -1,8 +1,10 @@
-/* ===== v250 — «افتح الأوردر في LDM» =====
+/* ===== v251 — «افتح الأوردر في LDM» =====
    ملف مستقل عشان أي شغل على شاشة الاستلام ما يلمسوش.
    زرار جانب خانة الباركود في شاشة الاستلام: بياخد الكود اللي في الخانة،
-   بيفتح صفحة بحث LDM بالكود في اللينك، وبينسخ الكود كمان — فلو البحث ما
-   عبّاش خانة Acc. No. لوحده، الصقه بـCtrl+V.
+   بيفتح صفحة بحث LDM، وبينسخ الكود — فالصقه في خانة Acc. No. بـCtrl+V
+   ودوس Search.
+   ليه مش بنبعت الكود في اللينك: صفحة البحث ما بتاخدش ?AccNo=، وردّت مرة
+   بمحتوى متشفّر بدل الصفحة، فبنفتح الصفحة نضيفة والكود على الكليبورد.
    العنوان من شبكة الشركة الداخلية. */
 (function (root) {
   'use strict';
@@ -44,12 +46,11 @@
   function openOrderInLdm() {
     var code = codeNow();
     if (!code) { toast("اكتب أو امسح كود التحويل الأول"); return; }
-    var url = LDM_SEARCH_URL + "?AccNo=" + encodeURIComponent(code);
     var win = null;
-    try { win = window.open(url, "_blank", "noopener"); } catch (e) { win = null; }
+    try { win = window.open(LDM_SEARCH_URL, "_blank", "noopener"); } catch (e) { win = null; }
     copyText(code).then(function () {
       toast(win
-        ? "فتحت بحث LDM بالكود " + code + " — ولو الخانة ما اتعبّتش لوحدها، الكود متنسخ الصقه بـCtrl+V"
+        ? "فتحت بحث LDM — الكود " + code + " متنسخ، الصقه في خانة Acc. No. بـCtrl+V ودوس Search"
         : "المتصفح منع فتح تاب جديد — اسمح بالنوافذ المنبثقة، والكود اتنسخ على أي حال");
     });
   }
@@ -63,7 +64,7 @@
     btn.id = "btnOpenInLdm";
     btn.className = "btn-outline";
     btn.textContent = "افتح الأوردر في LDM";
-    btn.title = "بيفتح بحث LDM بكود التحويل اللي في الخانة";
+    btn.title = "بيفتح بحث LDM وبينسخ الكود للصقه في خانة Acc. No.";
     btn.style.cssText = "margin-top:6px;padding:6px 12px;font-size:12px;";
     btn.addEventListener("click", guard(function () { openOrderInLdm(); }));
     f.parentNode.insertBefore(btn, f.nextSibling);
