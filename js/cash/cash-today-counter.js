@@ -96,6 +96,74 @@
       return cashState.ajelModal && cashState.ajelModal.showAll ? stats.rows : stats.missing;
     }
 
+    /* ===== v248 — تحديد في قايمة الآجل =====
+       مش كل الأكواد الناقصة لازم تتضاف كـ«آجل بدون تحويل». القايمة بقى فيها
+       علامة اختيار لكل كود، وكلهم متحددين افتراضيًا، والزرار بياخد المحدد بس. */
+    let ajelPick = null;        /* Set بأكواد المحدد، أو null = كل الظاهر */
+    let ajelPickKey = "";
+
+    function ajelModalKey() {
+      const m = cashState.ajelModal || {};
+      return String(m.branch || "") + "|" + (m.showAll ? "all" : "miss");
+    }
+    /* الصفوف اللي لسه ينفع تتحوّل لأخطاء: مش مستلمة وملهاش قرار */
+    function ajelPickableRows() {
+      const index = cashReceiptIndex();
+      return cashAjelModalRows().filter(function (r) {
+        return !index.get(r.code) && !cashAjelDecision(r.code);
+      });
+    }
+    function ajelPickedRows() {
+      const rows = ajelPickableRows();
+      if (!ajelPick) return rows;
+      return rows.filter(function (r) { return ajelPick.has(String(r.code)); });
+    }
+    function ajelPickPaint() {
+      const body = document.getElementById("ajelModalBody");
+      const modal = document.getElementById("ajelModal");
+      if (!body || !modal) return;
+      const boxes = body.querySelectorAll('[data-ajelpick="row"]');
+      let on = 0;
+      Array.prototype.forEach.call(boxes, function (b) { if (b.checked) on++; });
+      const all = body.querySelector('[data-ajelpick="all"]');
+      if (all) {
+        all.checked = boxes.length > 0 && on === boxes.length;
+        all.indeterminate = on > 0 && on < boxes.length;
+      }
+      const btn = modal.querySelector(".ajel-modal-actions .btn-danger");
+      if (btn) {
+        const base = "أضِفها في الأخطاء — آجل بدون تحويل";
+        btn.textContent = on ? (base + " (" + on + ")") : (base + " — مفيش محدد");
+      }
+    }
+    function ajelPickSync() {
+      const body = document.getElementById("ajelModalBody");
+      if (!body) return;
+      const boxes = body.querySelectorAll('[data-ajelpick="row"]');
+      if (!boxes.length) { ajelPick = null; ajelPickPaint(); return; }
+      const set = new Set();
+      Array.prototype.forEach.call(boxes, function (b) { if (b.checked) set.add(String(b.value)); });
+      ajelPick = set;
+      ajelPickPaint();
+    }
+    function ajelPickBind() {
+      const body = document.getElementById("ajelModalBody");
+      if (!body || body.dataset.ajelPickBound === "1") return;
+      body.dataset.ajelPickBound = "1";
+      body.addEventListener("change", function (e) {
+        const t = e.target;
+        if (!t || !t.getAttribute) return;
+        const kind = t.getAttribute("data-ajelpick");
+        if (kind === "all") {
+          const boxes = body.querySelectorAll('[data-ajelpick="row"]');
+          Array.prototype.forEach.call(boxes, function (b) { b.checked = Boolean(t.checked); });
+        } else if (kind !== "row") {
+          return;
+        }
+        ajelPickSync();
+      });
+    }
+
     window.cashAjelOpenModal = guard(function (showAll) {
       cashState.ajelModal = { open: true, showAll: Boolean(showAll), branch: String(cashState.ajelBranch || "") };
       renderAjelPanel();
@@ -120,21 +188,33 @@
     });
 
     window.cashAjelAddToErrors = guard(function () {
-      const rows = cashAjelPending(cashState.ajelBranch);
-      if (!rows.length) { cashAjelCloseModal(); return; }
+      /* v248 — المحدد بس، مش القايمة كلها */
+      const rows = ajelPickedRows();
+      if (!rows.length) {
+        showToast("مفيش أكواد محددة — علّم على اللي عايز تضيفه");
+        return;
+      }
       rows.forEach(function (row) { cashState.ajelDecisions[row.code] = "error"; });
       cashState.ajelWarning = null;
       cashState.ajelModal = { open: false, showAll: false };
+      ajelPick = null;
+      ajelPickKey = "";
       renderCashScreen();
       showToast("اتحدد " + rows.length + " كود آجل — هيتضافوا لشيت أخطاء الفروع لما تضغط «أضف إلى أخطاء الفروع»");
     });
 
     window.cashAjelDismiss = guard(function () {
-      const rows = cashAjelPending(cashState.ajelBranch);
-      if (!rows.length) { cashAjelCloseModal(); return; }
+      /* v248 — «إلغاء» بياخد المحدد بس، زي زرار الإضافة */
+      const rows = ajelPickedRows();
+      if (!rows.length) {
+        showToast("مفيش أكواد محددة — علّم على اللي عايز تلغيه");
+        return;
+      }
       rows.forEach(function (row) { cashState.ajelDecisions[row.code] = "dismissed"; });
       cashState.ajelWarning = null;
       cashState.ajelModal = { open: false, showAll: false };
+      ajelPick = null;
+      ajelPickKey = "";
       renderCashScreen();
       showToast("اتلغى " + rows.length + " كود آجل من المتابعة");
     });
@@ -339,7 +419,11 @@
             : "الأكواد دي في تقرير الفرع ومفيش لها استلام في البرنامج. اختَر تضيفها في الأخطاء «آجل بدون تحويل» أو تلغيها.");
       }
       const index = cashReceiptIndex();
-      const head = "<th>الكود</th><th>الاسم</th><th>الشركة</th><th>المبلغ</th>" + (showAll ? "<th>الحالة</th>" : "");
+      /* v248 — قايمة الاختيار: مفتاح جديد (فرع/وضع عرض) = كلهم متحددين من الأول */
+      const key = ajelModalKey();
+      if (key !== ajelPickKey) { ajelPickKey = key; ajelPick = null; }
+      const head = '<th style="width:34px;"><input type="checkbox" data-ajelpick="all" checked title="تحديد الكل" aria-label="تحديد كل الأكواد" /></th>' +
+        "<th>الكود</th><th>الاسم</th><th>الشركة</th><th>المبلغ</th>" + (showAll ? "<th>الحالة</th>" : "");
       const rowsHtml = list.length
         ? list.map(function (r) {
           const t = index.get(r.code);
@@ -352,7 +436,12 @@
           const undo = (!t && dec)
             ? ' <button type="button" class="btn-light" style="padding:2px 7px;font-size:10px;" data-onclick="cashAjelUndo(\'' + escapeHtml(r.code) + '\')">تراجع</button>'
             : "";
-          return "<tr>" +
+          const pickable = !t && !dec;
+          const checked = pickable && (!ajelPick || ajelPick.has(String(r.code)));
+          const pickCell = pickable
+            ? '<td style="text-align:center;"><input type="checkbox" data-ajelpick="row" value="' + escapeHtml(r.code) + '"' + (checked ? " checked" : "") + ' aria-label="تحديد ' + escapeHtml(r.display) + '" /></td>'
+            : '<td style="text-align:center;color:var(--muted);">—</td>';
+          return "<tr>" + pickCell +
             '<td dir="ltr" style="text-align:center;">' + escapeHtml(r.display) + "</td>" +
             "<td>" + escapeHtml(r.name) + "</td>" +
             "<td>" + escapeHtml(r.payer) + "</td>" +
@@ -360,9 +449,11 @@
             (showAll ? "<td>" + state + undo + "</td>" : "") +
             "</tr>";
         }).join("")
-        : '<tr><td colspan="' + (showAll ? 5 : 4) + '" class="cash-empty">مفيش أكواد ناقصة.</td></tr>';
+        : '<tr><td colspan="' + (showAll ? 6 : 5) + '" class="cash-empty">مفيش أكواد ناقصة.</td></tr>';
       modalBody.innerHTML = '<div class="table-wrap" style="max-height:44vh;overflow:auto;"><table><thead><tr>' +
         head + "</tr></thead><tbody>" + rowsHtml + "</tbody></table></div>";
+      ajelPickBind();
+      ajelPickPaint();
     }
 
   /* الأسماء اللي بره الملف بينادي عليها (اتأكدنا من كل ملفات js) */
