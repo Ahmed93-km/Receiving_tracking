@@ -59,5 +59,4 @@ root.pendingLookupCreates = new Set();
   root.lookupSpec = lookupSpec;
   root.canWriteLookup = canWriteLookup;
   root.publishSavedLookup = publishSavedLookup;
-  root.pendingLookupCreates = pendingLookupCreates;
 })(window);
