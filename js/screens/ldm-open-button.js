@@ -1,10 +1,12 @@
-/* ===== v254 — «افتح بحث LDM» =====
+/* ===== v255 — «افتح بحث LDM» =====
    ملف مستقل عشان أي شغل على شاشة الاستلام ما يلمسوش.
    زرار جانب خانة الباركود في شاشة الاستلام: بياخد الكود اللي في الخانة،
    بيفتح صفحة بحث LDM في تاب جديد، وبينسخ الكود كمان — فالصقه في خانة
    Acc. No. بـCtrl+V.
-   الصفحة الصح SearchRegistrations.aspx — من غير أي متغيرات في اللينك،
-   لأن ?AccNo= بيرجّع محتوى متشفّر بدل الصفحة.
+   الصفحة الصح SearchRegistrations.aspx — من غير أي متغيرات في اللينك.
+   الفتح بيتم من لينك <a> بـreferrerPolicy = unsafe-url، لأن التطبيق على
+   https وLDM على http، والمتصفح بيمنع الـReferer في الحالة دي، وسيرفر
+   LDM بيرجّع محتوى متشفّر لما الطلب ييجي من غيره.
    الأوردر نفسه (RegistrationDetails.aspx?RegId=) مالوش طريق من الكود،
    لأن الـRegId رقم داخلي في LDM: لازم Search وبعدها View Details. */
 (function (root) {
@@ -47,10 +49,21 @@
   function openLdmSearch() {
     var code = codeNow();
     if (!code) { toast("اكتب أو امسح كود التحويل الأول"); return; }
-    var win = null;
-    try { win = window.open(LDM_SEARCH_URL, "_blank", "noopener"); } catch (e) { win = null; }
+    var opened = false;
+    try {
+      var a = document.createElement("a");
+      a.href = LDM_SEARCH_URL;
+      a.target = "_blank";
+      a.rel = "noopener";
+      try { a.referrerPolicy = "unsafe-url"; } catch (e) {}
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      opened = true;
+    } catch (e) { opened = false; }
     copyText(code).then(function () {
-      toast(win
+      toast(opened
         ? "فتحت بحث LDM — الكود " + code + " متنسخ، الصقه في خانة Acc. No. بـCtrl+V"
         : "المتصفح منع فتح تاب جديد — اسمح بالنوافذ المنبثقة، والكود اتنسخ على أي حال");
     });
