@@ -376,11 +376,7 @@
         ...dataRows.map((r) => r.map((v) => String(v).replace(/\t|\r?\n/g, " ")).join("\t"))
       ];
       let plainText = plainLines.join("\n");
-
-      /* v244 — التحويلات الناقصة بتتضاف تحت الجدول في نفس النسخة */
-      if (missingCodes.length) {
-        plainText += "\n\n" + missingTitle + "\n" + missingCodes.join("\n");
-      }
+      /* v246 — التحويلات الناقصة بتظهر في نافذة التأكيد بس، مش بتتنسخ مع الجدول */
 
       const htmlTable = `
         <table dir="rtl" border="1" cellpadding="6" cellspacing="0" style="border-collapse:collapse;font-family:Cairo,Tahoma,sans-serif;font-size:12px;text-align:right;">
@@ -400,18 +396,12 @@
         </table>
       `;
 
-      const missingHtml = missingCodes.length
-        ? '<p dir="rtl" style="font-family:Cairo,Tahoma,sans-serif;font-size:12px;margin-top:10px;"><b>' +
-          escapeHtml(missingTitle) + "</b><br>" + missingCodes.map((c) => escapeHtml(c)).join(" · ") + "</p>"
-        : "";
-      const htmlWithMissing = htmlTable + missingHtml;
-
       let copied = false;
       if (navigator.clipboard && window.ClipboardItem) {
         try {
           const item = new ClipboardItem({
             "text/plain": new Blob([plainText], { type: "text/plain;charset=utf-8" }),
-            "text/html": new Blob([htmlWithMissing], { type: "text/html;charset=utf-8" })
+            "text/html": new Blob([htmlTable], { type: "text/html;charset=utf-8" })
           });
           await navigator.clipboard.write([item]);
           copied = true;
@@ -664,7 +654,20 @@
               }
             } catch (e) {}
             await loadEverything();
-            ['errAccN','errPatientName','errContract','errMistakeSelect','errNotes'].forEach(id=>document.getElementById(id).value='');
+            /* v247 — دالة القاعدة ما بتاخدش نوع العمل، فبنسجّله على السطر اللي
+               لسه اتسجل بدل ما النوع يضيع في مسار الاستلام. */
+            if (workType) {
+              try {
+                const freshErr = (state.errors || []).find(function (e) {
+                  return String(e.accN) === String(accN) && !e.workType && !e.archived;
+                });
+                if (freshErr) {
+                  await dbUpdate("transfer_errors", freshErr.id, { work_type: workType });
+                  freshErr.workType = workType;
+                }
+              } catch (e) {}
+            }
+            ['errAccN','errPatientName','errContract','errMistakeSelect','errNotes','errWorkType'].forEach(id=>document.getElementById(id).value='');
             /* v145 — نفس القاعدة: السطر الجديد يبان في الشيت فورًا */
             const errFilterAfterRpc = document.getElementById('filterErrorBranch');
             if (errFilterAfterRpc && errFilterAfterRpc.value && String(errFilterAfterRpc.value) !== String(bCode)) errFilterAfterRpc.value = '';
@@ -708,6 +711,11 @@
             saved = await dbInsert("transfer_errors", retryRow);
           }
           errorRecord.id = saved.id;
+          /* v247 — لو الإدراج رجع من غير عمود work_type (fallback)، النوع بيتكتب
+             بتحديث مباشر على السطر اللي اتسجل، عشان النوع ما يضيعش أبدًا. */
+          if (workType) {
+            try { await dbUpdate("transfer_errors", saved.id, { work_type: workType }); } catch (e) {}
+          }
           stateStore.update("errors.errorSaved", function () { state.errors.unshift(errorRecord); });
 
         addLifecycleEvent(accN, "ERROR_LOGGED", "تسجيل خطأ على الكود", `${mistake} | ${notes}`, branch);
