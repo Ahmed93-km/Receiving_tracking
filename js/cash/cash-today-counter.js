@@ -319,8 +319,13 @@
       } else if (!stats.report) {
         counts.innerHTML = todaySpan;
       } else {
+        /* v251 — الأكواد اللي اتصرف فيها (اتضافت في الأخطاء أو اتلغت) كانت
+           بتتشال من «ناقص» من غير ما تبان، فالأرقام مكانتش بتجمع:
+           متوقع ١٥ = مستلم ٤ + ناقص ٠. بقى ليها عدّاد لوحده. */
+        const handled = Math.max(0, stats.rows.length - stats.received.length - stats.missing.length);
         counts.innerHTML = '<span>أجل متوقع ' + stats.rows.length + "</span>" +
           '<span class="ajel-sep">·</span><span>مستلم ' + stats.received.length + "</span>" +
+          (handled ? '<span class="ajel-sep">·</span><span>اتصرف ' + handled + "</span>" : "") +
           '<span class="ajel-sep">·</span><span class="' + (stats.missing.length ? "cash-miss" : "") + '">ناقص ' + stats.missing.length + "</span>" +
           '<span class="ajel-sep">·</span>' + todaySpan;
       }
