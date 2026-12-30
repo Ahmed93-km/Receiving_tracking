@@ -18,6 +18,9 @@
     let transferCaseTargetId = null;
 
 let transferCaseOpener = null;
+    /* v255 — لما سطر الخطأ يكون يدوي ومفيش له تحويل، الزرار بينشئ التحويل من
+       بيانات السطر وينزّله في خطوة واحدة بدل ما يرفض. */
+    let transferCaseWillCreate = false;
 
 function transferCaseIssue(message) {
       const el = document.getElementById("transferCaseIssue");
@@ -101,7 +104,8 @@ window.openTransferCaseModal = async function (id) {
       if (!err) { showToast("مش لاقي سجل الخطأ ده في الصفحة. حدّث الصفحة وجرّب تاني"); return; }
       if (!requirePerm("dispatch.create", "ليس لديك صلاحية إنزال التحويلات")) return;
       if (errorIsClosed(err)) { showToast("السجل ده مقفول خلاص ومينفعش يتحول تاني"); return; }
-      const transfer = await linkedTransferForError(err);
+      let transfer = await linkedTransferForError(err);
+      transferCaseWillCreate = false;
       if (!transfer) {
         /* v253 — لو التحويل موجود بس في الأرشيف، الرسالة القديمة كانت بتقول
            «مفيش تحويل» وده بيضلّله. بنفرّق بين الحالتين. */
@@ -110,8 +114,14 @@ window.openTransferCaseModal = async function (id) {
           showToast("التحويل موجود بس في الأرشيف — رجّعه من شاشة الأرشيف الأول وبعدين انزّله.");
           return;
         }
-        showToast("مفيش تحويل بالكود ده في القاعدة، والإنزال محتاج تحويل موجود — استخدم «تعديل الحالة» الأول.");
-        return;
+        /* v255 — سطر يدوي مالوش تحويل: بننشئه وقت الإنزال بدل ما نرفض. */
+        if (err.transferId == null) {
+          transferCaseWillCreate = true;
+          transfer = { id: null, status: "pending_error", branchCode: err.branchCode };
+        } else {
+          showToast("مفيش تحويل بالكود ده في القاعدة، والإنزال محتاج تحويل موجود — استخدم «تعديل الحالة» الأول.");
+          return;
+        }
       }
       if (!["cancelled", "pending_error", "pending_relations"].includes(transfer.status)) {
         showToast("الإنزال متاح للتحويل الملغي أو معلق الخطأ أو معلق العلاقات فقط.");
@@ -124,7 +134,9 @@ window.openTransferCaseModal = async function (id) {
       const tcText = document.getElementById("transferCaseText");
       if (tcText) {
         tcText.innerHTML = [
-          "الكود " + err.accN + " استلمته قبل كده — الحالة الحالية: " + tcStatus + ".",
+          transferCaseWillCreate
+            ? "الكود " + err.accN + " مسجل كخطأ يدوي ومفيش له تحويل في القاعدة — هيتعمل له تحويل وينزل للفرع في نفس الخطوة."
+            : "الكود " + err.accN + " استلمته قبل كده — الحالة الحالية: " + tcStatus + ".",
           lastMovementText(err.accN),
           "هيتنزل للفرع المختار ويتسجل في «سجل إنزال التحويلات للفروع»، وسجل الخطأ هيتقفل كـ«تم تحويل الحالة». السبب/الملاحظات اختياري."
         ].filter(Boolean).map(escapeHtml).join("<br>");
@@ -146,6 +158,7 @@ window.openTransferCaseModal = async function (id) {
 
 window.closeTransferCaseModal = function () {
       transferCaseTargetId = null;
+      transferCaseWillCreate = false;
       const modal = document.getElementById("transferCaseModal");
       if (modal) modal.classList.remove("open");
       const back = transferCaseOpener;
@@ -158,7 +171,41 @@ window.confirmTransferCase = async function () {
       if (!err) { window.closeTransferCaseModal(); return; }
       if (!requirePerm("dispatch.create", "ليس لديك صلاحية إنزال التحويلات")) return;
       if (errorIsClosed(err)) { transferCaseIssue("السجل ده مقفول خلاص."); return; }
-      const transfer = await linkedTransferForError(err);
+      let transfer = await linkedTransferForError(err);
+      if (!transfer && transferCaseWillCreate) {
+        /* v255 — إنشاء التحويل من سطر الخطأ اليدوي، بنفس شكل «تعديل الحالة». */
+        const mkUser = getCurrentUser();
+        const mkNow = nowIso();
+        const mkParsed = (typeof parseCode === "function") ? parseCode(err.accN) : null;
+        const newRow = {
+          id: uuid(),
+          barcode_full: err.accN,
+          entry_method: "manual",
+          branch_code: String(err.branchCode),
+          branch_name: err.branch || null,
+          code_year: (mkParsed && mkParsed.year) || null,
+          code_month: (mkParsed && Number(mkParsed.month)) || null,
+          sequence_no: (mkParsed && mkParsed.seq) || null,
+          status: "pending_error",
+          received_by: mkUser.id || null,
+          received_at: mkNow,
+          updated_by: mkUser.id || null,
+          updated_at: mkNow,
+          is_archived: false
+        };
+        try {
+          const mkSaved = await dbInsert("transfers", newRow);
+          const mkId = isPositiveDbInteger(mkSaved && mkSaved.id) ? mkSaved.id : null;
+          if (!mkId) throw new Error("التحويل ما اتحفظش");
+          try {
+            await dbUpdate("transfer_errors", err.id, { transfer_id: mkId, updated_by: mkUser.id || null, updated_at: mkNow });
+          } catch (e) {}
+          transfer = { id: mkId, status: "pending_error", branchCode: err.branchCode };
+        } catch (mkErr) {
+          transferCaseIssue("تعذر إنشاء التحويل: " + pgErrorText(mkErr));
+          return;
+        }
+      }
       if (!transfer) { transferCaseIssue("مفيش تحويل بالكود ده في القاعدة، فالإنزال مش ممكن من هنا."); return; }
       if (!["cancelled", "pending_error", "pending_relations"].includes(transfer.status)) {
         transferCaseIssue("حالة التحويل الحالية مش بتسمح بالإنزال.");
