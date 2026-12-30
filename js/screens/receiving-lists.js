@@ -102,15 +102,21 @@ async function fetchTransferByCode(code) {
         if (!raw && typeof parseCode === "function") {
           const parsed = parseCode(key);
           if (parsed && parsed.valid) {
+            /* بنجيب صفوف الفرع/الشهر ده كلها وبطابق التسلسل في الواجهة، عشان
+               التسلسل متخزن نص وممكن يكون بأصفار زيادة (00125) أو من غيرها. */
             const res2 = await sb.from("transfers").select("*")
               .eq("branch_code", Number(parsed.branchCode))
               .eq("code_year", Number(parsed.year))
               .eq("code_month", Number(parsed.month))
-              .eq("sequence_no", String(parsed.seq))
               .order("received_at", { ascending: false })
-              .limit(1);
+              .limit(300);
             if (res2 && res2.error) throw res2.error;
-            raw = res2 && res2.data && res2.data[0] ? res2.data[0] : null;
+            const wantSeq = String(parsed.seq == null ? "" : parsed.seq).replace(/^0+/, "");
+            const rows2 = (res2 && res2.data) || [];
+            raw = rows2.find(function (r) {
+              const rowSeq = String(r.sequence_no == null ? "" : r.sequence_no).replace(/^0+/, "");
+              return rowSeq === wantSeq;
+            }) || null;
           }
         }
         const row = raw ? mapTransferRow(raw) : null;
