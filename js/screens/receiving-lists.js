@@ -83,6 +83,23 @@ function openExceptionMessage(info) {
       return text + ". عدّل السطر الموجود في «سجل الاستثناءات» بدل ما تعمل واحد جديد.";
     }
 
+async function fetchTransferById(id) {
+      const key = id == null ? "" : String(id);
+      if (!key) return null;
+      if (codeTransferCache.has("id:" + key)) return codeTransferCache.get("id:" + key);
+      try {
+        const res = await sb.from("transfers").select("*").eq("id", key).limit(1);
+        if (res && res.error) throw res.error;
+        const raw = res && res.data && res.data[0] ? res.data[0] : null;
+        const row = raw ? mapTransferRow(raw) : null;
+        if (row) codeTransferCache.set("id:" + key, row);
+        return row;
+      } catch (error) {
+        showWriteIssue(activeScreen, writeIssueText("قراءة التحويل", error));
+        return null;
+      }
+    }
+
 async function fetchTransferByCode(code) {
       const key = String(code || "");
       if (!key) return null;
@@ -418,6 +435,7 @@ function getFilteredErrorsForSelectedBranch() {
   root.fetchOpenException = fetchOpenException;
   root.openExceptionMessage = openExceptionMessage;
   root.fetchTransferByCode = fetchTransferByCode;
+  root.fetchTransferById = fetchTransferById;
   root.markCodeDispatched = markCodeDispatched;
   root.rememberFetchedTransfer = rememberFetchedTransfer;
   root.codeChildren = codeChildren;
