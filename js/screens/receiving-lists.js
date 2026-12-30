@@ -90,22 +90,28 @@ async function fetchTransferByCode(code) {
       if (local) return local;
       if (codeTransferCache.has(key)) return codeTransferCache.get(key);
       try {
-        let res = await sb.from("transfers").select("*")
+        const res = await sb.from("transfers").select("*")
           .eq("barcode_full", key)
           .order("received_at", { ascending: false })
           .limit(1);
         if (res && res.error) throw res.error;
         let raw = res && res.data && res.data[0] ? res.data[0] : null;
-        /* v253 — بعض الصفوف القديمة اتخزنت وعمود barcode_full فاضي والكود في
-           عمود barcode. من غير المحاولة دي البرنامج كان بيقول «مفيش تحويل»
-           وده مش صح. */
-        if (!raw) {
-          const res2 = await sb.from("transfers").select("*")
-            .eq("barcode", key)
-            .order("received_at", { ascending: false })
-            .limit(1);
-          if (res2 && res2.error) throw res2.error;
-          raw = res2 && res2.data && res2.data[0] ? res2.data[0] : null;
+        /* v253 — لو الكود مش مطابق حرفيًا (مسافات، تنسيق مختلف، أو صف قديم)،
+           بندوّر على أجزاء الكود نفسه: الفرع + السنة + الشهر + التسلسل.
+           الأعمدة دي موجودة في الجدول، وبها نلاقي التحويل مهما كان شكل الكود. */
+        if (!raw && typeof parseCode === "function") {
+          const parsed = parseCode(key);
+          if (parsed && parsed.valid) {
+            const res2 = await sb.from("transfers").select("*")
+              .eq("branch_code", Number(parsed.branchCode))
+              .eq("code_year", Number(parsed.year))
+              .eq("code_month", Number(parsed.month))
+              .eq("sequence_no", String(parsed.seq))
+              .order("received_at", { ascending: false })
+              .limit(1);
+            if (res2 && res2.error) throw res2.error;
+            raw = res2 && res2.data && res2.data[0] ? res2.data[0] : null;
+          }
         }
         const row = raw ? mapTransferRow(raw) : null;
         if (row) codeTransferCache.set(key, row);
