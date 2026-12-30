@@ -90,12 +90,23 @@ async function fetchTransferByCode(code) {
       if (local) return local;
       if (codeTransferCache.has(key)) return codeTransferCache.get(key);
       try {
-        const res = await sb.from("transfers").select("*")
+        let res = await sb.from("transfers").select("*")
           .eq("barcode_full", key)
           .order("received_at", { ascending: false })
           .limit(1);
         if (res && res.error) throw res.error;
-        const raw = res && res.data && res.data[0] ? res.data[0] : null;
+        let raw = res && res.data && res.data[0] ? res.data[0] : null;
+        /* v253 — بعض الصفوف القديمة اتخزنت وعمود barcode_full فاضي والكود في
+           عمود barcode. من غير المحاولة دي البرنامج كان بيقول «مفيش تحويل»
+           وده مش صح. */
+        if (!raw) {
+          const res2 = await sb.from("transfers").select("*")
+            .eq("barcode", key)
+            .order("received_at", { ascending: false })
+            .limit(1);
+          if (res2 && res2.error) throw res2.error;
+          raw = res2 && res2.data && res2.data[0] ? res2.data[0] : null;
+        }
         const row = raw ? mapTransferRow(raw) : null;
         if (row) codeTransferCache.set(key, row);
         return row;
