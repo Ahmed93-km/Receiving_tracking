@@ -1,4 +1,4 @@
-/* ===== v216 — لوحة الآجل في شاشة الاستلام =====
+/* ===== v250 — لوحة الآجل في شاشة الاستلام =====
    اتنقلت من js/core/05-main-app.js زي ما هي (كانت سطور 3163–3304 قبل النقل)،
    من غير أي تغيير في المنطق. مداخل التنفيذ ملفوفة بحارس
    js/core/error-boundary.js، واسم الشاشة في السجل cashreview. */
@@ -61,6 +61,21 @@
         for (let i = list.length - 1; i >= 0; i--) {
           const nm = window.AlfaCore.normalizeArabic(cashReportBranchOf(list[i]).name);
           if (nm && (nm === target || nm.indexOf(target) !== -1 || target.indexOf(nm) !== -1)) return list[i];
+        }
+      }
+      /* v250 — ملف Work amount واحد ممكن يكون فيه أكواد فروع كتير (زي ملف ٣٣ فرع)،
+         وفرع التقرير بيتقرا من أول سطر بس. فلو الفرع المطلوب مش مطابق، بنعتبر
+         التقرير تابع للفرع لو فيه كود واحد منه — عشان عدّاد الآجل ورسالة
+         «مفيش تقرير مرفوع» يبقوا صح لكل فروع الملف. */
+      const branchOfCode = (typeof cashCodeBranchCached === "function")
+        ? function (c) { return String(cashCodeBranchCached(c) || ""); }
+        : function (c) { return String((typeof cashBranchFromDigits === "function" ? cashBranchFromDigits(String(c)) : "") || ""); };
+      for (let i = list.length - 1; i >= 0; i--) {
+        const r = list[i] && list[i].report;
+        if (!r) continue;
+        const allCodes = [].concat(r.codes || [], r.ajelCodes || []);
+        for (let k = 0; k < allCodes.length; k++) {
+          if (branchOfCode(allCodes[k]) === want) return list[i];
         }
       }
       return null;
