@@ -176,6 +176,63 @@
       renderAjelPanel();
     };
 
+    /* v252 — «اتصرف N» بيفتح قايمة الأكواد اللي اتصرف فيها (اتضافت أخطاء أو اتلغت) */
+    function ajelHandledRows() {
+      const branchCode = String(cashState.ajelBranch || "");
+      if (!branchCode || typeof cashAjelStats !== "function") return [];
+      const st = cashAjelStats(branchCode);
+      const index = (typeof cashReceiptIndex === "function") ? cashReceiptIndex() : null;
+      return (st.rows || []).filter(function (r) {
+        return !(index && index.get(r.code)) && Boolean(cashAjelDecision(r.code));
+      }).map(function (r) {
+        const d = cashAjelDecision(r.code);
+        return {
+          code: r.code,
+          name: r.name || "",
+          label: d === "error" ? "اتضاف في الأخطاء" : (d === "dismissed" ? "اتلغى" : "اتصرف")
+        };
+      });
+    }
+
+    window.cashAjelShowHandled = guard(function () {
+      const rows = ajelHandledRows();
+      let modal = document.getElementById("ajelHandledModal");
+      if (!modal) {
+        modal = document.createElement("div");
+        modal.id = "ajelHandledModal";
+        modal.className = "modal-backdrop";
+        modal.innerHTML = '<div class="modal-box" style="max-width:560px;">' +
+          '<div id="ajelHandledBody"></div>' +
+          '<div style="margin-top:12px;text-align:left;">' +
+          '<button type="button" class="btn-primary" data-onclick="cashAjelCloseHandled()">موافق</button></div></div>';
+        document.body.appendChild(modal);
+      }
+      const body = modal.querySelector("#ajelHandledBody");
+      body.innerHTML = rows.length
+        ? '<h3 style="margin:0 0 10px;">أكواد اتصرف فيها (' + rows.length + ')</h3>' +
+          '<table style="width:100%;font-size:12px;"><thead><tr><th>الكود</th><th>الاسم</th><th>التصرف</th></tr></thead><tbody>' +
+          rows.map(function (r) {
+            return '<tr><td>' + escapeHtml(String(r.code)) + '</td><td>' + escapeHtml(r.name) + '</td><td>' + escapeHtml(r.label) + '</td></tr>';
+          }).join("") + '</tbody></table>'
+        : '<p style="margin:0;">مفيش أكواد اتصرف فيها على الفرع ده.</p>';
+      modal.classList.add("open");
+      const btn = modal.querySelector("button");
+      if (btn) { try { btn.focus(); } catch (e) {} }
+    });
+
+    window.cashAjelCloseHandled = guard(function () {
+      const modal = document.getElementById("ajelHandledModal");
+      if (modal) modal.classList.remove("open");
+    });
+
+    document.addEventListener("keydown", function (e) {
+      const modal = document.getElementById("ajelHandledModal");
+      if (modal && modal.classList.contains("open") && (e.key === "Escape" || e.key === "Enter")) {
+        e.preventDefault();
+        window.cashAjelCloseHandled();
+      }
+    });
+
     window.cashAjelCloseModal = guard(function () {
       cashState.ajelModal = { open: false, showAll: false, branch: "" };
       renderAjelPanel();
@@ -325,7 +382,7 @@
         const handled = Math.max(0, stats.rows.length - stats.received.length - stats.missing.length);
         counts.innerHTML = '<span>أجل متوقع ' + stats.rows.length + "</span>" +
           '<span class="ajel-sep">·</span><span>مستلم ' + stats.received.length + "</span>" +
-          (handled ? '<span class="ajel-sep">·</span><span>اتصرف ' + handled + "</span>" : "") +
+          (handled ? '<span class="ajel-sep">·</span><button type="button" class="btn-light ajel-handled-btn" data-onclick="cashAjelShowHandled()" title="اعرف الأكواد اللي اتصرف فيها">اتصرف ' + handled + "</button>" : "") +
           '<span class="ajel-sep">·</span><span class="' + (stats.missing.length ? "cash-miss" : "") + '">ناقص ' + stats.missing.length + "</span>" +
           '<span class="ajel-sep">·</span>' + todaySpan;
       }
