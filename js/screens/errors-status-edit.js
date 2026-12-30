@@ -97,6 +97,13 @@ window.openTransferCaseModal = async function (id) {
       if (errorIsClosed(err)) { showToast("السجل ده مقفول خلاص ومينفعش يتحول تاني"); return; }
       const transfer = await linkedTransferForError(err);
       if (!transfer) {
+        /* v253 — لو التحويل موجود بس في الأرشيف، الرسالة القديمة كانت بتقول
+           «مفيش تحويل» وده بيضلّله. بنفرّق بين الحالتين. */
+        const anyRow = (typeof window.fetchTransferByCode === "function") ? await window.fetchTransferByCode(err.accN) : null;
+        if (anyRow && anyRow.archived) {
+          showToast("التحويل موجود بس في الأرشيف — رجّعه من شاشة الأرشيف الأول وبعدين انزّله.");
+          return;
+        }
         showToast("مفيش تحويل بالكود ده في القاعدة، والإنزال محتاج تحويل موجود — استخدم «تعديل الحالة» الأول.");
         return;
       }
