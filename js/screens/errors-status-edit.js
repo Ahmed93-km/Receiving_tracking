@@ -35,6 +35,12 @@ function transferCaseIssue(message) {
         || state.transfers.find((t) => t.barcode === err.accN && !t.archived)
         || null;
       if (local) return local;
+      /* v254 — الخطأ مربوط بتحويل برقمه (transfer_id)، وده أدق من البحث بالكود
+         (الكود ممكن يكون متخزن بتنسيق مختلف أو السطر قديم). بنجيب التحويل برقمه الأول. */
+      if (err.transferId && typeof window.fetchTransferById === "function") {
+        const byId = await window.fetchTransferById(err.transferId);
+        if (byId) return byId.archived ? null : byId;
+      }
       const fetched = await window.fetchTransferByCode(err.accN);
       return fetched && !fetched.archived ? fetched : null;
     }
