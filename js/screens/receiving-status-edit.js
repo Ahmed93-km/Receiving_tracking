@@ -232,6 +232,14 @@ async function confirmManualErrorStatus() {
         transferRow.cancelled_at = now;
         transferRow.cancelled_by = user.id || null;
       }
+      /* v258 — الاسم والشركة كانوا بيتوهوا وقت إنشاء التحويل من سطر خطأ يدوي،
+         فالسطر يطلع في السجل بـ NULL. بناخدهم من سطر الخطأ، ولو فاضيين من
+         التقرير المحمّل. المبلغ زي ما هو: مش بيتسجل. */
+      const errProfile = (typeof window.reportProfileForCode === "function") ? window.reportProfileForCode(err.accN) : null;
+      const errName = String(err.patientName || (errProfile && errProfile.patientName) || "").trim();
+      const errCompany = String(err.contract || (errProfile && errProfile.company) || "").trim();
+      if (errName) transferRow.patient_name = errName;
+      if (errCompany) transferRow.contract = errCompany;
       showWriteIssue(activeScreen, "");
       let newId = null;
       try {
