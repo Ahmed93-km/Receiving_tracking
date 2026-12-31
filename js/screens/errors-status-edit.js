@@ -570,7 +570,9 @@ function setErrorEditMessage(kind, text) {
 window.editErrorPrompt = function (id) {
       const err = state.errors.find((x) => sameId(x.id, id));
       if (!err) { showToast("مش لاقي سجل الخطأ ده في الصفحة. حدّث الصفحة وجرّب تاني"); return; }
-      if (errorIsClosed(err)) {
+      /* v259 — السجل اللي اتحل النهاردة لسه بيتعدل باقي اليوم */
+      const resolvedToday = (typeof window.errorResolvedToday === "function") && window.errorResolvedToday(err);
+      if (errorIsClosed(err) && !resolvedToday) {
         showToast("السجل مقفول: اتحول لمستلم صحيح ومينفعش يتعدل");
         return;
       }
