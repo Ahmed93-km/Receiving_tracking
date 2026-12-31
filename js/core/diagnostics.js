@@ -34,9 +34,56 @@
  }
  function list(){return records.map(x=>({...x}));}
  function download(){
-   const blob=new Blob([JSON.stringify({version:'v215',generatedAt:new Date().toISOString(),events:list()},null,2)],{type:'application/json'});
+   const meta=root.document&&root.document.querySelector?root.document.querySelector('meta[name="alfa-ui-build"]'):null;const ver=(meta&&meta.getAttribute('content'))||'v215';
+   const blob=new Blob([JSON.stringify({version:ver,generatedAt:new Date().toISOString(),events:list()},null,2)],{type:'application/json'});
    const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='alfa-diagnostics.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }
+ /* v264 — التقاط تفاصيل خطأ المتصفح نفسه: الرسالة والملف والسطر والدالة.
+    قبل كده كان بيتسجل النوع بس، فالتقرير يطلع فاضي من غير سبب. */
+ function fileNameOf(path){try{const s=String(path||'').split('?')[0].split('#')[0];const b=s.split('/').pop();return b.slice(0,60);}catch(_e){return '';}}
+ function frameOf(err){
+   try{
+     const stack=err&&err.stack?String(err.stack):'';
+     if(!stack)return {};
+     const line=stack.split('\n').map(x=>x.trim()).find(x=>/^at\s/.test(x)&&x.indexOf('diagnostics.js')<0);
+     if(!line)return {};
+     const at=line.replace(/^at\s+/,'');
+     const fn=at.split(' (')[0].trim();
+     const loc=(at.match(/\(([^)]+)\)$/)||[])[1]||'';
+     const bits=loc.split(':');
+     const ln=Number(bits[bits.length-2])||0;
+     const file=fileNameOf(bits.slice(0,bits.length-2).join(':'));
+     return {fn:(fn||'').slice(0,60),file:file,line:ln};
+   }catch(_e){return {};}
+ }
+ function fromEvent(ev,stage){
+   const out={type:'runtime',stage:stage};
+   try{
+     const raw=(ev&&(ev.error||ev.reason))||null;
+     let msg='';
+     if(raw&&typeof raw==='object'){msg=String(raw.message||'');}
+     else if(raw!==undefined&&raw!==null){msg=String(raw);}
+     if(!msg&&ev&&ev.message){msg=String(ev.message);}
+     let file=fileNameOf((ev&&ev.filename)||(raw&&(raw.fileName||raw.sourceURL))||'');
+     let line=Number((ev&&ev.lineno)||(raw&&raw.lineNumber)||0)||0;
+     const f=frameOf(raw);
+     if(!file&&f.file){file=f.file;line=f.line;}
+     out.message=msg.slice(0,200);
+     out.file=file;
+     out.line=line;
+     if(f.fn){out.fn=f.fn;}
+   }catch(_e){}
+   return out;
+ }
  root.AlfaDiagnostics=Object.freeze({report:report,list:list,download:download});
- if(root.addEventListener){root.addEventListener('error',()=>report({type:'runtime',stage:'window.error'}));root.addEventListener('unhandledrejection',()=>report({type:'runtime',stage:'unhandled.promise'}));}
+ if(root.addEventListener){
+   root.addEventListener('error',function(ev){
+     try{report(fromEvent(ev,'window.error'));}
+     catch(_e){try{report({type:'runtime',stage:'window.error'});}catch(__e){}}
+   });
+   root.addEventListener('unhandledrejection',function(ev){
+     try{report(fromEvent(ev,'unhandled.promise'));}
+     catch(_e){try{report({type:'runtime',stage:'unhandled.promise'});}catch(__e){}}
+   });
+ }
 })(typeof window!=='undefined'?window:globalThis);
