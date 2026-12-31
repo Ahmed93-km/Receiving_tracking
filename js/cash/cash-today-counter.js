@@ -186,10 +186,16 @@
         return !(index && index.get(r.code)) && Boolean(cashAjelDecision(r.code));
       }).map(function (r) {
         const d = cashAjelDecision(r.code);
+        let pushed = false;
+        try {
+          pushed = (typeof cashRowPushed === "function") && cashRowPushed({ digits: cashDigits(r.code), ajel: true });
+        } catch (e) {}
         return {
           code: r.code,
           name: r.name || "",
-          label: d === "error" ? "اتضاف في الأخطاء" : (d === "dismissed" ? "اتلغى" : "اتصرف")
+          label: d === "error"
+            ? (pushed ? "اتضاف في الأخطاء" : "مستني الإضافة")
+            : (d === "dismissed" ? "اتلغى" : "اتصرف")
         };
       });
     }
@@ -244,6 +250,18 @@
       renderAjelPanel();
     });
 
+    /* v264 — «أضفها في الأخطاء» بيضيف فعلًا لشيت أخطاء الفروع، مش بيسجل نية.
+       الإضافة بتم عن طريق نفس مسار «أضف إلى أخطاء الفروع» (معاملة واحدة،
+       منع التكرار، وقراءة تأكيد) بس من غير ما تفضّي شاشة مراجعة النقدي. */
+    function pushAjelNow(codes) {
+      try {
+        const list = (codes || []).filter(Boolean);
+        if (!list.length) return;
+        const p = window.cashPushToErrors(list, { keepScreen: true });
+        if (p && typeof p.catch === "function") p.catch(function () {});
+      } catch (e) {}
+    }
+
     window.cashAjelAddToErrors = guard(function () {
       /* v248 — المحدد بس، مش القايمة كلها */
       const rows = ajelPickedRows();
@@ -251,13 +269,15 @@
         showToast("مفيش أكواد محددة — علّم على اللي عايز تضيفه");
         return;
       }
+      const codes = rows.map(function (row) { return row.code; });
       rows.forEach(function (row) { cashState.ajelDecisions[row.code] = "error"; });
       cashState.ajelWarning = null;
       cashState.ajelModal = { open: false, showAll: false };
       ajelPick = null;
       ajelPickKey = "";
       renderCashScreen();
-      showToast("اتحدد " + rows.length + " كود آجل — هيتضافوا لشيت أخطاء الفروع لما تضغط «أضف إلى أخطاء الفروع»");
+      showToast("بيتضاف " + rows.length + " كود آجل لشيت أخطاء الفروع…");
+      pushAjelNow(codes);
     });
 
     window.cashAjelDismiss = guard(function () {
@@ -280,10 +300,12 @@
     window.cashAjelWarnAdd = function () {
       const warn = cashState.ajelWarning;
       if (!warn) return;
+      const codes = warn.rows.map(function (row) { return row.code; });
       warn.rows.forEach(function (row) { cashState.ajelDecisions[row.code] = "error"; });
       cashState.ajelWarning = null;
       renderCashScreen();
-      showToast("اتحدد " + warn.rows.length + " كود آجل — هيتضافوا لشيت أخطاء الفروع لما تضغط «أضف إلى أخطاء الفروع»");
+      showToast("بيتضاف " + codes.length + " كود آجل لشيت أخطاء الفروع…");
+      pushAjelNow(codes);
     };
 
     window.cashAjelWarnDismiss = function () {
