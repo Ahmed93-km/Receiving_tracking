@@ -427,6 +427,15 @@
       '<input id="breScan" class="bre-scan-input" type="text" inputmode="numeric" autocomplete="off" ' +
       'autocorrect="off" spellcheck="false" placeholder="— — —" />' +
       '<div class="bre-hint">' + t('اكتب الكود ثم Enter — أو ▲ ▼ لتغيير اليومية') + '</div>' +
+      /* v262 — خانة بحث باسم الفرع جنب خانة المسح، للفرع اللي باركوده مش موجود:
+         تختار الفرع فيتحول لكوده ويتسجل استلامه على طول. */
+      '<label class="bre-scan-label" for="breBranchSearch" style="margin-top:10px;">' + t('أو ابحث باسم الفرع') + '</label>' +
+      '<input id="breBranchSearch" type="search" list="breBranchList" autocomplete="off" autocorrect="off" spellcheck="false" dir="auto"' +
+      ' placeholder="' + esc(t('اكتب اسم الفرع أو كوده')) + '"' +
+      ' style="width:100%;padding:9px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;font:inherit;" />' +
+      '<datalist id="breBranchList">' + appBranches().map(function (b) {
+        return '<option value="' + esc(String(b.name || '')) + '" label="' + esc(String(b.code)) + '"></option>';
+      }).join('') + '</datalist>' +
       renderResult() +
       '<div class="bre-actions" style="margin-top:12px;">' +
       '<button type="button" class="btn-light" data-bre-act="panel-barcodes">' + t('باركودات الفروع') + '</button>' +
@@ -1767,6 +1776,23 @@
     /* تبديل اللغة في البرنامج: الشاشة تتكتب تاني بلغة الواجهة */
     document.addEventListener('alfa:lang', guard(function () {
       try { render(); } catch (e) { }
+    }));
+
+    /* v262 — اختيار فرع من خانة البحث: بنحوّله لكود ونسجّله استلام على طول */
+    root.addEventListener('change', guard(function (ev) {
+      if (!ev.target || ev.target.id !== 'breBranchSearch') return;
+      var q = String(ev.target.value || '').trim();
+      ev.target.value = '';
+      if (!q) return;
+      var list = appBranches() || [];
+      var hit = list.filter(function (b) { return String(b.name || '').trim() === q; })[0]
+        || list.filter(function (b) { return String(b.code) === q; })[0]
+        || list.filter(function (b) { return String(b.name || '').indexOf(q) !== -1; })[0];
+      if (!hit) { toast('مفيش فرع بالاسم ده'); return; }
+      var code = String(hit.code);
+      var scan = el('breScan');
+      if (scan) scan.value = code;
+      handleScan(code);
     }));
 
     root.addEventListener('input', guard(function (ev) {
