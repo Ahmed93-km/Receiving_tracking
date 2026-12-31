@@ -391,9 +391,12 @@ function renderCodeTimelineRows(rows) {
         </tr>`).join("")}</tbody></table></div>`;
     }
 
-window.openCodeTimeline = async function () {
+/* v257 — النافذة بقت تقبل كود جاي من بره (زرار الكود في سجل التحويلات
+       المستلمة)، من غير ما تغيّر الكود المكتوب في شاشة الاستلام. */
+window.openCodeTimeline = async function (codeArg) {
       if (!requirePerm("screen.receiving", "ليس لديك صلاحية فتح تاريخ الكود")) return;
-      const code = String(document.getElementById("barcodeInput").value || "").trim();
+      const asked = (codeArg === null || codeArg === undefined) ? "" : String(codeArg).trim();
+      const code = asked !== "" ? asked : String(document.getElementById("barcodeInput").value || "").trim();
       if (!code) { showToast("اكتب الكود الأول"); return; }
 
       const myToken = ++codeTimelineToken;
