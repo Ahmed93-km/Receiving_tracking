@@ -283,14 +283,35 @@
       } catch (e) { /* العمود أو الصلاحية — مش مشكلة، الخطأ اتسجل من غير نوع */ }
     }
 
-    async function cashPushToErrors() {
+    /* v264 — بقى يقبل أكواد محددة (onlyCodes) ووضع keepScreen:
+       عشان «أضفها في الأخطاء» في شاشة الاستلام تضيف السطر فعلًا من غير ما
+       تفضّي شاشة مراجعة النقدي ولا تقفل التقرير المفتوح. */
+    async function cashPushToErrors(onlyCodes, opts) {
+      opts = opts || {};
+      const keepScreen = opts.keepScreen === true;
       if (cashState.pushBusy) return;
       if (!requirePerm("errors.add", "ليس لديك صلاحية تسجيل الأخطاء")) return;
-      const rows = cashPushableRows();
+      const only = (Array.isArray(onlyCodes) && onlyCodes.length)
+        ? onlyCodes.map(function (c) { return String(cashDigits(c) || c); }).filter(Boolean)
+        : null;
+      const rows = only
+        ? only.map(function (d) {
+            let row = null;
+            try { row = cashIssueRows().find(function (r) { return String(r.digits) === d; }) || null; } catch (e) {}
+            if (!row && typeof window.cashAjelIssueRow === "function" && cashAjelDecision(d) === "error") {
+              row = window.cashAjelIssueRow(d);
+            }
+            return row;
+          }).filter(Boolean).filter(function (r) { return !cashIsExcluded(r.digits) && !cashRowPushed(r); })
+        : cashPushableRows();
       /* v156/v157 — نوع الخطأ لازم يكون في القائمة قبل أي رفع */
       try { if (rows.some(function (r) { return r.missing === true; })) await ensureMistakeType(CASH_MISSING_MISTAKE); } catch (e) {}
       try { if (rows.some(function (r) { return r.ajel === true; })) await ensureMistakeType(CASH_AJEL_MISTAKE); } catch (e) {}
       if (!rows.length) {
+        if (keepScreen) {
+          showToast("مفيش حاجة اتضافت — الكود موجود في الشيت قبل كده");
+          return;
+        }
         const allRows = cashIssueRows().filter(function (row) { return !cashRowPushed(row); });
         cashState.pushBanner = {
           kind: "info",
@@ -332,6 +353,25 @@
           status: already ? "موجود في الشيت قبل كده" : (picked ? "قيد الحفظ" : "مش متحدد"),
           message: ""
         };
+      });
+      /* v264 — الكود المطلوب صراحةً ومش في خطة الفرع المفتوح (فرع تاني):
+         لازم يبقى له سطر نتيجة، وإلا الحفظ ينجح والعدّاد يقول «مفيش سطور اتضافت». */
+      rows.forEach(function (row) {
+        const has = resultRows.some(function (r) { return String(r.digits) === String(row.digits); });
+        if (has) return;
+        resultRows.push({
+          digits: row.digits,
+          code: row.code,
+          name: row.name,
+          branch: row.branch,
+          mistake: row.ajel === true
+            ? CASH_AJEL_MISTAKE
+            : (row.missing === true
+              ? CASH_MISSING_MISTAKE
+              : (String(row.note || "").trim() || CASH_REJECTED_FALLBACK_MISTAKE)),
+          status: "قيد الحفظ",
+          message: ""
+        });
       });
       const resultFor = function (digits) {
         for (let k = 0; k < resultRows.length; k++) if (String(resultRows[k].digits) === String(digits)) return resultRows[k];
@@ -606,8 +646,9 @@
          ولو فيه أي سطر متحفظش أو مش قادرين نتأكد، بنسيب التفاصيل زي ما هي
          عشان مفيش سطر يختفي من غير ما يتقال سببه. */
       if (okActual > 0 && !failedActual.length && !notVerified) {
-        cashResetAfterPush();
+        if (!keepScreen) cashResetAfterPush();
         showToast("اتضاف فعليًا " + okActual + " سطر لشيت أخطاء الفروع");
+        if (keepScreen) { try { renderAll(); } catch (e) {} }
         return;
       }
 
@@ -628,7 +669,7 @@
             " · " + cashExcludedWhen(now)
         };
       renderAll();
-      cashScrollDoneBanner();
+      if (!keepScreen) cashScrollDoneBanner();
     }
 
     function cashCopyPlan() {
