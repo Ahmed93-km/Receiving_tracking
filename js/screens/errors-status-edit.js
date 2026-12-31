@@ -393,7 +393,9 @@ function codeTimelineMessage(text, tone) {
       const groups = [];
       const index = Object.create(null);
       list.forEach(function (r) {
-        const key = String((r && r.occurred_at) || "");
+        /* v259 — اللم على الدقيقة مش على الثانية: نفس الحركة بتتسجل من أكتر
+           من مصدر بفروق ثواني، فكانت بتفضل سطرين. */
+        const key = String((r && r.occurred_at) || "").slice(0, 16);
         if (!key) { groups.push([r]); return; }
         if (index[key] == null) { index[key] = groups.length; groups.push([r]); return; }
         groups[index[key]].push(r);
