@@ -193,6 +193,13 @@ window.confirmTransferCase = async function () {
           updated_at: mkNow,
           is_archived: false
         };
+        /* v258 — نفس سكة «تعديل الحالة»: الاسم والشركة من سطر الخطأ، ولو
+           فاضيين من التقرير المحمّل. */
+        const mkProfile = (typeof window.reportProfileForCode === "function") ? window.reportProfileForCode(err.accN) : null;
+        const mkName = String(err.patientName || (mkProfile && mkProfile.patientName) || "").trim();
+        const mkCompany = String(err.contract || (mkProfile && mkProfile.company) || "").trim();
+        if (mkName) newRow.patient_name = mkName;
+        if (mkCompany) newRow.contract = mkCompany;
         try {
           const mkSaved = await dbInsert("transfers", newRow);
           const mkId = isPositiveDbInteger(mkSaved && mkSaved.id) ? mkSaved.id : null;
@@ -377,7 +384,49 @@ function codeTimelineMessage(text, tone) {
       return `<p style="margin:8px 0; font-size:13px; line-height:22px; color:${tone === "err" ? "var(--danger, #b3261e)" : "var(--muted)"};">${escapeHtml(text)}</p>`;
     }
 
-function renderCodeTimelineRows(rows) {
+/* v258 — الحركة الواحدة كانت بتطلع في التاريخ كذا سطر: تعديل الحالة، وقفل
+       الخطأ، وتسجيل الاستثناء، كلهم بيتسجلوا في نفس اللحظة من مصادر مختلفة.
+       بنلمّ اللي في نفس اللحظة في سطر واحد، وكل التفاصيل بتفضل مكتوبة جواه —
+       مفيش أي معلومة بتتشال، بس التكرار بيختفي. */
+    function mergeTimelineRows(rows) {
+      const list = Array.isArray(rows) ? rows : [];
+      const groups = [];
+      const index = Object.create(null);
+      list.forEach(function (r) {
+        const key = String((r && r.occurred_at) || "");
+        if (!key) { groups.push([r]); return; }
+        if (index[key] == null) { index[key] = groups.length; groups.push([r]); return; }
+        groups[index[key]].push(r);
+      });
+      return groups.map(function (g) {
+        if (g.length === 1) return g[0];
+        const first = g[0];
+        let statusRow = first;
+        g.forEach(function (x) { if (x && (x.to_status || x.from_status) && statusRow === first) statusRow = x; });
+        const mainTitle = String((statusRow && statusRow.title) || "").trim();
+        const titles = [];
+        const details = [];
+        g.forEach(function (x) {
+          const t = String((x && x.title) || "").trim();
+          if (t && t !== mainTitle && titles.indexOf(t) === -1) titles.push(t);
+          const d = String((x && x.details) || "").trim();
+          if (d && details.indexOf(d) === -1) details.push(d);
+        });
+        const mergedDetails = details.concat(titles.map(function (t) { return "· " + t; })).join(" — ");
+        return {
+          occurred_at: (statusRow && statusRow.occurred_at) || first.occurred_at,
+          title: mainTitle || first.title,
+          details: mergedDetails || (statusRow && statusRow.details) || first.details,
+          from_status: (statusRow && statusRow.from_status) || first.from_status,
+          to_status: (statusRow && statusRow.to_status) || first.to_status,
+          branch_name: (statusRow && statusRow.branch_name) || first.branch_name,
+          actor_name: (statusRow && statusRow.actor_name) || first.actor_name,
+          event_type: (statusRow && statusRow.event_type) || first.event_type
+        };
+      });
+    }
+
+    function renderCodeTimelineRows(rows) {
       return `<div class="table-wrap"><table>
         <thead><tr><th>الوقت</th><th>الحركة</th><th>التفاصيل</th><th>من حالة</th><th>إلى حالة</th><th>الفرع</th><th>المسؤول</th></tr></thead>
         <tbody>${rows.map((r) => `<tr>
@@ -411,8 +460,11 @@ window.openCodeTimeline = async function (codeArg) {
         title:e.title, details:e.details, event_type:e.type, occurred_at:e.createdAt,
         from_status:e.fromStatus, to_status:e.toStatus, branch_name:e.branchName, actor_name:e.actorName
       }));
-      const renderRows = (rows) => rows.length ? renderCodeTimelineRows(rows)
-        : codeTimelineMessage("مفيش حركات ظاهرة للكود ده في نطاقك. حدّث الصفحة لو السجل اتسجل حالاً.");
+      const renderRows = (rawRows) => {
+        const rows = mergeTimelineRows(rawRows);
+        return rows.length ? renderCodeTimelineRows(rows)
+          : codeTimelineMessage("مفيش حركات ظاهرة للكود ده في نطاقك. حدّث الصفحة لو السجل اتسجل حالاً.");
+      };
       if (!isActiveAdmin()) {
         setCodeTimelineBody(renderRows(codeInMyScope(code) ? scopedRows() : []));
         return;
