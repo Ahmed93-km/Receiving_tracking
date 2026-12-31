@@ -79,9 +79,17 @@
         /* v75 — سطر الخطأ اليدوي ملهوش تحويل، فزرار الحالة بيفتح نفس نافذة الحالة
            بس بمسار الاستلام: الاعتماد بيعمل تحويل بالحالة المختارة ويربط السطر بيه.
            نفس الزرار في سجل التحويلات، فالشارة والحالة مش هتختلف بين الشاشتين. */
-        const statusBtn = linkedTransfer
-          ? `<button type="button" class="btn-info" style="padding:4px 9px;font-size:11px;" ${canEditStatus ? "" : "disabled"} title="${statusTitle}" data-onclick="openStatusEditModal('${escapeHtml(linkedTransfer.id)}','errors')">تعديل الحالة</button>`
-          : `<button type="button" class="btn-info" style="padding:4px 9px;font-size:11px;" ${(!closed && hasPerm("transfer.receive")) ? "" : "disabled"} title="${closed ? "السجل مقفول خلاص" : (hasPerm("transfer.receive") ? "تغيير حالة السطر: بيعمل استلام للكود بالحالة اللي تختارها" : "تغيير الحالة بيعمل استلام للكود، ومحتاج صلاحية الاستلام")}" data-onclick="openManualErrorStatusModal('${escapeHtml(e.id)}')">تعديل الحالة</button>`;
+        /* v256 — الزرار بقى يدوّر على التحويل في القاعدة كمان، مش في الشريحة
+           المحمّلة بس. قبل كده السطر اللي تحويله مش محمّل كان بيروح للمسار
+           اليدوي، والمسار اليدوي يسأل القاعدة، يلاقي تحويل، ويقول «حدّث
+           الصفحة» — والتحديث مش بيجيب التحويل، فيقفل الطريق على المستخدم. */
+        const canOpenStatus = !closed && (canEditStatus || hasPerm("transfer.receive"));
+        const statusOpenTitle = closed
+          ? "السجل مقفول خلاص"
+          : (hasPerm("transfer.receive")
+              ? "تعديل حالة التحويل المرتبط بالكود — نفس نافذة شاشة الاستلام"
+              : "تعديل الحالة بيعمل استلام للكود، ومحتاج صلاحية الاستلام");
+        const statusBtn = `<button type="button" class="btn-info" style="padding:4px 9px;font-size:11px;" ${canOpenStatus ? "" : "disabled"} title="${statusOpenTitle}" data-onclick="openErrorStatusEdit('${escapeHtml(e.id)}')">تعديل الحالة</button>`;
         const resolveBtn = `<button type="button" class="btn-primary" style="padding:4px 9px;font-size:11px;" ${(!closed && canResolve) ? "" : "disabled"} title="${resolveTitle}" data-onclick="markErrorDeliveredAndArchive('${e.id}')">تم الحل</button>`;
         /* v97 — مسار تاني جنب «تم الحل»: إنزال الكود للفرع وقفل الخطأ كـ«تم تحويل الحالة». */
         const canTransferCase = !closed && hasPerm("dispatch.create");
@@ -136,6 +144,35 @@
       syncErrorSelectAll();
     }
     window.renderErrorsTable = guard(renderErrorsTable); /* v216: مدخل من index.html */
+
+    /* v256 — «تعديل الحالة» من شيت أخطاء الفروع: بيجيب التحويل من القاعدة لو
+       مش موجود في الصفحة، وبعدين يفتح عليه نفس نافذة تغيير الحالة. لو مفيش
+       تحويل خالص، بيروح للمسار اليدوي زي الأول (بينشئ تحويل بالحالة المختارة). */
+    window.openErrorStatusEdit = async function (errId) {
+      try {
+        const err = (state.errors || []).find((x) => sameId(x.id, errId));
+        if (!err) { showToast("مش لاقي السجل ده في الصفحة. حدّث الصفحة وجرّب تاني"); return; }
+        if (errorIsClosed(err)) { showToast("السجل ده مقفول خلاص ومينفعش تتغير حالته"); return; }
+        let transfer = state.transfers.find((t) => err.transferId && sameId(t.id, err.transferId))
+          || state.transfers.find((t) => String(t.barcode || "") === String(err.accN || ""))
+          || null;
+        if (!transfer && typeof window.fetchTransferByCode === "function") {
+          try { transfer = await window.fetchTransferByCode(err.accN); } catch (e) { transfer = null; }
+        }
+        if (transfer && transfer.archived) {
+          showToast("التحويل موجود بس في الأرشيف — رجّعه من شاشة الأرشيف الأول وبعدين عدّل حالته.");
+          return;
+        }
+        if (transfer && transfer.id != null) {
+          if (!state.transfers.some((t) => sameId(t.id, transfer.id))) state.transfers.push(transfer);
+          if (typeof window.openStatusEditModal === "function") { window.openStatusEditModal(transfer.id, "errors"); return; }
+        }
+        if (typeof window.openManualErrorStatusModal === "function") { window.openManualErrorStatusModal(errId); return; }
+        showToast("مش لاقي نافذة تعديل الحالة.");
+      } catch (e) {
+        showToast("تعذّر فتح تعديل الحالة: " + String((e && e.message) || e));
+      }
+    };
 
     /* v90 — اسم المريض بقى اختياري في تسجيل الأخطاء، فقاعدة الطباعة والنسخ
        والتصدير بقت واحدة: لو كل السطور المعروضة مفيهاش اسم، عمود اسم المريض
