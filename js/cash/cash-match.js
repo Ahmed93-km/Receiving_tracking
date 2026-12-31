@@ -195,6 +195,45 @@ function cashReviewCurrent() {
       return list[cashState.reviewIdx];
     }
 
+    /* v261 — الموافقة على مستند نقدي هي استلام نقدي: بنعمل صف تحويل بحالة
+       «مستلم صحيح» لو الكود مالوش تحويل. قبل كده الموافقة كانت بتتسجل كحركة
+       في سجل المراجعين بس، و«استلام نقدي» كان بيفضل صفر. */
+    async function cashEnsureCashTransfer(digits) {
+      const key = String(digits || "");
+      if (!key) return;
+      try {
+        const res = await sb.from("transfers").select("id").eq("barcode_full", key).limit(1);
+        if (!res || res.error) return;
+        if (res.data && res.data.length) return;
+      } catch (e) { return; }
+      const parts = (typeof cashPartsOf === "function") ? cashPartsOf(key) : null;
+      if (!parts || !parts.year || !parts.month) return;
+      const info = (typeof cashByCode === "function" ? cashByCode(key) : null) || {};
+      const me = getCurrentUser() || {};
+      const now = nowIso();
+      try {
+        await dbInsert("transfers", {
+          barcode_full: key,
+          entry_method: "manual",
+          branch_code: parts.branch ? Number(parts.branch) : null,
+          branch_name: parts.branchName || null,
+          code_year: Number(parts.year),
+          code_month: Number(parts.month),
+          sequence_no: parts.seq == null ? null : String(parts.seq),
+          status: "delivered_to_sorting",
+          patient_name: info.name || null,
+          contract: info.payer || info.contract || null,
+          received_by: me.id || null,
+          received_at: now,
+          delivered_to_sorting_by: me.id || null,
+          delivered_to_sorting_at: now,
+          updated_by: me.id || null,
+          updated_at: now,
+          is_archived: false
+        });
+      } catch (e) { /* القرار اتحفظ — سطر التحويل مش شرط */ }
+    }
+
 async function cashDecide(code, decisionState, reason) {
       const draft = window.AlfaCashDecisions.prepare({
         code: code, state: decisionState, reason: reason,
@@ -226,6 +265,8 @@ async function cashDecide(code, decisionState, reason) {
         reviewerActivityLog(decisionState === "rejected" ? "rejected" : "approved", d,
           { reason: decisionState === "rejected" ? String(reason || "").trim() : "" });
       } catch (e) {}
+      /* v261 — الموافقة بتسجل استلام نقدي في قاعدة البيانات */
+      if (decisionState === "ok") { try { await cashEnsureCashTransfer(d); } catch (e) {} }
       renderCashScreen();
       if (decisionState === "ok") showToast("اتسجل مستند صحيح نقدي — " + cashDisplayCode(d));
       else showToast("اترفض — " + cashDisplayCode(d));
