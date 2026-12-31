@@ -387,11 +387,16 @@ function renderTransfersTable() {
             const st = STATUS_LABELS[t.status] || { text: t.status, cls: "b-gray" };
             const statusNote = transferStatusNote(t);
             const editable = canEditTransferRow(t);
+            /* v258 — لو الصف متسجل من غير اسم/شركة، بنجيبهم من التقرير المحمّل
+               أو من سطر الخطأ، زي ما التقارير بتعمل. الملف مش بيغيّر البيانات. */
+            const prof = (typeof window.transferDisplayProfile === "function")
+              ? window.transferDisplayProfile(t)
+              : { patientName: t.patientName || "", contract: t.contract || "" };
             return `
               <tr>
                 <td><button type="button" style="background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--primary);cursor:pointer;text-decoration:underline;" title="افتح تاريخ الكود" data-onclick="openCodeTimeline('${escapeHtml(t.barcode)}')">${escapeHtml(t.barcode)}</button></td>
-                <td>${escapeHtml(t.patientName || "")}</td>
-                <td>${escapeHtml(t.contract || "")}</td>
+                <td>${escapeHtml(prof.patientName || "")}</td>
+                <td>${escapeHtml(prof.contract || "")}</td>
                 <td>${escapeHtml(t.branchName || "-")}</td>
                 <td>${escapeHtml(t.year)} / ${escapeHtml(t.month)}</td>
                 <td><span class="badge ${st.cls}">${escapeHtml(st.text)}</span>${statusNote ? `<div style="font-size:10px;color:var(--muted);margin-top:3px;">${escapeHtml(statusNote)}</div>` : ""}${t.receiptNotes ? `<div style="font-size:10px;color:var(--primary);margin-top:3px;">ملاحظة: ${escapeHtml(t.receiptNotes)}</div>` : ""}</td>
