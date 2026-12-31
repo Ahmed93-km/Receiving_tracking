@@ -338,6 +338,35 @@
         return null;
       };
 
+      /* v260 — قبل أي إضافة: الكود اللي عليه خطأ مفتوح في القاعدة مايتضافش
+         تاني. قبل كده الدفع كان بيعمل سطر جديد كل مرة، فالكود الواحد ياخد
+         سطرين — واحد من مراجعة النقدي وواحد من شاشة الأخطاء. */
+      if (rows.length) {
+        try {
+          const dupRes = await sb.from("transfer_errors").select("acc_n")
+            .in("acc_n", rows.map(function (r) { return r.digits; }))
+            .eq("is_resolved", false).eq("is_archived", false);
+          if (!dupRes.error && dupRes.data && dupRes.data.length) {
+            const openSet = {};
+            dupRes.data.forEach(function (x) { openSet[String(x.acc_n)] = 1; });
+            const kept = rows.filter(function (r) {
+              if (!openSet[String(r.digits)]) return true;
+              const rr = resultFor(r.digits);
+              if (rr) { rr.status = "موجود في الشيت قبل كده"; rr.message = "عليه خطأ مفتوح بالفعل"; }
+              return false;
+            });
+            rows.splice(0, rows.length);
+            kept.forEach(function (r) { rows.push(r); });
+            if (!rows.length) {
+              cashState.pushBusy = false;
+              cashRenderResults();
+              showToast("كل الأكواد المختارة عليها خطأ مفتوح بالفعل — عدّل السطر الموجود");
+              return;
+            }
+          }
+        } catch (e) {}
+      }
+
       /* v225 — «أضف إلى أخطاء الفروع» في نداء واحد: كل الكودات في معاملة واحدة.
          لو أي سطر فشل مفيش أي سطر بيتحفظ، والرسالة بتقول كده بصراحة. */
       let bulkDone = false;
@@ -475,6 +504,53 @@
         cashState.pushNote = "بيتضاف… " + (i + 1) + " من " + rows.length;
         cashRenderResults();
       }
+
+      /* v261 — أي كود خطأ مالوش تحويل في القاعدة: بنعمل له صف تحويل بحالة
+         «معلق خطأ» واستلام يدوي ونربطه بسطر الخطأ. الأرشفة بقت للكود كله،
+         فمن غير صف تحويل الأرشفة كانت بترفضهم. */
+      try {
+        const addedCodes = rows
+          .map(function (r) { return String(r.digits || ""); })
+          .filter(function (d) { return d && cashState.pushed[d] && cashState.pushed[d].id; });
+        if (addedCodes.length) {
+          const haveRes = await sb.from("transfers").select("barcode_full").in("barcode_full", addedCodes);
+          const have = {};
+          ((haveRes && !haveRes.error && haveRes.data) || []).forEach(function (t) { have[String(t.barcode_full)] = 1; });
+          for (let k = 0; k < addedCodes.length; k++) {
+            const digits = addedCodes[k];
+            if (have[digits]) continue;
+            const parts = (typeof cashPartsOf === "function") ? cashPartsOf(digits) : null;
+            if (!parts || !parts.year || !parts.month) continue;
+            const info = (typeof cashByCode === "function" ? cashByCode(digits) : null) || {};
+            const newTransfer = {
+              barcode_full: digits,
+              entry_method: "manual",
+              branch_code: parts.branch ? Number(parts.branch) : null,
+              branch_name: parts.branchName || null,
+              code_year: Number(parts.year),
+              code_month: Number(parts.month),
+              sequence_no: parts.seq == null ? null : String(parts.seq),
+              status: "pending_error",
+              patient_name: info.name || null,
+              contract: info.payer || info.contract || null,
+              received_by: me.id || null,
+              received_at: now,
+              updated_by: me.id || null,
+              updated_at: now,
+              is_archived: false
+            };
+            try {
+              const savedT = await dbInsert("transfers", newTransfer);
+              const tid = (savedT && savedT.id != null) ? savedT.id : null;
+              if (tid) {
+                await dbUpdate("transfer_errors", cashState.pushed[digits].id, { transfer_id: tid });
+                const localErr = (state.errors || []).find(function (e) { return String(e.accN) === digits && !e.archived; });
+                if (localErr) localErr.transferId = tid;
+              }
+            } catch (e) { /* الخطأ نفسه اتحفظ — سطر التحويل مش شرط لنجاحه */ }
+          }
+        }
+      } catch (e) {}
 
       /* v159 — العدّاد من قراءة فعلية للشيت بعد الحفظ، مش من عدّاد الحلقة:
          السطر اللي اتحفظ في الذاكرة وضاع من المخزن بيتقال عليه «متحفظش». */
