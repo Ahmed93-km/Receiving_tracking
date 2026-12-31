@@ -275,6 +275,13 @@ async function confirmAndAddTransfer(status, extra = {}) {
       const now = nowIso();
       /* v110 — الاسم والشركة من تقرير اليوم. المبلغ مش بيتنقل ومش بيتخزن. */
       const reportProfile = reportProfileForCode(code);
+      /* v258 — لو الكود مش في التقرير المحمّل، الاسم والشركة كانوا بيتسجلوا
+         NULL في القاعدة. بنجيبهم من سطر الخطأ المسجل بنفس الكود كمان، قبل ما
+         نبني صف التحويل. المبلغ زي ما هو: مش بيتسجل. */
+      const profileFallback = (typeof window.transferDisplayProfile === "function")
+        ? window.transferDisplayProfile({ barcode: code }) : null;
+      const profileName = String((reportProfile && reportProfile.patientName) || (profileFallback && profileFallback.patientName) || "").trim();
+      const profileCompany = String((reportProfile && reportProfile.company) || (profileFallback && profileFallback.contract) || "").trim();
       const transfer = {
         id: uuid(),
         barcode: code,
@@ -294,8 +301,8 @@ async function confirmAndAddTransfer(status, extra = {}) {
         /* v162 — الاسم والشركة بيتكتبوا مع كل استلام، بما فيهم «مستلم صحيح».
            قبل كده كانوا بيتسجّلوا لمعلق خطأ/علاقات/استثناء بس، فسطر «مستلم صحيح»
            في سجل التحويلات كان بيطلع باسم وشركة فاضيين. */
-        patientName: reportProfile ? reportProfile.patientName : "",
-        contract: reportProfile ? reportProfile.company : ""
+        patientName: profileName,
+        contract: profileCompany
       };
 
       const transferRow = {
