@@ -367,7 +367,7 @@ function renderTransfersTable() {
                 : "التعديل متاح لتصحيح الخطأ المفتوح حسب الصلاحية، أو في نفس يوم التسجيل وللمسجل نفسه";
               return `
               <tr>
-                <td><strong>${escapeHtml(e.accN)}</strong></td>
+                <td><button type="button" style="background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--primary);cursor:pointer;text-decoration:underline;" title="افتح تاريخ الكود" data-onclick="openCodeTimeline('${escapeHtml(e.accN)}')">${escapeHtml(e.accN)}</button></td>
                 <td>${escapeHtml(e.patientName || "")}</td>
                 <td>${escapeHtml(e.contract || "")}</td>
                 <td>${escapeHtml(e.branch || "-")}</td>
@@ -389,7 +389,7 @@ function renderTransfersTable() {
             const editable = canEditTransferRow(t);
             return `
               <tr>
-                <td><strong>${escapeHtml(t.barcode)}</strong></td>
+                <td><button type="button" style="background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--primary);cursor:pointer;text-decoration:underline;" title="افتح تاريخ الكود" data-onclick="openCodeTimeline('${escapeHtml(t.barcode)}')">${escapeHtml(t.barcode)}</button></td>
                 <td>${escapeHtml(t.patientName || "")}</td>
                 <td>${escapeHtml(t.contract || "")}</td>
                 <td>${escapeHtml(t.branchName || "-")}</td>
