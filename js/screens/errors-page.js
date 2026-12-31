@@ -18,6 +18,66 @@
       return !!(err && (err.resolved === true || err.archived === true));
     }
 
+    /* v260 — قبل تسجيل خطأ جديد: لو الكود عليه خطأ مفتوح في القاعدة، منعرض
+       نافذة فيها تفاصيل الخطأ الموجود وزرارين: تعديل الموجود، أو إلغاء.
+       قبل كده كل مصدر كان بيسجّل سطره من غير ما يسأل القاعدة، فالكود الواحد
+       كان بياخد سطرين. */
+    async function openErrorForCode(code) {
+      const key = String(code || "").trim();
+      if (!key) return null;
+      const local = (state.errors || []).find(function (e) {
+        return e && !e.archived && !e.resolved && String(e.accN) === key;
+      });
+      if (local) return local;
+      try {
+        const res = await sb.from("transfer_errors").select("*")
+          .eq("acc_n", key).eq("is_resolved", false).eq("is_archived", false)
+          .order("created_at", { ascending: false }).limit(1);
+        if (res && res.error) return null;
+        const raw = res && res.data && res.data[0];
+        if (!raw) return null;
+        return (typeof window.mapErrorRow === "function") ? window.mapErrorRow(raw) : null;
+      } catch (e) { return null; }
+    }
+
+    function duplicateErrorDialog(existing) {
+      const old = document.getElementById("dupErrorModal");
+      if (old && old.parentNode) old.parentNode.removeChild(old);
+      const wrap = document.createElement("div");
+      wrap.id = "dupErrorModal";
+      wrap.setAttribute("style", "position:fixed;inset:0;background:rgba(15,23,42,.65);display:flex;align-items:center;justify-content:center;padding:16px;z-index:300;");
+      const rows = [
+        ["الكود", existing.accN || "-"],
+        ["نوع الخطأ", existing.mistake || "-"],
+        ["المطلوب / ملاحظات", existing.notes || "-"],
+        ["الفرع", existing.branch || "-"],
+        ["اسم المريض", existing.patientName || "-"],
+        ["الشركة", existing.contract || "-"],
+        ["التاريخ", existing.createdAtText || "-"],
+        ["سجّله", existing.createdByName || "-"]
+      ];
+      wrap.innerHTML = '<div style="width:100%;max-width:520px;background:var(--card,#fff);border:1px solid var(--border,#d1d5db);border-radius:14px;padding:20px;max-height:88vh;overflow:auto;">'
+        + '<div style="font-weight:700;margin-bottom:10px;">الكود ده متسجل عليه خطأ مفتوح بالفعل</div>'
+        + rows.map(function (r) {
+            return '<div style="display:flex;gap:10px;padding:4px 0;font-size:13px;"><span style="color:var(--muted,#6b7280);min-width:120px;">'
+              + escapeHtml(r[0]) + '</span><span style="font-weight:600;">' + escapeHtml(String(r[1])) + '</span></div>';
+          }).join("")
+        + '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">'
+        + '<button type="button" class="btn-primary" id="dupErrorEdit" style="padding:6px 12px;font-size:12px;">تعديل الخطأ الموجود</button>'
+        + '<button type="button" class="btn-light" id="dupErrorCancel" style="padding:6px 12px;font-size:12px;">إلغاء</button>'
+        + '</div></div>';
+      document.body.appendChild(wrap);
+      const close = function () { if (wrap.parentNode) wrap.parentNode.removeChild(wrap); };
+      wrap.querySelector("#dupErrorCancel").addEventListener("click", close);
+      wrap.addEventListener("click", function (e) { if (e.target === wrap) close(); });
+      wrap.querySelector("#dupErrorEdit").addEventListener("click", function () {
+        close();
+        if (!(state.errors || []).some(function (x) { return sameId(x.id, existing.id); })) state.errors.unshift(existing);
+        if (typeof window.editErrorPrompt === "function") window.editErrorPrompt(existing.id);
+        else showToast("افتح السجل من الشيت وعدّله");
+      });
+    }
+
     /* v259 — السجل اللي اتحل النهاردة يفضل قابل للتعديل باقي اليوم (طلب أحمد
        31/12). قبل كده كان بيتقفل في نفس لحظة «تم الحل»، فأي تصحيح بعدها كان
        مستحيل. اليوم اللي بعده يقفل زي الأول. */
@@ -645,6 +705,13 @@
         showWriteIssue("errors", "");
         enqueueWrite("حفظ سجل الخطأ " + accN, async () => {
           try {
+          /* v260 — لو الكود عليه خطأ مفتوح في القاعدة، مانضيفش سطر تاني */
+          const dupError = await openErrorForCode(accN);
+          if (dupError) {
+            createButton.disabled = false;
+            duplicateErrorDialog(dupError);
+            return;
+          }
           if(pendingErrorDraft && pendingErrorDraft.code===accN && !linkedTransfer){
             const d=pendingErrorDraft;
             if(d.actorId!==user.id||!hasPerm('transfer.receive'))throw new Error('صلاحية الاستلام مطلوبة');
