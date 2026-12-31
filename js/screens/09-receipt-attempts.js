@@ -211,7 +211,10 @@
   function paint() {
     var tb = tbody();
     if (!tb) return;
-    var list = load();
+    /* v257 — المحاولات المرفوضة بقت مخفية من سجل التحويلات المستلمة (طلب
+       أحمد 31/12). التسجيل في localStorage لسه شغال زي ما هو، فمفيش حاجة
+       بتضيع، والسطر مش بيبوّظ السجل. */
+    var list = [];
     var have = {};
     tb.querySelectorAll("tr[data-attempt]").forEach(function (tr) { have[tr.getAttribute("data-attempt")] = 1; });
     list.slice(-40).forEach(function (a) {
