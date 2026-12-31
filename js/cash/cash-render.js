@@ -736,6 +736,32 @@ async function cashCopyRich(html, plain, btn, okText) {
       return ok;
     }
 
+  /* v264 — سطر خطأ «آجل بدون تحويل» لكود واحد، بفرعه هو.
+     قبل كده السطر كان بيتبني جوه خطة الفرع المفتوح بس، فكود فرع تاني
+     كان بيتسجل قراره من غير ما يتحوّل سطر في أخطاء الفروع. */
+  function cashAjelIssueRow(code) {
+    const digits = cashDigits(code);
+    if (!digits) return null;
+    const ownBranch = String(cashAjelBranchOf(code) || "");
+    const info = cashAjelInfo(code, ownBranch || String(cashActiveBranch() || ""));
+    if (!info) return null;
+    let branch = ownBranch || digits.slice(0, 3);
+    try {
+      const hit = (typeof matchBranchPrefixFromDigits === "function") ? matchBranchPrefixFromDigits(digits) : null;
+      if (hit && hit.branch) branch = String(hit.branch.code);
+    } catch (e) {}
+    return {
+      digits: digits,
+      branch: branch,
+      code: info.display || code,
+      name: info.name || "",
+      payer: info.payer || "",
+      contract: info.contract || "",
+      note: CASH_AJEL_NOTE,
+      ajel: true
+    };
+  }
+
   /* الأسماء اللي بره الملف بينادي عليها */
   root.cashMoney = cashMoney;
   root.cashFact = cashFact;
@@ -744,6 +770,7 @@ async function cashCopyRich(html, plain, btn, okText) {
   root.cashSetStatus = cashSetStatus;
   root.cashRenderFolder = cashRenderFolder;
   root.cashIssueRows = cashIssueRows;
+  root.cashAjelIssueRow = cashAjelIssueRow;
   root.cashPaintDoneBanner = cashPaintDoneBanner;
   root.cashResultsUI = cashResultsUI;
   root.cashRenderResults = cashRenderResults;
