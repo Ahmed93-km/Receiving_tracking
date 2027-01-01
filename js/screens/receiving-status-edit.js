@@ -392,11 +392,11 @@ async function confirmStatusModal() {
         /* v65 — الأدمن النشط مش شرط يكون هو المستلم ولا يستنى اليوم: القاعدة بتسمح له
            بـrecords.edit_anytime_override، والفحص هنا كان بيوقفه قبل أي كتابة.
            أي حد تاني: نفس القاعدة حرفيًا زي ما هي. */
-        if (!isActiveAdmin() && !sameId(item.receivedBy, receiver.id)) {
+        if (!isActiveAdmin() && !hasPerm("records.edit_anytime_override") && !sameId(item.receivedBy, receiver.id)) {
           receiptIssues({modalNewStatus:"الحالة لم تتغيّر. التعديل العادي للمستلم نفسه فقط."}); return;
         }
         const day = toCairoDateStr(item.createdAt);
-        if (!isActiveAdmin() && (!day || day !== todayCairoStr())) {
+        if (!isActiveAdmin() && !hasPerm("records.edit_anytime_override") && (!day || day !== todayCairoStr())) {
           const date = day ? `تاريخ استلام التحويل ${day}.` : "تاريخ الاستلام غير متاح.";
           receiptIssues({modalNewStatus:`الحالة لم تتغيّر. ${date} التعديل بيقفل عند منتصف الليل بتوقيت القاهرة.`}); return;
         }
