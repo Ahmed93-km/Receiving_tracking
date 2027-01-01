@@ -13,6 +13,9 @@
        الذي تتحقق به سياسات RLS في قاعدة البيانات.
        ============================================================ */
     const DB_PERM_CATALOG = [
+      { group: "نطاق البيانات", perms: [
+        { key: "data.read_all", label: "يشوف كل السجلات" }
+      ]},
       { group: "الشاشات", perms: [
         { key: "screen.receiving", label: "فتح شاشة الاستلام" },
         { key: "screen.cashreview", label: "فتح شاشة مراجعة النقدي" },
@@ -58,6 +61,7 @@
         { key: "archive.add", label: "أرشفة سجل" },
         { key: "archive.restore", label: "استرداد سجل من الأرشيف" },
         { key: "archive.delete", label: "حذف نهائي من الأرشيف" },
+        { key: "records.unarchive", label: "استرداد سجل من الأرشيف (مفتاح قديم — نفس archive.restore)" },
         { key: "records.archive", label: "أرشفة السجلات" },
         { key: "records.delete_hard", label: "حذف نهائي لسجل" }
       ]},
@@ -67,6 +71,7 @@
         { key: "dispatch.deliver", label: "تسليم التحويلات للفرع وطباعة الكشف" }
       ]},
       { group: "الإدارة", perms: [
+        { key: "users.view", label: "عرض قائمة المستخدمين" },
         { key: "admin.users", label: "إدارة المستخدمين" },
         { key: "admin.manage_roles", label: "إدارة الأدوار والصلاحيات" },
         { key: "admin.manage_ui", label: "إعدادات الواجهة والقوائم" },
