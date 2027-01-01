@@ -6,6 +6,21 @@
   'use strict';
   const guard = window.AlfaBoundary.scope('reports-screen.js', 'reports');
 
+    /* v264 — تقرير «حالة كل باركود» بقى له مفتاحه: report.barcode_status.
+       نفس أسلوب workVolumeAllowed(): من غير المفتاح التبويب بيتخفي
+       والتبويب النشط بيتنقل لأول تقرير مسموح. */
+    function barcodeStatusAllowed() {
+      try { return typeof hasPerm === "function" ? Boolean(hasPerm("report.barcode_status")) : true; }
+      catch (e) { return true; }
+    }
+
+    /* مفاتيح التصدير الجماعي: نفس قايمة التقارير ناقص اللي المستخدم مش معاه
+       مفتاحه — عشان «تصدير كل التقارير» ما يخرّجش تقرير مخفي عنه. */
+    function reportExportKeys() {
+      const keys = workVolumeExportKeys();
+      return barcodeStatusAllowed() ? keys : keys.filter(function (k) { return k !== "r_barcode"; });
+    }
+
     function reportEmptyHeadline() {
       const { fromVal, toVal } = getReportDateRange();
       let text = "مفيش بيانات";
@@ -188,6 +203,16 @@
     }
 
     function renderReports() {
+      /* v264 — تبويب «حالة كل باركود» بمفتاح report.barcode_status */
+      const bsAllowed = barcodeStatusAllowed();
+      const bsBtn = document.querySelector('#screen-reports [data-report="r_barcode"]');
+      if (bsBtn) bsBtn.style.display = bsAllowed ? "" : "none";
+      if (!bsAllowed && activeReportTab === "r_barcode") {
+        activeReportTab = "r_errors";
+        if (bsBtn) bsBtn.classList.remove("active");
+        const errBtn = document.querySelector('#screen-reports [data-report="r_errors"]');
+        if (errBtn) errBtn.classList.add("active");
+      }
       /* v212 — تبويب «حجم عمل الفروع» للمدير والمشرف بس */
       const wvAllowed = workVolumeAllowed();
       const wvBtn = document.querySelector('#screen-reports [data-report="r_workvolume"]');
@@ -732,11 +757,11 @@
       }
     }
     function exportCurrentReportCsv() { return withFullExport([activeReportTab], exportCurrentReportCsvBody); }
-    function exportAllReportsCsv() { return withFullExport(workVolumeExportKeys(), exportAllReportsCsvBody); }
+    function exportAllReportsCsv() { return withFullExport(reportExportKeys(), exportAllReportsCsvBody); }
     function exportCurrentReportExcel() { return withFullExport([activeReportTab], exportCurrentReportExcelBody); }
-    function exportAllReportsExcel() { return withFullExport(workVolumeExportKeys(), exportAllReportsExcelBody); }
+    function exportAllReportsExcel() { return withFullExport(reportExportKeys(), exportAllReportsExcelBody); }
     function exportCurrentReportPdf() { return withFullExport([activeReportTab], exportCurrentReportPdfBody); }
-    function exportAllReportsPdf() { return withFullExport(workVolumeExportKeys(), exportAllReportsPdfBody); }
+    function exportAllReportsPdf() { return withFullExport(reportExportKeys(), exportAllReportsPdfBody); }
 
     function exportCurrentReportCsvBody() {
       const data = getFilteredReportData(activeReportTab);
@@ -758,7 +783,7 @@
     }
 
     function exportAllReportsCsvBody() {
-      const keys = workVolumeExportKeys();
+      const keys = reportExportKeys();
       const periodText = reportDateAndCodeMonthText();
       const lines = [formatCsvRow(["ملف التقارير الأربعة", periodText])];
 
@@ -911,7 +936,7 @@
     }
 
     function exportAllReportsExcelBody() {
-      const datasets = workVolumeExportKeys().map((k) => getFilteredReportData(k));
+      const datasets = reportExportKeys().map((k) => getFilteredReportData(k));
       const html = buildExcelHtmlTable(datasets);
       downloadFileBlob(`all_reports_${buildPeriodSuffixForFile()}.xls`, "\uFEFF" + html, "application/vnd.ms-excel;charset=utf-8;");
       addAuditLog("التقارير", "تصدير جميع التقارير Excel", "-", getPeriodLabelText());
@@ -926,7 +951,7 @@
     }
 
     function exportAllReportsPdfBody() {
-      const datasets = workVolumeExportKeys().map((k) => getFilteredReportData(k));
+      const datasets = reportExportKeys().map((k) => getFilteredReportData(k));
       openPdfPrintView(datasets, "جميع التقارير");
     }
 
@@ -1141,6 +1166,10 @@
       }));
       document.querySelectorAll("[data-report]").forEach((btn) => {
         btn.addEventListener("click", guard(() => {
+          if (btn.dataset.report === "r_barcode" && !barcodeStatusAllowed()) {
+            if (typeof showToast === "function") showToast("ليس لديك صلاحية تقرير حالة الكود");
+            return;
+          }
           document.querySelectorAll("[data-report]").forEach((b) => b.classList.remove("active"));
           btn.classList.add("active");
           activeReportTab = btn.dataset.report;
