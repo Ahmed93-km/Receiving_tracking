@@ -143,7 +143,10 @@
     function canEditSameDay(createdIso, ownerId) {
       const user = getCurrentUser();
       if (!user || !user.active) return false;
-      if (isActiveAdmin()) return true;
+      /* v264 — نفس شرط القاعدة بالحرف: مفتاح records.edit_anytime_override
+         (اللي validate_same_day_edit و enforce_transfer_rules بيقروا) بدل
+         «أدمن بس». الأدمن بيمرّ من المفتاح نفسه أصلًا في القاعدة. */
+      if (isActiveAdmin() || hasPerm("records.edit_anytime_override")) return true;
       return toCairoDateStr(createdIso) === todayCairoStr() && ownerId === user.id;
     }
 

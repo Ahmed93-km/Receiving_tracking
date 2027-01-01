@@ -15,6 +15,7 @@
     const DB_PERM_CATALOG = [
       { group: "الشاشات", perms: [
         { key: "screen.receiving", label: "فتح شاشة الاستلام" },
+        { key: "screen.cashreview", label: "فتح شاشة مراجعة النقدي" },
         { key: "screen.errors", label: "فتح شاشة أخطاء الفروع" },
         { key: "screen.relations", label: "فتح شاشة العلاقات" },
         { key: "screen.dispatch", label: "فتح شاشة الإنزال" },
@@ -26,11 +27,14 @@
       { group: "استلام الفروع", perms: [
         { key: "screen.branch_receipts", label: "فتح شاشة استلام الفروع" },
         { key: "branch_receipts.add", label: "تسجيل استلام فرع" },
-        { key: "branch_receipts.cancel", label: "إلغاء استلام فرع خلال 24 ساعة" }
+        { key: "branch_receipts.cancel", label: "إلغاء استلام فرع خلال 24 ساعة" },
+        { key: "branch_receipts.dept_contact", label: "استلام فرع في قسم التواصل" },
+        { key: "branch_receipts.dept_accounts", label: "استلام فرع في قسم الحسابات" }
       ]},
       { group: "الاستلام والتحويلات", perms: [
         { key: "transfer.receive", label: "تسجيل استلام تحويل جديد" },
         { key: "transfer.edit_same_day", label: "تعديل التحويل في نفس اليوم" },
+        { key: "records.edit_anytime_override", label: "تعديل السجل بعد يومه" },
         { key: "transfer.cancel", label: "إلغاء تحويل" },
         { key: "transfer.resolve_pending", label: "حل التحويلات المعلقة (خطأ / علاقات) إلى مستلم صحيح" }
       ]},
@@ -47,7 +51,8 @@
       ]},
       { group: "التقارير", perms: [
         { key: "reports.export", label: "تصدير وطباعة التقارير (Excel / PDF / CSV)" },
-        { key: "report.exceptions", label: "سجل / تقرير الاستثناءات" }
+        { key: "report.exceptions", label: "سجل / تقرير الاستثناءات" },
+        { key: "report.barcode_status", label: "تقرير حالة الكود" }
       ]},
       { group: "الأرشيف والسجلات", perms: [
         { key: "archive.add", label: "أرشفة سجل" },
@@ -114,11 +119,9 @@
       "receiving.scan_barcode": "transfer.receive",
       "errors.add_manual": "errors.add",
       "errors.resolve": "transfer.resolve_pending",
-      "report.barcode_status": "screen.reports",
       "report.branch_errors": "screen.reports",
       "report.relations": "screen.reports",
       "records.unarchive": "archive.restore",
-      "records.edit_anytime_override": "transfer.edit_same_day",
       "dispatch.edit_target_branch": "dispatch.change_branch",
       "admin.manage_users": "admin.users",
       "admin.storage": "admin.storage_view"
@@ -196,28 +199,37 @@
     const DEFAULT_ROLE_PERMS = {
       admin: ["*"],
       supervisor: [
-        "screen.receiving", "screen.branch_receipts", "branch_receipts.add", "branch_receipts.cancel",
+        "screen.receiving", "screen.cashreview", "screen.reviewers",
         "screen.errors", "screen.relations", "report.exceptions", "screen.dispatch", "screen.reports",
-        "transfer.receive", "transfer.edit_same_day", "transfer.cancel",
-        "errors.add", "errors.copy", "errors.export_sheet", "errors.export_branch",
+        "transfer.receive", "transfer.edit_same_day", "transfer.cancel", "transfer.resolve_pending",
+        "records.edit_anytime_override",
+        "errors.add", "errors.edit", "errors.copy", "errors.export_sheet", "errors.export_branch",
+        "errors.manage_types",
         "relations.receive_to_sorting",
         "dispatch.create", "dispatch.change_branch", "screen.dispatch_delivery", "dispatch.deliver",
-        "reports.export",
-        "records.archive", "archive.restore", "admin.audit"
+        "reports.export", "report.barcode_status",
+        "records.archive", "archive.restore", "archive.add", "admin.audit"
       ],
       reviewer: [
-        "screen.receiving", "screen.branch_receipts", "branch_receipts.add", "branch_receipts.cancel",
+        "screen.receiving", "screen.cashreview",
         "screen.errors", "screen.relations", "report.exceptions", "screen.dispatch", "screen.reports",
-        "transfer.receive", "transfer.edit_same_day",
-        "errors.add", "errors.export_sheet", "errors.copy",
-        "dispatch.create",
-        "reports.export",
+        "transfer.receive", "transfer.edit_same_day", "transfer.resolve_pending",
+        "errors.add", "errors.edit", "errors.export_sheet", "errors.export_branch", "errors.copy",
+        "errors.manage_types",
+        "relations.receive_to_sorting",
+        "dispatch.create", "dispatch.change_branch",
+        "reports.export", "report.barcode_status",
         "records.archive"
       ],
       relations: [
         "screen.relations", "report.exceptions", "screen.reports",
         "relations.receive_to_sorting",
         "reports.export"
+      ],
+      /* v263 — دور «مستلم الفروع»: استلام الفروع وبس */
+      branch_receiver: [
+        "screen.branch_receipts", "branch_receipts.add", "branch_receipts.cancel",
+        "branch_receipts.dept_contact", "branch_receipts.dept_accounts"
       ]
     };
 
@@ -225,7 +237,8 @@
       admin: "مدير النظام (Admin)",
       supervisor: "مشرف مراجعة",
       reviewer: "مراجع استقبال",
-      relations: "مسؤول علاقات عامة"
+      relations: "مسؤول علاقات عامة",
+      branch_receiver: "مستلم الفروع"
     };
 
     const STATUS_LABELS = {
@@ -294,7 +307,7 @@
         { key: "receiving", label: "استلام التحويلات", perm: "screen.receiving", visible: true },
         /* v197 — شاشة استلام الفروع بقت جوه البرنامج بدل الإكستنشن المنفصلة */
         { key: "branchreceipt", label: "استلام الفروع", perm: "screen.branch_receipts", visible: true },
-        { key: "cashreview", label: "مراجعة النقدي (Work amount)", perm: "transfer.receive", visible: true },
+        { key: "cashreview", label: "مراجعة النقدي (Work amount)", perm: "screen.cashreview", visible: true },
         { key: "reviewers", label: "متابعة المراجعين", perm: "screen.reviewers", visible: true },
         { key: "errors", label: "أخطاء الفروع", perm: "screen.errors", visible: true },
         /* v168 — شيلنا بندين من القايمة: «سجل متابعة الأخطاء» و«سجل الاستثناءات».
