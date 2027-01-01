@@ -75,6 +75,7 @@
         { key: "admin.users", label: "إدارة المستخدمين" },
         { key: "admin.manage_roles", label: "إدارة الأدوار والصلاحيات" },
         { key: "admin.manage_ui", label: "إعدادات الواجهة والقوائم" },
+        { key: "lookups.manage", label: "تعديل قوائم الفروع والشركات والمندوبين وجهات الاستثناء" },
         { key: "admin.audit", label: "عرض سجل المراجعة ومراقبة النشاط" },
         { key: "admin.storage_view", label: "عرض استخدام المساحة" },
         { key: "admin.backup_download", label: "تحميل نسخة احتياطية" },
