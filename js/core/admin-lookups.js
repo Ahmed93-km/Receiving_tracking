@@ -26,13 +26,15 @@ function lookupSpec(type, value) {
       return null;
     }
 
-/* كتابة القوائم المرجعية: error_catalog تقبل errors.manage_types أو المدير،
-       أما branches / contracts / relations_reps / exception_authorities فلا تقبل
-       إلا is_active_admin() لأن lookups.manage غير موجود في جدول permissions. */
+/* كتابة القوائم المرجعية:
+       - error_catalog: مفتاحها errors.manage_types (زي الأول، مفيش تغيير).
+       - branches / contracts / relations_reps / exception_authorities:
+         lookups.manage («تعديل القوائم المرجعية») أو مدير النظام، نفس شرط
+         سياسات RLS بالظبط، فأي حد معاه المفتاح بيقدر يكتب فعلًا. */
     function canWriteLookup(type) {
       if (isActiveAdmin()) return true;
       if (type === "mistake") return hasPerm("errors.manage_types");
-      return false;
+      return hasPerm("lookups.manage");
     }
 
 function publishSavedLookup(spec, saved) {

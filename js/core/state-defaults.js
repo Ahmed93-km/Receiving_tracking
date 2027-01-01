@@ -60,10 +60,7 @@
       { group: "الأرشيف والسجلات", perms: [
         { key: "archive.add", label: "أرشفة سجل" },
         { key: "archive.restore", label: "استرداد سجل من الأرشيف" },
-        { key: "archive.delete", label: "حذف نهائي من الأرشيف" },
-        { key: "records.unarchive", label: "استرداد سجل من الأرشيف (مفتاح قديم — نفس archive.restore)" },
-        { key: "records.archive", label: "أرشفة السجلات" },
-        { key: "records.delete_hard", label: "حذف نهائي لسجل" }
+        { key: "archive.delete", label: "حذف نهائي من الأرشيف" }
       ]},
       { group: "الإنزال", perms: [
         { key: "dispatch.create", label: "إنزال تحويل للفرع" },
@@ -105,7 +102,7 @@
       "reports.export_csv": "reports.export",
       "reports.export_pdf": "reports.export",
       "reports.lifecycle": "report.barcode_status",
-      "archive.view": "records.archive",
+      "archive.view": "archive.add",
       "audit.view": "admin.audit",
       "admin.monitor": "admin.audit",
       "admin.settings": "admin.manage_ui",
@@ -128,6 +125,8 @@
       "report.branch_errors": "screen.reports",
       "report.relations": "screen.reports",
       "records.unarchive": "archive.restore",
+      "records.archive": "archive.add",
+      "records.delete_hard": "archive.delete",
       "dispatch.edit_target_branch": "dispatch.change_branch",
       "admin.manage_users": "admin.users",
       "admin.storage": "admin.storage_view"
@@ -214,7 +213,7 @@
         "relations.receive_to_sorting",
         "dispatch.create", "dispatch.change_branch", "screen.dispatch_delivery", "dispatch.deliver",
         "reports.export", "report.barcode_status",
-        "records.archive", "archive.restore", "archive.add", "admin.audit"
+        "archive.restore", "archive.add", "admin.audit"
       ],
       reviewer: [
         "screen.receiving", "screen.cashreview",
@@ -225,7 +224,7 @@
         "relations.receive_to_sorting",
         "dispatch.create", "dispatch.change_branch",
         "reports.export", "report.barcode_status",
-        "records.archive"
+        "archive.add"
       ],
       relations: [
         "screen.relations", "report.exceptions", "screen.reports",
