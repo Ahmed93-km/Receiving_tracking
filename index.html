@@ -1036,6 +1036,7 @@
         <div class="tabs">
           <button type="button" class="tab-btn active" data-admintab="adm_ui">التحكم في الواجهة والإعدادات</button>
           <button type="button" class="tab-btn" data-admintab="adm_users">المستخدمون والصلاحيات</button>
+          <button type="button" class="tab-btn" data-admintab="adm_roles">الأدوار والصلاحيات</button>
           <button type="button" class="tab-btn" data-admintab="adm_monitor">مراقبة نشاط المستخدمين</button>
           <button type="button" class="tab-btn" data-admintab="adm_archive">الأرشيف</button>
           <button type="button" class="tab-btn" data-admintab="adm_storage">المساحة والنسخ الاحتياطي</button>
@@ -1245,6 +1246,10 @@
             </table>
           </div>
         </div>
+
+        <!-- تبويب «الأدوار والصلاحيات» — بيترسم من js/screens/14-roles-permissions.js،
+             ومش بيتفتح ولا يظهر من غير صلاحية admin.manage_roles -->
+        <div id="adm_roles" class="card adm-panel" style="display: none;"></div>
 
         <div id="adm_monitor" class="card adm-panel" style="display: none;">
           <div class="card-title">مراقبة حركات المستخدمين المسجلة في سجل النشاط</div>
@@ -1752,6 +1757,7 @@
 <script src="js/reports/error-branch-detail.js"></script>
 <script src="js/reports/reports-screen.js"></script>
 <script src="js/core/admin-perms.js"></script>
+<script src="js/screens/14-roles-permissions.js"></script>
 <script src="js/core/chrome-events.js"></script>
 <script src="js/core/05-main-app.js"></script>
 <script src="js/cash/cash-report-files.js"></script>

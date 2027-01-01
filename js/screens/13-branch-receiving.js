@@ -44,6 +44,9 @@
   var PERM_SCREEN = 'screen.branch_receipts';
   var PERM_ADD = 'branch_receipts.add';
   var PERM_CANCEL = 'branch_receipts.cancel';
+  /* v263 — صلاحية القسم: «مستلم الفروع» يستلم في التواصل بس أو الحسابات بس.
+     نفس المفتاحين بيتحققوا في القاعدة (br_dept_allowed) مش في الشاشة بس. */
+  var PERM_DEPT = { 'تواصل': 'branch_receipts.dept_contact', 'حسابات': 'branch_receipts.dept_accounts' };
 
   /* ---------------- ترجمة الواجهة (نفس زر اللغة في البرنامج) ---------------- */
   var EN = {
@@ -147,7 +150,9 @@
     'الحسابات استلمت': 'Accounts received',
     'فرع قبل التواصل': 'branch(es) before Communication',
     'تواصل': 'Communication',
-    'حسابات': 'Accounts'
+    'حسابات': 'Accounts',
+    'مفيش قسم مسموح لك': 'No department is allowed for you',
+    'مش معاك صلاحية الاستلام في قسم': 'You cannot receive in department'
   };
   function lang() {
     try { return window.AlfaI18n && window.AlfaI18n.lang === 'en' ? 'en' : 'ar'; } catch (e) { return 'ar'; }
@@ -232,6 +237,17 @@
   }
   function can(perm) {
     try { return typeof hasPerm === 'function' ? Boolean(hasPerm(perm)) : true; } catch (e) { return true; }
+  }
+  /* v263 — الأقسام اللي المستخدم معاه صلاحية يستلم فيها.
+     لو مفيش صلاحية قسم خالص بترجع قايمة فاضية، والشاشة بتقولها بصراحة
+     بدل ما تسجّل استلام في قسم مش من حقه. */
+  function allowedDepts() {
+    return DEPTS.filter(function (d) { return can(PERM_DEPT[d]); });
+  }
+  function deptAllowed(d) { return allowedDepts().indexOf(d) !== -1; }
+  function ensureDept() {
+    var ok = allowedDepts();
+    if (ok.length && ok.indexOf(S.dept) === -1) S.dept = ok[0];
   }
   function db() {
     try { return sb || null; } catch (e) { return null; }
@@ -377,6 +393,7 @@
 
   function render() {
     if (!ensureSection()) return;
+    ensureDept();
     var root = el('breRoot');
     if (!root) return;
     var hadFocus = document.activeElement && document.activeElement.id === 'breScan';
@@ -392,11 +409,18 @@
   function renderTop() {
     var st = stats(S.day, S.dept);
     var html = '<div class="card bre-top"><div class="bre-bar">';
-    html += '<div class="bre-ctl"><label for="breDept">' + t('القسم') + '</label>' +
-      '<select id="breDept">' +
-      DEPTS.map(function (d) {
-        return '<option value="' + esc(d) + '"' + (d === S.dept ? ' selected' : '') + '>' + esc(t(d)) + '</option>';
-      }).join('') + '</select></div>';
+    /* v263 — القسم بيتعرض على قد صلاحية المستخدم: واحد بس = ثابت ومش بيتغيّر */
+    var myDepts = allowedDepts();
+    if (myDepts.length > 1) {
+      html += '<div class="bre-ctl"><label for="breDept">' + t('القسم') + '</label>' +
+        '<select id="breDept">' +
+        myDepts.map(function (d) {
+          return '<option value="' + esc(d) + '"' + (d === S.dept ? ' selected' : '') + '>' + esc(t(d)) + '</option>';
+        }).join('') + '</select></div>';
+    } else {
+      html += '<div class="bre-ctl"><label>' + t('القسم') + '</label>' +
+        '<span class="pill" id="breDept">' + esc(myDepts.length ? t(myDepts[0]) : t('مفيش قسم مسموح لك')) + '</span></div>';
+    }
     html += '<div class="bre-ctl"><label>' + t('اليومية') + '</label><div class="bre-day">' +
       '<button type="button" class="bre-day-btn" data-bre-act="day-up" title="' + t('اليومية') + '">▲</button>' +
       '<div class="bre-day-label">' + esc(dayLabel(S.day)) + '</div>' +
@@ -487,7 +511,7 @@
         (st.cancels ? '<div class="bre-empty">' + t('ملغى') + ': ' + st.cancels + '</div>' : '') + '</div>';
     }
     var html = rows.map(function (r) {
-      var canCancel = can(PERM_CANCEL) && (Date.now() - Date.parse(r.received_at)) <= CANCEL_MS;
+      var canCancel = can(PERM_CANCEL) && deptAllowed(r.department) && (Date.now() - Date.parse(r.received_at)) <= CANCEL_MS;
       var btn;
       if (String(S.confirmCancel) === String(r.id)) {
         btn = '<button type="button" class="bre-x" data-bre-act="cancel" data-id="' + esc(r.id) + '">' + t('نعم، ألغِ') + '</button>' +
@@ -1561,6 +1585,11 @@
     var inp = el('breScan');
     if (inp) inp.value = '';
     if (!text) { focusScan(); return; }
+    if (!deptAllowed(S.dept)) {
+      toast(t('مش معاك صلاحية الاستلام في قسم') + ' ' + t(S.dept));
+      focusScan();
+      return;
+    }
     var cleaned = text.replace(/\s+/g, '');
     var digits = cleaned.replace(/^0+(?=\d)/, '');
     if (!/^\d+$/.test(digits)) {
@@ -1748,7 +1777,7 @@
       if (!target) return;
       if (target.id === 'breDept') {
         var next = String(target.value);
-        if (DEPTS.indexOf(next) === -1) return;
+        if (DEPTS.indexOf(next) === -1 || !deptAllowed(next)) return;
         S.dept = next;
         S.last = null;
         S.confirmCancel = null;

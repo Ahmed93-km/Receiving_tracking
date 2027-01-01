@@ -466,6 +466,7 @@
       state.users = T.profiles.map(function (p) {
         const role = roleOfProfile(p);
         const roleKey = (role && role.role_key) || p.role || "reviewer";
+        const profilePerms = permsForProfile(p);
         return {
           id: p.id,
           username: p.username || "",
@@ -473,8 +474,8 @@
           role: roleKey,
           roleId: p.role_id || null,
           active: p.is_active !== false,
-          dataScope: roleKey === "admin" || roleKey === "supervisor" ? "all" : "own",
-          permissions: permsForProfile(p)
+          dataScope: scopeFor(roleKey, profilePerms),
+          permissions: profilePerms
         };
       });
       profileRow = T.profiles.find(function (p) { return p.id === currentProfileId; }) || null;
@@ -824,11 +825,25 @@
       return false;
     }
 
-    /* v39 — النطاق بيتحدد بالدور بس، زي دالة can_read_all() في القاعدة بالظبط:
-       أدمن نشط أو دور supervisor = كل البيانات، أي حد تاني = بياناته فقط. */
+    /* النطاق بقى بيحدده مفتاح الصلاحية data.read_all («يشوف كل السجلات»)،
+       زي دالة can_read_all() في القاعدة بالظبط. اللي معاه المفتاح = كل
+       البيانات، وغيره = بياناته هو بس. لو الصلاحيات لسه ما وصلتش من القاعدة
+       بنرجع لسلوك الأدوار القديم (أدمن/مشرف) لحد ما توصل. */
+    function hasReadAllIn(perms) {
+      if (!Array.isArray(perms) || !perms.length) return null;
+      if (perms.includes("*")) return true;
+      return perms.includes("data.read_all");
+    }
+
+    function scopeFor(roleKey, perms) {
+      const readAll = hasReadAllIn(perms);
+      if (readAll === null) return roleKey === "admin" || roleKey === "supervisor" ? "all" : "own";
+      return readAll ? "all" : "own";
+    }
+
     function scopeOfUser(u) {
       if (!u || !u.active) return "own";
-      return u.role === "admin" || u.role === "supervisor" ? "all" : "own";
+      return scopeFor(u.role, u.permissions);
     }
 
     function myDataScope() {

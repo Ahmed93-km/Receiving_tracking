@@ -556,6 +556,8 @@ window.toggleUserActive = function (userId) {
             role: role
           });
           const created = result.user;
+          const createdPerms = permsForRoleId(created.role_id, created.role);
+          const createdReadAll = createdPerms.includes("*") || createdPerms.includes("data.read_all");
           state.users.push({
             id: created.id,
             username: created.username,
@@ -563,8 +565,8 @@ window.toggleUserActive = function (userId) {
             role: created.role,
             roleId: created.role_id,
             active: true,
-            dataScope: created.role === "admin" || created.role === "supervisor" ? "all" : "own",
-            permissions: permsForRoleId(created.role_id, created.role)
+            dataScope: createdReadAll ? "all" : "own",
+            permissions: createdPerms
           });
           profileNames[created.id] = created.full_name;
           addAuditLog("الإدارة", "إضافة مستخدم جديد", "-", `${created.full_name} (${created.role})`);

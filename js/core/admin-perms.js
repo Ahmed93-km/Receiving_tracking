@@ -40,9 +40,31 @@
       }
     }
 
+    /* v263 — قايمة الأدوار في نافذة «إضافة مستخدم» بتتقرا من جدول roles نفسه،
+       فأي دور جديد في القاعدة (زي «مستلم الفروع») بيظهر من غير تعديل في الصفحة،
+       وأي دور اتشال من القاعدة بيختفي منها. */
+    function syncRoleOptions() {
+      const sel = document.getElementById("newUserRole");
+      if (!sel) return;
+      const rows = Array.isArray(window.roleCatalog) ? window.roleCatalog : [];
+      if (!rows.length) return;
+      const current = sel.value;
+      sel.innerHTML = rows.map(function (r) {
+        return '<option value="' + escapeHtml(r.role_key) + '">' +
+          escapeHtml(r.role_name_ar || r.role_key) + '</option>';
+      }).join("");
+      if (current && rows.some(function (r) { return String(r.role_key) === String(current); })) {
+        sel.value = current;
+      }
+    }
+
     function renderAdminPanels() {
       if (!hasPerm("screen.admin_panel")) return;
+      syncRoleOptions();
       applyAdminTabAccess();
+      /* تبويب «الأدوار والصلاحيات» بيرسم نفسه من js/screens/14-roles-permissions.js.
+         لو الملف مش محمّل (نسخة قديمة من الصفحة) بنكمل عادي. */
+      try { if (typeof root.renderRolesPermissions === "function") root.renderRolesPermissions(); } catch (e) { console.warn("roles screen render", e); }
 
       document.getElementById("cfgAppTitle").value = state.ui.appTitle;
       document.getElementById("cfgCompanyName").value = state.ui.companyName;

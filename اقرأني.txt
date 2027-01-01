@@ -1,45 +1,37 @@
-تقسيم الملفات الكبيرة — ٤ دفعات في zip واحد
-=============================================
+التنفيذ كله في صفحة واحدة — 1 يناير 2027
+=========================================
 
-مفيش ملف بيتمسح. أربع ملفات بنفس الاسم بتحل محل القديم بحجم أصغر،
-و١٠ ملفات جديدة جانبهم.
+1) السكربتات: خلصت كلها
+   القاعدة عندك دلوقتي: 48 مفتاح · 6 أدوار · 86 صلاحية مربوطة.
+   مش محتاج تشغّل أي سكربت تاني.
 
-الملفات اللي بتتبدل (نفس الاسم):
-  js/screens/receiving-actions.js      كان 127 كيلو -> 49
-  js/cash/cash-report-files.js         كان  90 كيلو -> 23
-  js/screens/errors-status-edit.js     كان  59 كيلو -> 31
-  js/core/admin-panel.js               كان  55 كيلو -> 39
+2) اللي فاضل: ارفع الملفات الـ10 اللي في الحزمة دي
+   (GitHub → Add file → Upload files، وبنفس المسارات اللي جواها)
+   وبعدها Ctrl+F5.
 
-الملفات الجديدة:
-  js/screens/receiving-status-edit.js
-  js/screens/receiving-archive.js
-  js/screens/receiving-lists.js
-  js/cash/cash-folder-tree.js
-  js/cash/cash-match.js
-  js/cash/cash-render.js
-  js/screens/status-settle.js
-  js/screens/relations-panel.js
-  js/core/admin-archive.js
-  js/core/admin-lookups.js
+   index.html
+   js/core/admin-panel.js
+   js/core/admin-perms.js
+   js/core/data-loading.js
+   js/core/scope-lifecycle.js
+   js/core/state-defaults.js
+   js/reports/reports-screen.js
+   js/screens/13-branch-receiving.js
+   js/screens/14-roles-permissions.js
+   js/screens/receiving-status-edit.js
 
-index.html — الترتيب مهم. بعد كل سطر قديم، ضيف اللي بعده:
+   كلهم آخر نسخة — مفيش أي ملف مكرر ولا نسخة قديمة جوا الحزمة دي.
 
-  receiving-actions.js
-  receiving-status-edit.js      <- جديد
-  receiving-archive.js          <- جديد
-  receiving-lists.js            <- جديد
+3) بعد الرفع
+   - لوحة الأدمن → تبويب «الأدوار والصلاحيات» → امسح relations و dispatcher
+   - اعمل مستخدم بدور «مستلم الفروع» وحدد له قسمه، وجرّب
 
-  cash-report-files.js
-  cash-folder-tree.js           <- جديد
-  cash-match.js                 <- جديد
-  cash-render.js                <- جديد
+4) لو حبيت ترجع
+   سكربتات الرجوع (rollback) موجودة في الحزم اللي بعتها قبل كده.
 
-  errors-status-edit.js
-  status-settle.js              <- جديد
-  relations-panel.js            <- جديد
 
-  admin-panel.js
-  admin-archive.js              <- جديد
-  admin-lookups.js              <- جديد
-
-بعد الرفع: Commit ثم Ctrl+F5.
+ملاحظات
+-------
+- ملفات التقرير التشخيصي (diagnostics) و«أضفها في الأخطاء» (cash-*) مرفوعة خلاص
+  ومش محتاجة حاجة تانية.
+- الأدمن بيعدّي على كل المفاتيح تلقائيًا في القاعدة، فشيل مفتاح منه مش بيأثر.
