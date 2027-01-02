@@ -735,7 +735,7 @@
     const openPdfPrintView = reportExportEngine.openPdfPrintView;
 
     /* v218.1 — التصدير والنسخ بياخدوا كل الصفوف المطابقة مش الصفحة المعروضة.
-       الصفحات 1000، والسقف 5000. لو صفحة فشلت أو العدد أكبر من السقف، مفيش ملف. */
+       الصفحات 1000، والسقف 20000. لو صفحة فشلت أو العدد أكبر من السقف، مفيش ملف. */
     async function withFullExport(keys, run) {
       const dbKeys = keys.filter(function (k) { return window.AlfaReportDb && window.AlfaReportDb.isDbReport(k); });
       if (!dbKeys.length) { run(); return; }

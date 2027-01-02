@@ -625,8 +625,11 @@
           id: r.id,
           at: d.at || formatTimestamp(r.created_at),
           actorId: r.actor_id || "",
-          actorName: d.actor_name || nameOf(r.actor_id) || "غير معروف",
-          actorRole: d.actor_role || "",
+          /* v243 — الاسم من القاعدة الأول. العمود actor_name بيتكتب
+             بتريجر من profiles وقت الإدخال، فأي اسم في new_data جاي
+             من المتصفح مش موثوق: المستخدم يقدر يكتب اسم زميله. */
+          actorName: r.actor_name || nameOf(r.actor_id) || "غير معروف",
+          actorRole: r.actor_role || d.actor_role || "",
           screen: d.screen || r.entity_type || "",
           actionTitle: r.action || "",
           barcode: d.barcode || r.entity_id || "-",
@@ -672,9 +675,13 @@
       const r = ev && ev.detail;
       if (!r || !Array.isArray(state.auditLogs)) return;
       const d = r.new_data && typeof r.new_data === "object" ? r.new_data : {};
+      /* v243 — نفس القاعدة هنا: اسم الفاعل من العمود اللي التريجر كتبه،
+         مش من الحقل اللي جاي من المتصفح. */
+      const nameOfActor = function (id) { return id ? (root.profileNames || {})[id] || "" : ""; };
       const entry = {
         id: r.id, at: d.at || formatTimestamp(r.created_at), actorId: r.actor_id || "",
-        actorName: d.actor_name || "غير معروف", actorRole: d.actor_role || "",
+        actorName: r.actor_name || nameOfActor(r.actor_id) || "غير معروف",
+        actorRole: r.actor_role || d.actor_role || "",
         screen: d.screen || r.entity_type || "", actionTitle: r.action || "",
         barcode: d.barcode || r.entity_id || "-", branchName: d.branch_name || "-",
         createdAt: r.created_at || ""

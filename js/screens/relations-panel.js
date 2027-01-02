@@ -153,7 +153,7 @@ function renderExceptionsCompleted() {
           (delivered ? "الاستثناء مكتمل" : "الاستثناء مش حالة الكود") + "</span></td>" +
           "<td>" + escapeHtml(x.notes || "-") + "</td>" +
           "<td>" + (delivered
-            ? "<button type=\"button\" class=\"btn-warning\" style=\"padding:4px 9px;font-size:11px;\" onclick=\"archiveRecord('exception','" + escapeHtml(x.id) + "')\">أرشفة الكود</button>"
+            ? "<button type=\"button\" class=\"btn-warning\" style=\"padding:4px 9px;font-size:11px;\" data-onclick=\"archiveRecord('exception','" + escapeHtml(x.id) + "')\">أرشفة الكود</button>"
             : "<span style=\"font-size:11px;color:var(--muted);\">مقفول</span>") + "</td></tr>";
       }).join("") : '<tr><td colspan="7" style="text-align:center;color:var(--muted);">مفيش استثناءات مكتملة في نطاقك.</td></tr>';
     }

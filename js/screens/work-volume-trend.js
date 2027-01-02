@@ -441,7 +441,7 @@
       + ".print-actions{margin-bottom:12px;}"
       + ".print-btn{background:#0f4c81;color:#fff;border:none;padding:8px 16px;border-radius:6px;font-weight:700;cursor:pointer;}"
       + "</style></head><body>"
-      + '<div class="print-actions"><button class="print-btn" onclick="window.print()">طباعة / حفظ PDF</button></div>'
+      + '<div class="print-actions"><button type="button" class="print-btn" id="wvtPrintBtn">طباعة / حفظ PDF</button></div>'
       + '<div class="head"><div><h1>' + esc(title) + "</h1>"
       + '<div class="meta">' + esc(appTitle) + "</div></div>"
       + '<div class="meta">' + meta.map(function (line) { return esc(line); }).join("<br />") + "</div></div>"
@@ -498,6 +498,12 @@
       ], body));
     }
     win.document.close();
+    /* ربط الزرار من الكود: CSP بيمنع onclick المضمّن، والنافذة الجديدة مفيهاش
+       مشغّل data-onclick بتاع البرنامج. */
+    try {
+      const printBtn = win.document.getElementById("wvtPrintBtn");
+      if (printBtn) printBtn.addEventListener("click", function () { try { win.print(); } catch (e) {} });
+    } catch (e) {}
     setTimeout(function () { try { win.focus(); win.print(); } catch (e) {} }, 250);
   });
 

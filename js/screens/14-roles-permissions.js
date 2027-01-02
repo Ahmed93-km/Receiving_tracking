@@ -33,7 +33,7 @@
 
   /* أعمدة جاهزة في دالة الحافة admin-create-user — أي دور تاني بيتحدد بعد
      الإنشاء بدالة القاعدة، عشان إضافة دور جديد متبقاش مربوطة بنشر الدالة. */
-  const EDGE_SAFE_ROLES = ['admin', 'supervisor', 'reviewer'];
+  const EDGE_SAFE_ROLES = ['admin', 'supervisor', 'reviewer', 'branch_receiver'];
 
   let RP = { roles: [], perms: [], links: [], overrides: [], profiles: [] };
   let loaded = false;

@@ -473,7 +473,9 @@
     async function cashRenderPdfFirstInner(box, file, entry, token) {
       const lib = await cashPdfLibLoad();
       const data = await file.arrayBuffer();
-      const doc = await lib.getDocument({ data: data }).promise;
+      /* CVE-2024-4367 — pdf.js 3.11.174 بيستخدم eval في معالجة الخطوط، وملف PDF
+         خبيث يقدر ينفّذ كود. isEvalSupported: false بيقفل المسار ده تمامًا. */
+      const doc = await lib.getDocument({ data: data, isEvalSupported: false }).promise;
       const page = await doc.getPage(1);
       const first = page.getViewport({ scale: 1 });
       const wide = Math.max(520, Math.min(1600, (box.clientWidth || 700) - 24));
